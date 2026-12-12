@@ -42,6 +42,9 @@ pub enum PaneEvent {
 
 type Listener = Rc<dyn Fn(&Pane, PaneEvent)>;
 
+/// A file picker's file type filter: which files show (folders always do).
+pub type TypeFilter = Rc<dyn Fn(&FileItem) -> bool>;
+
 pub struct Inner {
     root: gtk::Box,
     title: gtk::Label,
@@ -60,10 +63,10 @@ pub struct Inner {
     flat_sel: gtk::MultiSelection,
     tree_sel: gtk::MultiSelection,
     filter_bar: gtk::Revealer,
-    heading: gtk::Box,
     filter_entry: gtk::SearchEntry,
     settings: Rc<Cell<ViewSettings>>,
     filter_text: Rc<RefCell<String>>,
+    type_filter: Rc<RefCell<Option<TypeFilter>>>,
     searching: Rc<Cell<bool>>,
     search_status: RefCell<String>,
     folder_views: Rc<RefCell<FolderViews>>,
@@ -96,6 +99,7 @@ impl Pane {
     pub fn new(folder_views: Rc<RefCell<FolderViews>>, location: gio::File) -> Self {
         let settings = Rc::new(Cell::new(ViewSettings::default()));
         let filter_text = Rc::new(RefCell::new(String::new()));
+        let type_filter: Rc<RefCell<Option<TypeFilter>>> = Rc::default();
         let searching = Rc::new(Cell::new(false));
 
         let store = gio::ListStore::new::<FileItem>();
@@ -104,10 +108,17 @@ impl Pane {
             let settings = settings.clone();
             let text = filter_text.clone();
             let searching = searching.clone();
+            let types = type_filter.clone();
             gtk::CustomFilter::new(move |obj| {
                 let item = obj.downcast_ref::<FileItem>().expect("FileItem");
                 // Search already decided about hidden items.
                 if !searching.get() && !settings.get().show_hidden && item.is_hidden() {
+                    return false;
+                }
+                if !item.is_dir()
+                    && let Some(f) = types.borrow().as_ref()
+                    && !f(item)
+                {
                     return false;
                 }
                 let t = text.borrow();
@@ -280,7 +291,9 @@ impl Pane {
             .hexpand(true)
             .vexpand(true)
             .build();
-        root.append(&heading);
+        // (no heading with the folder's name, item count and sort button,
+        // as in Nautilus: the window's title and the view options say it)
+        heading.set_visible(false);
         root.append(&stack);
         root.append(&filter_bar);
 
@@ -302,10 +315,10 @@ impl Pane {
             flat_sel,
             tree_sel,
             filter_bar,
-            heading,
             filter_entry,
             settings,
             filter_text,
+            type_filter,
             searching,
             search_status: RefCell::new(String::new()),
             folder_views,
@@ -680,6 +693,12 @@ impl Pane {
                 self.0
                     .status
                     .set_description(Some("Press Ctrl+H to show hidden files."));
+            } else if self.location().uri_scheme().as_deref() == Some("network") {
+                // Nautilus's empty Network (nautilus-files-view.c
+                // real_check_empty_states)
+                self.0.status.set_icon_name(Some("network-workgroup-symbolic"));
+                self.0.status.set_title("No Known Connections");
+                self.0.status.set_description(Some("Enter an address to connect to a network location."));
             } else {
                 self.0.status.set_title("Folder Is Empty");
                 self.0.status.set_description(None);
@@ -727,8 +746,6 @@ impl Pane {
         if self.0.searching.replace(on) == on {
             return;
         }
-        // Results need no title row: their count shows in the search bar.
-        self.0.heading.set_visible(!on);
         // The "Where" column only makes sense for results from many folders.
         let cols = self.0.details.columns();
         for i in 0..cols.n_items() {
@@ -939,6 +956,19 @@ impl Pane {
         self.apply_settings(v, true);
         self.update_subtitle();
         self.show_view();
+    }
+
+    /// Show only the files `f` keeps (a file picker's chosen type).
+    pub fn set_type_filter(&self, f: Option<TypeFilter>) {
+        let same = match (self.0.type_filter.borrow().as_ref(), f.as_ref()) {
+            (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            *self.0.type_filter.borrow_mut() = f;
+            self.0.filter.changed(gtk::FilterChange::Different);
+        }
     }
 
     pub fn set_filter_text(&self, text: &str) {
@@ -1793,7 +1823,7 @@ impl Pane {
         let weak_details = self.downgrade();
         let previews = self.settings().previews;
 
-        // Icons: large icon above a two-line name.
+        // Icons: the icon above a name of up to three lines, as in Nautilus.
         let f = gtk::SignalListItemFactory::new();
         f.connect_setup(move |_, obj| {
             let li = obj.downcast_ref::<gtk::ListItem>().expect("ListItem");
@@ -1805,13 +1835,13 @@ impl Pane {
                 .valign(gtk::Align::End)
                 .visible(false)
                 .build();
-            let overlay = gtk::Overlay::builder().child(&image).halign(gtk::Align::Center).build();
+            let overlay = gtk::Overlay::builder().child(&image).halign(gtk::Align::Center).width_request(size).height_request(size).build();
             overlay.add_overlay(&git_badge(gtk::Align::Start, gtk::Align::End));
             overlay.add_overlay(&emblem);
             let label = gtk::Label::builder()
                 .wrap(true)
                 .wrap_mode(gtk::pango::WrapMode::WordChar)
-                .lines(2)
+                .lines(3)
                 .ellipsize(gtk::pango::EllipsizeMode::Middle)
                 .justify(gtk::Justification::Center)
                 .max_width_chars(1)
@@ -1822,10 +1852,12 @@ impl Pane {
             let attrs = gtk::pango::AttrList::new();
             attrs.insert(gtk::pango::AttrInt::new_insert_hyphens(false));
             label.set_attributes(Some(&attrs));
+            // (Nautilus's cell: the icon in a box 36 px wider than it, room
+            // for its emblems, which sets the name's width too)
             let tile = gtk::Box::builder()
                 .orientation(gtk::Orientation::Vertical)
-                .spacing(8)
-                .width_request((size + 48).max(104))
+                .spacing(6)
+                .width_request(size + 36)
                 .css_classes(["tile"])
                 .build();
             tile.append(&overlay);

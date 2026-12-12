@@ -282,7 +282,19 @@ impl Window {
     fn op_terminal(&self, dir: &Path) {
         let desktop = std::env::var("XDG_CURRENT_DESKTOP").ok();
         let env_term = std::env::var("TERMINAL").ok();
-        let Some(cmd) = tuck_core::terminal::command_for(dir, env_term.as_deref(), desktop.as_deref(), &tuck_core::terminal::on_path) else {
+        // the default terminal (xdg-terminals.list, which Flamingo's
+        // Settings › Apps › Default Apps › Terminal writes): each ID's program
+        let apps = gio::AppInfo::all();
+        let chosen: Vec<String> = tuck_core::terminal::list_files(desktop.as_deref())
+            .iter()
+            .filter_map(|f| std::fs::read_to_string(f).ok())
+            .flat_map(|t| tuck_core::terminal::list_ids(&t))
+            .filter_map(|id| apps.iter().find(|a| a.id().as_deref() == Some(id.as_str())).map(|a| a.executable().to_string_lossy().into_owned()))
+            // (a Flatpak's program is `flatpak`, which can't be given the
+            // folder: those fall through to the next)
+            .filter(|e| !e.is_empty() && !e.ends_with("flatpak"))
+            .collect();
+        let Some(cmd) = tuck_core::terminal::command_for(dir, env_term.as_deref(), &chosen, desktop.as_deref(), &tuck_core::terminal::on_path) else {
             self.toast("No terminal app was found. Install one (for example GNOME Console or Konsole).");
             return;
         };

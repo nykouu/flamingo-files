@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! `tuck --portal`: the xdg-desktop-portal FileChooser backend, so other
-//! apps' Open and Save dialogs are Tuck windows. Started by D-Bus on demand
-//! (`org.freedesktop.impl.portal.desktop.tuck.service`); picked as the file
+//! apps' Open and Save dialogs are Flamingo Files windows. Started by D-Bus on demand
+//! (`org.freedesktop.impl.portal.desktop.flamingofiles.service`); picked as the file
 //! chooser in Preferences › Updates (see `tuck_core::portal`). It quits a
 //! few minutes after the last picker closes.
 //!
-//! shortcut: file type filters are ignored (every file shows) and the picker
-//! isn't attached to the app's window; add both when apps need them.
+//! The app's file type filters show in the format dropdown, and its choices
+//! (check boxes and lists, e.g. "Open read-only", an encoding) in the
+//! options menu; both are answered back. shortcut: the picker isn't
+//! attached to the app's window (that needs the xdg-foreign handle).
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -15,7 +17,8 @@ use std::rc::Rc;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
-use crate::picker::{Mode, Request};
+use crate::picker::{Answer, Choice, Filter, Mode, Request};
+use tuck_core::filefilter::{FileFilter, Rule};
 
 const PATH: &str = "/org/freedesktop/portal/desktop";
 
@@ -48,7 +51,7 @@ pub fn start(app: &adw::Application, folder_views: Rc<RefCell<tuck_core::setting
         {
             let app = app.clone();
             move |_, name| {
-                eprintln!("tuck --portal: couldn't own {name} (another one is running?)");
+                eprintln!("flamingo-files --portal: couldn't own {name} (another one is running?)");
                 app.quit();
             }
         },
@@ -73,7 +76,7 @@ fn register(conn: &gio::DBusConnection, app: &adw::Application, fv: Rc<RefCell<t
         })
         .build();
     if let Err(e) = res {
-        eprintln!("tuck --portal: {e}");
+        eprintln!("flamingo-files --portal: {e}");
     }
 }
 
@@ -98,7 +101,55 @@ fn request(method: &str, title: String, o: &glib::VariantDict) -> Option<Request
         _ => return None,
     };
     let folder = path_opt(o, "current_folder").or_else(|| path_opt(o, "current_file").and_then(|p| p.parent().map(PathBuf::from)));
-    Some(Request { mode, title, accept_label: text("accept_label"), folder })
+    let (filters, current_filter) = filters(o);
+    Some(Request { mode, title, accept_label: text("accept_label"), folder, filters, current_filter, choices: choices(o) })
+}
+
+/// `filters` (`a(sa(us))`: a name, then rules: 0 = glob, 1 = MIME type) and
+/// `current_filter`, which may be one of them or a filter of its own.
+fn filters(o: &glib::VariantDict) -> (Vec<Filter>, Option<usize>) {
+    let one = |v: glib::Variant| -> Option<Filter> {
+        let name = v.try_child_value(0)?.str()?.to_string();
+        let rules = v
+            .try_child_value(1)?
+            .iter()
+            .filter_map(|r| {
+                let pat = r.try_child_value(1)?.str()?.to_string();
+                match r.try_child_value(0)?.get::<u32>()? {
+                    0 => Some(Rule::Glob(pat)),
+                    1 => Some(Rule::Mime(pat)),
+                    _ => None,
+                }
+            })
+            .collect();
+        Some(Filter { filter: FileFilter { name, rules }, variant: v })
+    };
+    fn ty(t: &str) -> &glib::VariantTy {
+        glib::VariantTy::new(t).expect("variant type")
+    }
+    let mut list: Vec<Filter> = o.lookup_value("filters", Some(ty("a(sa(us))"))).map(|v| v.iter().filter_map(one).collect()).unwrap_or_default();
+    let current = o.lookup_value("current_filter", Some(ty("(sa(us))"))).and_then(one).map(|c| {
+        list.iter().position(|f| f.variant == c.variant).unwrap_or_else(|| {
+            list.push(c);
+            list.len() - 1
+        })
+    });
+    (list, current)
+}
+
+/// `choices` (`a(ssa(ss)s)`: id, label, options (id, label), the default).
+/// No options means a check box ("true"/"false").
+fn choices(o: &glib::VariantDict) -> Vec<Choice> {
+    let Some(v) = o.lookup_value("choices", Some(glib::VariantTy::new("a(ssa(ss)s)").expect("variant type"))) else {
+        return Vec::new();
+    };
+    v.iter()
+        .filter_map(|c| {
+            let s = |i: usize| c.try_child_value(i).and_then(|x| x.str().map(str::to_string));
+            let options = c.try_child_value(2)?.iter().filter_map(|p| Some((p.try_child_value(0)?.str()?.to_string(), p.try_child_value(1)?.str()?.to_string()))).collect();
+            Some(Choice { id: s(0)?, label: s(1)?, options, default: s(3).unwrap_or_default() })
+        })
+        .collect()
 }
 
 /// A file path sent as bytes (`ay`, NUL-terminated).
@@ -119,13 +170,19 @@ fn serve(conn: &gio::DBusConnection, app: &adw::Application, fv: Rc<RefCell<tuck
     let request_id: Rc<Cell<Option<gio::RegistrationId>>> = Rc::default();
     let (conn2, rid) = (conn.clone(), request_id.clone());
     let inv = invocation.clone();
-    let window = crate::picker::open(app, fv, req, move |uris| {
+    let window = crate::picker::open(app, fv, req, move |answer: Option<Answer>| {
         // Reply once: 0 = picked, 1 = cancelled.
         if let Some(i) = inv.borrow_mut().take() {
             let results = glib::VariantDict::new(None);
-            let code: u32 = match uris {
-                Some(u) => {
-                    results.insert_value("uris", &u.to_variant());
+            let code: u32 = match answer {
+                Some(a) => {
+                    results.insert_value("uris", &a.uris.to_variant());
+                    if let Some(f) = a.filter {
+                        results.insert_value("current_filter", &f);
+                    }
+                    if !a.choices.is_empty() {
+                        results.insert_value("choices", &a.choices.to_variant());
+                    }
                     0
                 }
                 None => 1,

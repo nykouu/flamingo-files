@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Tuck as the desktop's file picker: the xdg-desktop-portal FileChooser
-//! backend is served by `tuck --portal` (see the app's `portal` module);
+//! Flamingo Files as the desktop's file picker: the xdg-desktop-portal FileChooser
+//! backend is served by `flamingo-files --portal` (see the app's `portal` module);
 //! this part decides where the portal's config lives and edits it.
 //!
 //! xdg-desktop-portal reads ONE config file: the first of
 //! `<desktop>-portals.conf` (for each name in `XDG_CURRENT_DESKTOP`), then
 //! `portals.conf`, in the user's config folder, then the system folders.
-//! So to pick Tuck we copy the file in effect into the user's folder with a
-//! `org.freedesktop.impl.portal.FileChooser=tuck` line added.
+//! So to pick Flamingo Files we copy the file in effect into the user's folder with a
+//! `org.freedesktop.impl.portal.FileChooser=flamingofiles` line added.
 
 use std::path::{Path, PathBuf};
 
-/// The backend name: `tuck.portal`, D-Bus name `…desktop.tuck`.
-pub const NAME: &str = "tuck";
-pub const BUS_NAME: &str = "org.freedesktop.impl.portal.desktop.tuck";
+/// The backend name: `flamingofiles.portal`, D-Bus name `…desktop.flamingofiles`.
+pub const NAME: &str = "flamingofiles";
+pub const BUS_NAME: &str = "org.freedesktop.impl.portal.desktop.flamingofiles";
 const KEY: &str = "org.freedesktop.impl.portal.FileChooser";
-/// First line of a file Tuck created, so turning it off can delete it.
-const MARK: &str = "# Made by Tuck to use it as the file picker. Delete this file to undo.";
+/// First line of a file Flamingo Files created, so turning it off can delete it.
+const MARK: &str = "# Made by Flamingo Files to use it as the file picker. Delete this file to undo.";
 
 /// `XDG_CURRENT_DESKTOP` as xdg-desktop-portal reads it: lower case, in order.
 pub fn desktops() -> Vec<String> {
@@ -34,10 +34,10 @@ pub fn config_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-/// Is the backend installed (a `tuck.portal` the portal can find)?
+/// Is the backend installed (a `flamingofiles.portal` the portal can find)?
 pub fn installed() -> bool {
     let data = std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
-    std::env::split_paths(&data).any(|d| d.join("xdg-desktop-portal/portals/tuck.portal").is_file())
+    std::env::split_paths(&data).any(|d| d.join("xdg-desktop-portal/portals/flamingofiles.portal").is_file())
 }
 
 /// The config file in effect.
@@ -47,7 +47,7 @@ pub fn current_config(dirs: &[PathBuf], desktops: &[String]) -> Option<PathBuf> 
     })
 }
 
-/// The file Tuck writes: the user's, for the first desktop name.
+/// The file Flamingo Files writes: the user's, for the first desktop name.
 pub fn user_config(dirs: &[PathBuf], desktops: &[String]) -> PathBuf {
     let name = desktops.first().map(|d| format!("{d}-portals.conf")).unwrap_or_else(|| "portals.conf".into());
     dirs[0].join(name)
@@ -90,7 +90,7 @@ pub fn with_file_chooser(text: &str, backend: Option<&str>) -> String {
     s
 }
 
-/// Is Tuck the picker in this config text?
+/// Is Flamingo Files the picker in this config text?
 pub fn uses_tuck(text: &str) -> bool {
     let mut in_preferred = false;
     text.lines().any(|l| {
@@ -108,7 +108,7 @@ pub fn is_enabled() -> bool {
     current_config(&dirs, &desk).and_then(|p| std::fs::read_to_string(p).ok()).is_some_and(|t| uses_tuck(&t))
 }
 
-/// Make Tuck the file picker, or stop. Returns the file written (or removed).
+/// Make Flamingo Files the file picker, or stop. Returns the file written (or removed).
 pub fn set_enabled(on: bool) -> std::io::Result<PathBuf> {
     set_enabled_in(&config_dirs(), &desktops(), on)
 }
@@ -143,17 +143,17 @@ mod tests {
     #[test]
     fn edits_the_preferred_section() {
         let gnome = "[preferred]\ndefault=gnome;gtk;\norg.freedesktop.impl.portal.Secret=gnome-keyring;\n";
-        let on = with_file_chooser(gnome, Some("tuck"));
-        assert_eq!(on, "[preferred]\ndefault=gnome;gtk;\norg.freedesktop.impl.portal.Secret=gnome-keyring;\norg.freedesktop.impl.portal.FileChooser=tuck;\n");
+        let on = with_file_chooser(gnome, Some("flamingofiles"));
+        assert_eq!(on, "[preferred]\ndefault=gnome;gtk;\norg.freedesktop.impl.portal.Secret=gnome-keyring;\norg.freedesktop.impl.portal.FileChooser=flamingofiles;\n");
         assert!(uses_tuck(&on) && !uses_tuck(gnome));
         // Replaces an existing choice, and removing restores the original.
-        let kde = with_file_chooser(&on.replace("tuck;", "kde;"), Some("tuck"));
+        let kde = with_file_chooser(&on.replace("flamingofiles;", "kde;"), Some("flamingofiles"));
         assert_eq!(kde.matches("FileChooser").count(), 1);
         assert_eq!(with_file_chooser(&on, None), gnome);
         // Another section after [preferred]: the line goes before it.
-        let two = with_file_chooser("[preferred]\ndefault=gtk;\n[other]\nx=1\n", Some("tuck"));
-        assert_eq!(two, "[preferred]\ndefault=gtk;\norg.freedesktop.impl.portal.FileChooser=tuck;\n[other]\nx=1\n");
-        assert_eq!(with_file_chooser("", Some("tuck")), "[preferred]\norg.freedesktop.impl.portal.FileChooser=tuck;\n");
+        let two = with_file_chooser("[preferred]\ndefault=gtk;\n[other]\nx=1\n", Some("flamingofiles"));
+        assert_eq!(two, "[preferred]\ndefault=gtk;\norg.freedesktop.impl.portal.FileChooser=flamingofiles;\n[other]\nx=1\n");
+        assert_eq!(with_file_chooser("", Some("flamingofiles")), "[preferred]\norg.freedesktop.impl.portal.FileChooser=flamingofiles;\n");
     }
 
     #[test]

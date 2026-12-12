@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Location bar: clickable breadcrumbs that turn into an editable path entry
-//! (click the empty area, or Ctrl+L). Tab completes folder names.
+//! Location bar: Nautilus's path bar (nautilus-pathbar.c, its style.css
+//! #NautilusPathBar): one rounded field of bold folder buttons, "/" between
+//! them, the current folder's in full and the rest dimmed, then the Current
+//! Folder Menu. It turns into an editable path entry (click the current
+//! folder, or Ctrl+L). Tab completes folder names.
 
-use std::cell::RefCell;
-use std::path::Path;
+// (GtkEntryCompletion and its cell renderer, deprecated since GTK 4.10, are
+// what Nautilus's location entry still uses for its completion list)
+#![allow(deprecated)]
+
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use gtk::prelude::*;
@@ -16,8 +23,24 @@ type OnError = Rc<dyn Fn(String)>;
 pub struct Inner {
     stack: gtk::Stack,
     crumbs: gtk::Box,
+    menu: gtk::MenuButton,
     scroller: gtk::ScrolledWindow,
     entry: gtk::Entry,
+    /// Nautilus's completion (nautilus-location-entry.c): the folders
+    /// in the typed folder whose names start with what is typed
+    #[allow(deprecated)]
+    completion: gtk::EntryCompletion,
+    #[allow(deprecated)]
+    completions: gtk::ListStore,
+    completion_cell: gtk::CellRendererText,
+    /// The folder the completions were listed from, and whether hidden
+    /// folders were included
+    completed: RefCell<Option<(PathBuf, bool)>>,
+    /// Set while the text is changed by Flamingo Files itself, not typed
+    quiet: Cell<bool>,
+    /// The text's length before the last change: a change that made it
+    /// shorter (Backspace, Delete) gets no completion put in
+    typed_len: Cell<usize>,
     current: RefCell<Option<gio::File>>,
     on_navigate: RefCell<Option<OnNavigate>>,
     on_error: RefCell<Option<OnError>>,
@@ -28,7 +51,7 @@ pub struct Breadcrumb(Rc<Inner>);
 
 impl Breadcrumb {
     pub fn new() -> Self {
-        let crumbs = gtk::Box::builder().spacing(2).css_classes(["crumbs"]).build();
+        let crumbs = gtk::Box::builder().css_classes(["crumbs"]).build();
         let scroller = gtk::ScrolledWindow::builder()
             .child(&crumbs)
             .hscrollbar_policy(gtk::PolicyType::External)
@@ -42,6 +65,25 @@ impl Breadcrumb {
             .input_purpose(gtk::InputPurpose::Url)
             .build();
         entry.update_property(&[gtk::accessible::Property::Label("Location")]);
+        // (Nautilus's settings: no inline completion, the list pops up even
+        // for one match, choosing one in it fills the entry)
+        #[allow(deprecated)]
+        let completions = gtk::ListStore::new(&[glib::Type::STRING]);
+        #[allow(deprecated)]
+        let completion = gtk::EntryCompletion::builder()
+            .model(&completions)
+            .inline_completion(false)
+            .inline_selection(true)
+            .popup_single_match(true)
+            .build();
+        let completion_cell = gtk::CellRendererText::builder().xpad(6).build();
+        #[allow(deprecated)]
+        {
+            completion.pack_start(&completion_cell, false);
+            completion.add_attribute(&completion_cell, "text", 0);
+            completion.set_text_column(0);
+            entry.set_completion(Some(&completion));
+        }
         let stack = gtk::Stack::builder()
             .hexpand(true)
             .hhomogeneous(false)
@@ -49,14 +91,32 @@ impl Breadcrumb {
             .transition_type(gtk::StackTransitionType::Crossfade)
             .transition_duration(120)
             .build();
-        stack.add_named(&scroller, Some("crumbs"));
+        // (the folder's own menu, as the view's background menu)
+        let menu = gtk::MenuButton::builder()
+            .icon_name("view-more-symbolic")
+            .tooltip_text("Current Folder Menu")
+            .css_classes(["flat"])
+            .menu_model(&crate::menus::background_menu(false, true))
+            .build();
+        menu.update_property(&[gtk::accessible::Property::Label("Current Folder Menu")]);
+        let bar = gtk::Box::builder().hexpand(true).css_classes(["path-bar", "linked"]).build();
+        bar.append(&scroller);
+        bar.append(&menu);
+        stack.add_named(&bar, Some("crumbs"));
         stack.add_named(&entry, Some("entry"));
 
         let bc = Breadcrumb(Rc::new(Inner {
             stack,
             crumbs,
+            menu,
             scroller,
             entry,
+            completion,
+            completions,
+            completion_cell,
+            completed: RefCell::new(None),
+            quiet: Cell::new(false),
+            typed_len: Cell::new(0),
             current: RefCell::new(None),
             on_navigate: RefCell::new(None),
             on_error: RefCell::new(None),
@@ -69,18 +129,6 @@ impl Breadcrumb {
         self.0.stack.clone().upcast()
     }
 
-    /// The path's scroll range: `upper` is the width the path wants,
-    /// `page_size` the width it has.
-    pub fn width_adjustment(&self) -> gtk::Adjustment {
-        self.0.scroller.hadjustment()
-    }
-
-    /// The width the whole path wants (the scroll range can't tell once
-    /// the path fits: then it's just the visible width).
-    pub fn path_width(&self) -> f64 {
-        f64::from(self.0.crumbs.measure(gtk::Orientation::Horizontal, -1).1)
-    }
-
     pub fn connect_navigate(&self, f: impl Fn(gio::File) + 'static) {
         *self.0.on_navigate.borrow_mut() = Some(Rc::new(f));
     }
@@ -90,22 +138,12 @@ impl Breadcrumb {
     }
 
     fn wire(&self) {
-        // Clicking blank space in the crumb bar starts editing.
-        let click = gtk::GestureClick::new();
         let weak = Rc::downgrade(&self.0);
-        click.connect_released(move |g, _, x, y| {
-            let Some(inner) = weak.upgrade() else { return };
-            let hit = inner.scroller.pick(x, y, gtk::PickFlags::DEFAULT);
-            let on_button = hit.is_some_and(|w| {
-                w.is::<gtk::Button>() || w.ancestor(gtk::Button::static_type()).is_some()
-            });
-            if !on_button {
-                g.set_state(gtk::EventSequenceState::Claimed);
-                Breadcrumb(inner).edit();
+        self.0.entry.connect_changed(move |_| {
+            if let Some(inner) = weak.upgrade() {
+                Breadcrumb(inner).update_completions();
             }
         });
-        self.0.scroller.add_controller(click);
-
         let weak = Rc::downgrade(&self.0);
         self.0.entry.connect_activate(move |e| {
             if let Some(inner) = weak.upgrade() {
@@ -162,36 +200,81 @@ impl Breadcrumb {
             None => remote_segments(file),
         };
         let last = segments.len().saturating_sub(1);
+        let scheme = file.uri_scheme();
         for (i, (label, target)) in segments.into_iter().enumerate() {
+            let current = i == last;
+            // The first is a place: Home, the computer's root (its icon
+            // alone), Trash, Recent, or a server
+            let icon = (i == 0).then_some(match (label.as_str(), scheme.as_deref()) {
+                ("Home", Some("file")) => "user-home-symbolic",
+                ("Computer", Some("file")) => "drive-harddisk-symbolic",
+                (_, Some("trash")) => "user-trash-symbolic",
+                (_, Some("recent")) => "document-open-recent-symbolic",
+                (_, Some("network")) => "tuck-server-symbolic",
+                _ => "folder-remote-symbolic",
+            });
+            let content = gtk::Box::builder().spacing(if icon.is_some() { 6 } else { 2 }).build();
+            let dim = |w: &gtk::Widget| {
+                if !current {
+                    w.add_css_class("dim-label");
+                }
+            };
+            if let Some(name) = icon {
+                let img = gtk::Image::from_icon_name(name);
+                dim(img.upcast_ref());
+                content.append(&img);
+            }
+            if !(i == 0 && label == "Computer" && scheme.as_deref() == Some("file")) {
+                let l = gtk::Label::builder().label(&label).single_line_mode(true).build();
+                let attrs = gtk::pango::AttrList::new();
+                attrs.insert(gtk::pango::AttrInt::new_weight(gtk::pango::Weight::Bold));
+                l.set_attributes(Some(&attrs));
+                if current {
+                    l.set_halign(gtk::Align::Start);
+                }
+                dim(l.upcast_ref());
+                content.append(&l);
+            }
+            let btn = gtk::Button::builder()
+                .child(&content)
+                .focus_on_click(false)
+                .css_classes(["path-button"])
+                .tooltip_text(target.parse_name().as_str())
+                .build();
+            btn.update_property(&[gtk::accessible::Property::Label(&label)]);
             if i > 0 {
-                let sep = gtk::Image::builder()
-                    .icon_name("tuck-chevron-symbolic")
-                    .pixel_size(12)
-                    .css_classes(["crumb-sep"])
-                    .build();
+                let sep = gtk::Label::builder().label("/").css_classes(["dim-label"]).build();
                 sep.set_accessible_role(gtk::AccessibleRole::Presentation);
                 crumbs.append(&sep);
             }
-            let btn = gtk::Button::builder()
-                .label(&label)
-                .css_classes(["flat", "crumb"])
-                .tooltip_text(target.parse_name().as_str())
-                .build();
-            if i == last {
-                btn.add_css_class("current");
-                btn.update_state(&[gtk::accessible::State::Selected(Some(true))]);
-            }
             let weak = Rc::downgrade(&self.0);
-            btn.connect_clicked(move |_| {
-                if let Some(inner) = weak.upgrade() {
-                    let cb = inner.on_navigate.borrow().clone();
-                    if let Some(cb) = cb {
-                        cb(target.clone());
+            if current {
+                // The current folder takes the rest of the bar; pressing it
+                // edits the path.
+                btn.add_css_class("current-dir");
+                btn.set_hexpand(true);
+                btn.update_state(&[gtk::accessible::State::Selected(Some(true))]);
+                btn.connect_clicked(move |_| {
+                    if let Some(inner) = weak.upgrade() {
+                        Breadcrumb(inner).edit();
                     }
-                }
-            });
+                });
+            } else {
+                btn.connect_clicked(move |_| {
+                    if let Some(inner) = weak.upgrade() {
+                        let cb = inner.on_navigate.borrow().clone();
+                        if let Some(cb) = cb {
+                            cb(target.clone());
+                        }
+                    }
+                });
+            }
             crumbs.append(&btn);
         }
+        // (the folder menu: a Trash or read-only folder has fewer entries)
+        let in_trash = scheme.as_deref() == Some("trash");
+        let writable = file.path().is_some_and(|p| std::fs::metadata(&p).is_ok_and(|m| !m.permissions().readonly()));
+        self.0.menu.set_menu_model(Some(&crate::menus::background_menu(in_trash, writable)));
         // Keep the current folder visible on long paths.
         let adj = self.0.scroller.hadjustment();
         glib::idle_add_local_once(move || {
@@ -214,7 +297,10 @@ impl Breadcrumb {
                 None => f.uri().to_string(),
             })
             .unwrap_or_default();
+        self.0.quiet.set(true);
         self.0.entry.set_text(&text);
+        self.0.quiet.set(false);
+        self.0.typed_len.set(text.chars().count());
         self.0.stack.set_visible_child_name("entry");
         self.0.entry.grab_focus();
         self.0.entry.set_position(-1);
@@ -262,6 +348,67 @@ impl Breadcrumb {
         }
     }
 
+    /// As Nautilus's location entry: list the folders of the folder being
+    /// typed (hidden ones only once a "." is typed), show those that match,
+    /// and put their common start into the entry, selected
+    #[allow(deprecated)]
+    fn update_completions(&self) {
+        // (only while the path is being edited: the entry's own focus is
+        // on its text inside it, so has_focus() can't tell)
+        if self.0.quiet.get() || self.0.stack.visible_child_name().as_deref() != Some("entry") {
+            return;
+        }
+        let typed = self.0.entry.text().to_string();
+        let grew = typed.chars().count() > self.0.typed_len.replace(typed.chars().count());
+        if typed.contains("://") {
+            self.0.completions.clear();
+            *self.0.completed.borrow_mut() = None;
+            return;
+        }
+        let (typed_dir, prefix) = match typed.rfind('/') {
+            Some(i) => (&typed[..=i], &typed[i + 1..]),
+            None => ("", typed.as_str()),
+        };
+        let dir = if typed_dir.is_empty() { self.cwd() } else { paths::expand_input(typed_dir, &self.cwd(), &paths::home()) };
+        let hidden = prefix.starts_with('.');
+        let key = (dir.clone(), hidden);
+        if self.0.completed.borrow().as_ref() != Some(&key) {
+            self.0.completions.clear();
+            let mut names: Vec<String> = std::fs::read_dir(&dir)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter(|e| e.path().is_dir())
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| hidden || !n.starts_with('.'))
+                .collect();
+            names.sort_by_key(|n| n.to_lowercase());
+            for n in names {
+                self.0.completions.set(&self.0.completions.append(), &[(0, &format!("{typed_dir}{n}/"))]);
+            }
+            *self.0.completed.borrow_mut() = Some(key);
+        }
+        // (the typed folder's part dimmed in the list, as Nautilus's)
+        let attrs = gtk::pango::AttrList::new();
+        let mut dim = gtk::pango::AttrInt::new_foreground_alpha(u16::MAX / 2);
+        dim.set_start_index(0);
+        dim.set_end_index(typed_dir.len() as u32);
+        attrs.insert(dim);
+        self.0.completion_cell.set_property("attributes", &attrs);
+        self.0.completion.complete();
+        // Typing at the end: the matches' common start goes in, selected,
+        // so typing on replaces it (as Nautilus, only after text was added:
+        // deleting must be able to take the completion away)
+        if grew && !prefix.is_empty() && self.0.entry.position() == typed.chars().count() as i32 {
+            let inner = self.0.clone();
+            glib::idle_add_local_once(move || {
+                inner.quiet.set(true);
+                inner.completion.insert_prefix();
+                inner.quiet.set(false);
+            });
+        }
+    }
+
     fn complete(&self) {
         let typed = self.0.entry.text().to_string();
         if typed.contains("://") {
@@ -289,6 +436,7 @@ fn remote_segments(file: &gio::File) -> Vec<(String, gio::File)> {
             match f.uri_scheme().as_deref() {
                 Some("trash") => "Trash".to_string(),
                 Some("recent") => "Recent".to_string(),
+                Some("network") => "Network".to_string(),
                 _ => uri.trim_end_matches('/').to_string(),
             }
         } else {

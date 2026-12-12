@@ -56,7 +56,7 @@ pub struct Inner {
     back: gtk::Button,
     forward: gtk::Button,
     up: gtk::Button,
-    view_buttons: Vec<(ViewMode, gtk::ToggleButton)>,
+    view_button: adw::SplitButton,
     split_button: gtk::ToggleButton,
     info_button: gtk::ToggleButton,
     tabs: RefCell<Vec<Rc<Tab>>>,
@@ -74,6 +74,12 @@ pub struct Inner {
     /// Set when this window is a file picker for another app.
     picker: RefCell<Option<Rc<crate::picker::Picker>>>,
     picker_bar: gtk::Revealer,
+    picker_float: gtk::Label,
+    sidebar_title: adw::WindowTitle,
+    /// Nautilus's network address bar, at the bottom of Network
+    network_bar: gtk::Box,
+    network_entry: gtk::Entry,
+    network_connect: gtk::Button,
 }
 
 #[derive(Clone)]
@@ -82,6 +88,9 @@ pub struct Window(Rc<Inner>);
 const SIDEBAR_MIN: f64 = 180.0;
 const SIDEBAR_DEFAULT: f64 = 240.0;
 const SIDEBAR_MAX: f64 = 420.0;
+const INFO_MIN: f64 = 220.0;
+const INFO_DEFAULT: f64 = 280.0;
+const INFO_MAX: f64 = 520.0;
 
 thread_local! {
     /// Open windows. GTK owns the widgets; this keeps our state alive until
@@ -97,18 +106,18 @@ impl Window {
             .default_height(760)
             .width_request(360)
             .height_request(360)
-            .title("Tuck")
+            .title("Files")
             .build();
 
         // ---- sidebar column
         let sidebar = Sidebar::new();
-        let brand_label = gtk::Label::builder().label("Tuck").css_classes(["brand"]).build();
-        let brand = gtk::Box::builder().spacing(8).build();
-        brand.append(&gtk::Image::builder().icon_name(crate::APP_ID).pixel_size(22).build());
-        brand.append(&brand_label);
+        // Nautilus's sidebar header: Search on the left, "Files", the main
+        // menu on the right (copies in the content's header stand in while
+        // the sidebar is hidden)
+        let sidebar_title = adw::WindowTitle::new("Files", "");
         let sidebar_header = adw::HeaderBar::builder()
             .show_end_title_buttons(false)
-            .title_widget(&brand)
+            .title_widget(&sidebar_title)
             .build();
         let sidebar_tv = adw::ToolbarView::new();
         sidebar_tv.add_top_bar(&sidebar_header);
@@ -118,10 +127,11 @@ impl Window {
         let back = icon_button("tuck-back-symbolic", "Back (Alt+Left)", "win.back");
         let forward = icon_button("tuck-forward-symbolic", "Forward (Alt+Right)", "win.forward");
         let up = icon_button("tuck-up-symbolic", "Enclosing Folder (Alt+Up)", "win.up");
-        let nav = gtk::Box::builder().css_classes(["linked", "nav-buttons"]).build();
+        // (no Enclosing Folder button, as in Nautilus: Alt+Up still goes up;
+        // back and forward are the header bar's flat buttons)
+        let nav = gtk::Box::builder().spacing(6).css_classes(["nav-buttons"]).build();
         nav.append(&back);
         nav.append(&forward);
-        nav.append(&up);
         let sidebar_toggle = gtk::ToggleButton::builder()
             .icon_name("tuck-sidebar-symbolic")
             .tooltip_text("Show Sidebar (F9)")
@@ -130,27 +140,18 @@ impl Window {
 
         let breadcrumb = Breadcrumb::new();
 
-        let mut view_buttons = Vec::new();
-        let views_box = gtk::Box::builder().css_classes(["linked", "view-switch"]).build();
-        let mut group: Option<gtk::ToggleButton> = None;
-        for (mode, icon, tip) in [
-            (ViewMode::Icons, "tuck-grid-symbolic", "Icons (Ctrl+1)"),
-            (ViewMode::Compact, "tuck-compact-symbolic", "Compact (Ctrl+2)"),
-            (ViewMode::Details, "tuck-details-symbolic", "Details (Ctrl+3)"),
-            (ViewMode::Columns, "tuck-columns-symbolic", "Columns (Ctrl+4)"),
-        ] {
-            let b = gtk::ToggleButton::builder().icon_name(icon).tooltip_text(tip).build();
-            b.update_property(&[gtk::accessible::Property::Label(tip.split(" (").next().unwrap_or(tip))]);
-            b.set_action_name(Some("win.view-mode"));
-            b.set_action_target_value(Some(&mode.id().to_variant()));
-            if let Some(g) = &group {
-                b.set_group(Some(g));
-            } else {
-                group = Some(b.clone());
-            }
-            views_box.append(&b);
-            view_buttons.push((mode, b));
-        }
+        // Nautilus's view controls: a split button whose main part goes to
+        // the next layout (icons, compact, list, columns; its icon and
+        // tooltip are the layout it goes to, as Nautilus's), and whose arrow
+        // opens the view options (the sort order)
+        let view_button = adw::SplitButton::builder()
+            .icon_name("tuck-details-symbolic")
+            .tooltip_text("List View")
+            .dropdown_tooltip("View Options")
+            .action_name("win.view-toggle")
+            .menu_model(&view_menu())
+            .valign(gtk::Align::Center)
+            .build();
         let split_button = gtk::ToggleButton::builder()
             .icon_name("tuck-split-symbolic")
             .tooltip_text("Split View (F3)")
@@ -162,28 +163,32 @@ impl Window {
             .tooltip_text("Information Panel (F11)")
             .build();
         info_button.update_property(&[gtk::accessible::Property::Label("Information Panel")]);
-        let menu = gtk::MenuButton::builder()
-            .icon_name("tuck-menu-symbolic")
-            .menu_model(&main_menu())
-            .tooltip_text("Main Menu (F10)")
-            .primary(true)
-            .build();
-        menu.update_property(&[gtk::accessible::Property::Label("Main Menu")]);
+        let menu_button = || {
+            let m = gtk::MenuButton::builder()
+                .icon_name("tuck-menu-symbolic")
+                .menu_model(&main_menu())
+                .tooltip_text("Main Menu (F10)")
+                .primary(true)
+                .build();
+            m.update_property(&[gtk::accessible::Property::Label("Main Menu")]);
+            m
+        };
+        let menu = menu_button();
+        let menu_alt = menu_button();
+        sidebar_header.pack_end(&menu);
 
         let jobs = Jobs::new();
-        // The path sits on the left, after the navigation buttons, and takes
-        // the free space up to the search field.
         let middle = gtk::Box::builder().spacing(8).hexpand(true).build();
         middle.append(&breadcrumb.widget());
-        let header = adw::HeaderBar::builder().show_title(false).build();
-        header.pack_start(&sidebar_toggle);
-        header.pack_start(&nav);
-        header.pack_start(&middle);
-        header.pack_end(&menu);
-        header.pack_end(&info_button);
-        header.pack_end(&split_button);
-        header.pack_end(&views_box);
-        header.pack_end(&jobs.widget());
+        // The whole header is one row, so the path bar fills the room
+        // between the buttons, flush with them, as Nautilus's (a header
+        // bar's title is kept centred; here it has nothing to centre
+        // against). The window's buttons at the end are part of the row.
+        let row = gtk::Box::builder().spacing(6).hexpand(true).build();
+        row.append(&sidebar_toggle);
+        row.append(&nav);
+        row.append(&middle);
+        let header = adw::HeaderBar::builder().title_widget(&row).show_end_title_buttons(false).build();
 
         // ---- tabs + info
         let tab_view = adw::TabView::new();
@@ -207,89 +212,58 @@ impl Window {
             .shrink_end_child(false)
             .wide_handle(false)
             .build();
+        // Drag the information panel's left edge to resize it, as the sidebar.
+        let info_box = gtk::Overlay::builder().child(&info.widget()).build();
+        let info_handle = gtk::Box::builder()
+            .width_request(8)
+            .halign(gtk::Align::Start)
+            .valign(gtk::Align::Fill)
+            .css_classes(["sidebar-resize", "info-resize"])
+            .cursor(&gdk::Cursor::from_name("col-resize", None).expect("cursor"))
+            .tooltip_text("Drag to resize, double-click to reset")
+            .build();
+        info_box.add_overlay(&info_handle);
+        // A file picker's selection floats over the view's bottom-right
+        // corner (Nautilus's floating bar)
+        let picker_float = gtk::Label::builder()
+            .halign(gtk::Align::End)
+            .valign(gtk::Align::End)
+            .margin_end(6)
+            .margin_bottom(6)
+            .ellipsize(gtk::pango::EllipsizeMode::Middle)
+            .visible(false)
+            .can_target(false)
+            .css_classes(["floating-bar"])
+            .build();
+        let view_overlay = gtk::Overlay::builder().child(&files_and_term).build();
+        view_overlay.add_overlay(&picker_float);
         let info_split = adw::OverlaySplitView::builder()
             .sidebar_position(gtk::PackType::End)
-            .sidebar(&info.widget())
-            .content(&files_and_term)
-            .min_sidebar_width(240.0)
-            .max_sidebar_width(320.0)
-            .sidebar_width_fraction(0.24)
+            .sidebar(&info_box)
+            .content(&view_overlay)
+            .min_sidebar_width(INFO_DEFAULT)
+            .max_sidebar_width(INFO_DEFAULT)
+            .sidebar_width_fraction(1.0)
             .show_sidebar(true)
             .build();
         info_split.add_css_class("info-split");
 
         let search = crate::searchbar::SearchBar::new();
-        let search_button = gtk::ToggleButton::builder().icon_name("tuck-search-symbolic").tooltip_text("Search (Ctrl+F)").build();
-        search_button.update_property(&[gtk::accessible::Property::Label("Search")]);
-        search.revealer.bind_property("reveal-child", &search_button, "active").bidirectional().sync_create().build();
-        header.pack_end(&search_button);
-        // A search field when the path is short; just the button once the
-        // path needs the room. Either opens the search bar.
-        let pill = gtk::Button::builder().css_classes(["search-pill"]).valign(gtk::Align::Center).tooltip_text("Search (Ctrl+F)").build();
-        let pill_box = gtk::Box::builder().spacing(8).build();
-        pill_box.append(&gtk::Image::from_icon_name("tuck-search-symbolic"));
-        pill_box.append(&gtk::Label::builder().label("Search files…").hexpand(true).xalign(0.0).build());
-        pill_box.append(&gtk::Label::builder().label("Ctrl+F").css_classes(["dim-label", "caption"]).build());
-        pill.set_child(Some(&pill_box));
-        pill.update_property(&[gtk::accessible::Property::Label("Search")]);
-        middle.append(&pill);
-        {
-            let sb = search_button.clone();
-            pill.connect_clicked(move |_| sb.set_active(true));
-        }
-        let fits = Rc::new(std::cell::Cell::new(true));
-        let sync = {
-            let (pill, sb, fits) = (pill.clone(), search_button.clone(), fits.clone());
-            move || {
-                let wide = fits.get() && !sb.is_active();
-                pill.set_visible(wide);
-                sb.set_visible(!wide);
-            }
+        let search_toggle = || {
+            let b = gtk::ToggleButton::builder().icon_name("tuck-search-symbolic").tooltip_text("Search (Ctrl+F)").build();
+            b.update_property(&[gtk::accessible::Property::Label("Search")]);
+            search.revealer.bind_property("reveal-child", &b, "active").bidirectional().sync_create().build();
+            b
         };
-        sync();
-        // Follows the header's width: tells us when the window or the
-        // sidebars change size.
-        let probe = gtk::DrawingArea::builder().can_target(false).can_focus(false).build();
-        {
-            let (fits, sync, bc, mid, sb, pill) = (fits.clone(), sync.clone(), breadcrumb.clone(), middle.clone(), search_button.clone(), pill.clone());
-            let check = move || {
-                // The header lays out [start buttons + middle] … [end buttons];
-                // what's between them is unused, and the middle could have it.
-                let Some(row) = mid.parent().and_then(|start| start.parent()) else { return };
-                let mut used = 0;
-                let mut c = row.first_child();
-                while let Some(w) = c {
-                    if w.is_visible() {
-                        used += w.width();
-                    }
-                    c = w.next_sibling();
-                }
-                let free = mid.width() + (row.width() - used).max(0);
-                if free <= 0 {
-                    return;
-                }
-                // Room for the path beside the field (and the spacing).
-                let mut room = free - pill.measure(gtk::Orientation::Horizontal, -1).0 - 8;
-                if !fits.get() {
-                    // The search button and its spacing come back too, less a
-                    // little slack so it doesn't flicker.
-                    room += sb.width() + 6 - 4;
-                }
-                let now = bc.path_width() <= f64::from(room);
-                if now != fits.get() {
-                    fits.set(now);
-                    sync();
-                }
-            };
-            let c = check.clone();
-            breadcrumb.width_adjustment().connect_changed(move |_| c());
-            probe.connect_resize(move |_, _, _| check());
+        let search_button = search_toggle();
+        let search_alt = search_toggle();
+        sidebar_header.pack_start(&search_button);
+        for w in [search_alt.upcast_ref::<gtk::Widget>(), &jobs.widget(), view_button.upcast_ref(), split_button.upcast_ref(), info_button.upcast_ref(), menu_alt.upcast_ref()] {
+            row.append(w);
         }
-        search_button.connect_active_notify(move |_| sync());
+        row.append(&gtk::WindowControls::new(gtk::PackType::End));
         let content_tv = adw::ToolbarView::new();
-        let header_box = gtk::Overlay::builder().child(&header).build();
-        header_box.add_overlay(&probe);
-        content_tv.add_top_bar(&header_box);
+        content_tv.add_top_bar(&header);
         content_tv.add_top_bar(&search.revealer);
         content_tv.add_top_bar(&tab_bar);
         content_tv.set_content(Some(&info_split));
@@ -313,6 +287,8 @@ impl Window {
         content_tv.add_bottom_bar(&select_bar);
         let picker_bar = gtk::Revealer::new();
         content_tv.add_bottom_bar(&picker_bar);
+        let (network_bar, network_entry, network_connect) = network_address_bar();
+        content_tv.add_bottom_bar(&network_bar);
 
         // Drag the sidebar's right edge to resize it.
         let sidebar_box = gtk::Overlay::builder().child(&sidebar_tv).build();
@@ -337,6 +313,11 @@ impl Window {
             .bidirectional()
             .sync_create()
             .build();
+        // (the sidebar's button only while it is hidden, as in Nautilus: F9
+        // or a narrow window)
+        for w in [search_alt.upcast_ref::<gtk::Widget>(), menu_alt.upcast_ref(), sidebar_toggle.upcast_ref()] {
+            outer.bind_property("show-sidebar", w, "visible").invert_boolean().sync_create().build();
+        }
         info_split
             .bind_property("show-sidebar", &info_button, "active")
             .bidirectional()
@@ -366,6 +347,21 @@ impl Window {
         medium.add_setter(&info_split, "show-sidebar", Some(&false.to_value()));
         window.add_breakpoint(medium);
 
+        // The narrowest the window may get: the header's buttons all fit,
+        // also those shown only while the sidebar is hidden (counted as
+        // the info button's width each), so none is ever cut off. The
+        // path bar keeps room for a folder's name.
+        middle.set_width_request(160);
+        {
+            let (header, alts, info_b) = (header.clone(), [search_alt.clone().upcast::<gtk::Widget>(), menu_alt.clone().upcast(), sidebar_toggle.clone().upcast()], info_button.clone());
+            window.connect_map(move |w| {
+                let hidden = alts.iter().filter(|a| !a.is_visible()).count() as i32;
+                let each = info_b.measure(gtk::Orientation::Horizontal, -1).0 + 6;
+                let need = header.measure(gtk::Orientation::Horizontal, -1).0 + hidden * each;
+                w.set_width_request(need.max(360));
+            });
+        }
+
         let win = Window(Rc::new(Inner {
             window,
             toasts,
@@ -378,7 +374,7 @@ impl Window {
             back,
             forward,
             up,
-            view_buttons,
+            view_button,
             split_button,
             info_button,
             tabs: RefCell::new(Vec::new()),
@@ -395,6 +391,11 @@ impl Window {
             search_cancel: RefCell::new(tuck_core::ops::Cancel::new()),
             picker: RefCell::new(None),
             picker_bar,
+            picker_float,
+            sidebar_title,
+            network_bar,
+            network_entry,
+            network_connect,
         }));
         // Dropping files on a tab puts them in that tab's folder.
         let weak = win.downgrade();
@@ -440,6 +441,8 @@ impl Window {
             }
         });
         win.setup_sidebar_resize(&resize_handle);
+        win.setup_info_resize(&info_handle);
+        win.setup_network_bar();
         win.setup_actions();
         win.setup_file_actions();
         crate::addons_ui::setup_actions(&win);
@@ -486,30 +489,89 @@ impl Window {
         self.0.outer.set_max_sidebar_width(w);
     }
 
-    fn setup_sidebar_resize(&self, handle: &gtk::Box) {
-        self.set_sidebar_width(crate::theme_ui::settings().sidebar_width);
+    /// The widest the information panel may get: room for the file view
+    /// (and the sidebar when it's beside it).
+    fn info_max(&self) -> f64 {
+        let w = self.0.window.width() as f64;
+        if w <= 0.0 {
+            return INFO_MAX;
+        }
+        let side = if self.0.outer.shows_sidebar() && !self.0.outer.is_collapsed() { self.0.outer.max_sidebar_width() } else { 0.0 };
+        (w - side - 440.0).clamp(INFO_MIN, INFO_MAX)
+    }
+
+    fn set_info_width(&self, width: f64) {
+        let w = width.clamp(INFO_MIN, self.info_max()).round();
+        self.0.info_split.set_min_sidebar_width(w);
+        self.0.info_split.set_max_sidebar_width(w);
+    }
+
+    /// Dragging a panel's edge: `set` gets the width when the drag began
+    /// and how far the pointer has moved. The distance is measured in the
+    /// window, not in the handle: the handle moves with the edge, and
+    /// GestureDrag's own offsets, taken in the handle, then lag a frame
+    /// behind and the edge shakes back and forth.
+    fn edge_drag(&self, handle: &gtk::Box, width: fn(&Window) -> f64, set: fn(&Window, f64, f64), done: fn(&Window)) {
         let drag = gtk::GestureDrag::new();
-        let start = Rc::new(Cell::new(0.0));
-        let (weak, s) = (self.downgrade(), start.clone());
-        drag.connect_drag_begin(move |_, _, _| {
+        let start: Rc<Cell<(f64, f64)>> = Rc::new(Cell::new((0.0, 0.0)));
+        let in_window = |h: &gtk::Box, w: &Window, x: f64, y: f64| -> Option<f64> {
+            h.compute_point(&w.0.window, &gtk::graphene::Point::new(x as f32, y as f32)).map(|p| f64::from(p.x()))
+        };
+        let (weak, s, h) = (self.downgrade(), start.clone(), handle.clone());
+        drag.connect_drag_begin(move |_, x, y| {
             if let Some(w) = Window::from_weak(&weak) {
-                s.set(w.0.outer.max_sidebar_width());
+                s.set((width(&w), in_window(&h, &w, x, y).unwrap_or(0.0)));
             }
         });
-        let (weak, s) = (self.downgrade(), start.clone());
-        drag.connect_drag_update(move |_, dx, _| {
-            if let Some(w) = Window::from_weak(&weak) {
-                w.set_sidebar_width(s.get() + dx);
-            }
+        let (weak, s, h) = (self.downgrade(), start, handle.clone());
+        drag.connect_drag_update(move |g, dx, dy| {
+            let (Some(w), Some((sx, sy))) = (Window::from_weak(&weak), g.start_point()) else { return };
+            let Some(now) = in_window(&h, &w, sx + dx, sy + dy) else { return };
+            let (start_width, start_x) = s.get();
+            set(&w, start_width, now - start_x);
         });
         let weak = self.downgrade();
         drag.connect_drag_end(move |_, _, _| {
             if let Some(w) = Window::from_weak(&weak) {
-                let width = w.0.outer.max_sidebar_width();
-                crate::theme_ui::update_quiet(|s| s.sidebar_width = width);
+                done(&w);
             }
         });
         handle.add_controller(drag);
+    }
+
+    fn setup_info_resize(&self, handle: &gtk::Box) {
+        self.set_info_width(crate::theme_ui::settings().info_width);
+        // (its edge is on the left: dragging left widens it)
+        self.edge_drag(handle, |w| w.0.info_split.max_sidebar_width(), |w, start, dx| w.set_info_width(start - dx), |w| {
+            let width = w.0.info_split.max_sidebar_width();
+            crate::theme_ui::update_quiet(|s| s.info_width = width);
+        });
+        let click = gtk::GestureClick::new();
+        let weak = self.downgrade();
+        click.connect_pressed(move |_, n, _, _| {
+            if n == 2 && let Some(w) = Window::from_weak(&weak) {
+                w.set_info_width(INFO_DEFAULT);
+                crate::theme_ui::update_quiet(|s| s.info_width = INFO_DEFAULT);
+            }
+        });
+        handle.add_controller(click);
+        let weak = self.downgrade();
+        self.0.window.connect_default_width_notify(move |_| {
+            if let Some(w) = Window::from_weak(&weak) {
+                let cur = w.0.info_split.max_sidebar_width();
+                if cur > w.info_max() {
+                    w.set_info_width(cur);
+                }
+            }
+        });
+    }
+
+    fn setup_sidebar_resize(&self, handle: &gtk::Box) {
+        self.set_sidebar_width(crate::theme_ui::settings().sidebar_width);
+        self.edge_drag(handle, |w| w.0.outer.max_sidebar_width(), |w, start, dx| w.set_sidebar_width(start + dx), |w| {
+            let width = w.0.outer.max_sidebar_width();
+            crate::theme_ui::update_quiet(|s| s.sidebar_width = width);
+        });
         // Double-click: back to the default width.
         let click = gtk::GestureClick::new();
         let weak = self.downgrade();
@@ -576,54 +638,70 @@ impl Window {
         });
     }
 
-    /// The Tuck window behind a GTK window (used by test hooks).
+    /// The Flamingo Files window behind a GTK window (used by test hooks).
     pub fn find(w: &gtk::Window) -> Option<Window> {
         WINDOWS.with(|list| list.borrow().iter().find(|x| x.0.window.upcast_ref::<gtk::Window>() == w).cloned())
     }
 
     /// Ask for a server address (sftp://, smb://, ftp://, dav://…), mount
     /// it, and open it.
+    /// "Connect to Server…": Network, with its address bar to type in.
     fn connect_to_server(&self) {
-        let entry = gtk::Entry::builder().placeholder_text("sftp://user@example.com/").activates_default(true).build();
-        entry.update_property(&[gtk::accessible::Property::Label("Server address")]);
-        let dialog = adw::AlertDialog::builder()
-            .heading("Connect to Server")
-            .body("SFTP (sftp://), Windows shares (smb://), FTP (ftp://) and WebDAV (dav://, davs://) are supported.")
-            .extra_child(&entry)
-            .default_response("connect")
-            .close_response("cancel")
-            .build();
-        dialog.add_responses(&[("cancel", "Cancel"), ("connect", "Connect")]);
-        dialog.set_response_appearance("connect", adw::ResponseAppearance::Suggested);
+        if let Some(p) = self.active_pane() {
+            p.navigate(gio::File::for_uri("network:///"));
+        }
+        let entry = self.0.network_entry.clone();
+        glib::idle_add_local_once(move || {
+            entry.grab_focus();
+        });
+    }
+
+    /// The address bar's behaviour (nautilus-network-address-bar.c):
+    /// Connect only for an address whose protocol GIO can open; it mounts
+    /// the server (asking for a password if needed), then opens it.
+    fn setup_network_bar(&self) {
+        let supported: Vec<String> = gio::Vfs::default().supported_uri_schemes().iter().map(|s| s.to_string()).collect();
+        let button = self.0.network_connect.clone();
+        self.0.network_entry.connect_changed(move |e| {
+            let t = e.text();
+            let ok = t.split_once("://").is_some_and(|(scheme, rest)| !rest.is_empty() && supported.iter().any(|s| s == scheme));
+            button.set_sensitive(ok);
+        });
         let weak = self.downgrade();
-        dialog.connect_response(None, move |_, r| {
+        let go = move || {
             let Some(w) = Window::from_weak(&weak) else { return };
-            let text = entry.text().trim().to_string();
-            if r != "connect" || text.is_empty() {
+            if !w.0.network_connect.is_sensitive() {
                 return;
             }
-            let uri = if text.contains("://") { text } else { format!("sftp://{text}") };
-            let file = gio::File::for_uri(&uri);
+            let text = w.0.network_entry.text().trim().to_string();
+            let file = gio::File::for_uri(&text);
             let op = gtk::MountOperation::new(Some(&w.0.window));
+            w.0.network_connect.set_sensitive(false);
+            w.0.network_entry.set_sensitive(false);
             let weak = w.downgrade();
             let f2 = file.clone();
             file.mount_enclosing_volume(gio::MountMountFlags::NONE, Some(&op), gio::Cancellable::NONE, move |res| {
                 let Some(w) = Window::from_weak(&weak) else { return };
+                w.0.network_entry.set_sensitive(true);
+                w.0.network_connect.set_sensitive(true);
                 match res {
                     Err(e) if !e.matches(gio::IOErrorEnum::AlreadyMounted) => {
                         if !e.matches(gio::IOErrorEnum::FailedHandled) {
-                            w.toast(&format!("Couldn't connect: {}", e.message()));
+                            w.toast(&format!("Unable to access location: {}", e.message()));
                         }
                     }
                     _ => {
+                        w.0.network_entry.set_text("");
                         if let Some(p) = w.active_pane() {
                             p.navigate(f2);
                         }
                     }
                 }
             });
-        });
-        dialog.present(Some(&self.0.window));
+        };
+        let g = go.clone();
+        self.0.network_entry.connect_activate(move |_| g());
+        self.0.network_connect.connect_clicked(move |_| go());
     }
 
     pub(crate) fn terminal(&self) -> &crate::terminal_ui::TerminalPanel {
@@ -853,10 +931,19 @@ impl Window {
     }
 
     /// Turn this window into a file picker with `bar` along the bottom.
-    pub(crate) fn set_picker(&self, picker: Rc<crate::picker::Picker>, bar: &gtk::Widget) {
+    /// Its title goes where the window says "Files" (as Nautilus's chooser).
+    pub(crate) fn set_picker(&self, picker: Rc<crate::picker::Picker>, bar: &gtk::Widget, title: &str) {
         *self.0.picker.borrow_mut() = Some(picker);
         self.0.picker_bar.set_child(Some(bar));
         self.0.picker_bar.set_reveal_child(true);
+        self.0.sidebar_title.set_title(title);
+        self.0.sidebar_title.set_tooltip_text(Some(title));
+    }
+
+    /// The picker's "“name” selected (size)" over the view; None hides it.
+    pub(crate) fn set_picker_status(&self, text: Option<&str>) {
+        self.0.picker_float.set_visible(text.is_some());
+        self.0.picker_float.set_label(text.unwrap_or_default());
     }
 
     pub fn active_pane(&self) -> Option<Pane> {
@@ -1035,7 +1122,9 @@ impl Window {
         let loc = pane.location();
         self.0.breadcrumb.set_location(&loc);
         self.0.sidebar.set_location(&loc);
-        self.0.window.set_title(Some(&format!("{} — Tuck", folder_title(&loc))));
+        self.0.network_bar.set_visible(loc.uri_scheme().as_deref() == Some("network"));
+        // (Nautilus: the folder's name alone)
+        self.0.window.set_title(Some(&folder_title(&loc)));
         self.0.back.set_sensitive(pane.can_go_back());
         self.0.forward.set_sensitive(pane.can_go_forward());
         self.0.up.set_sensitive(pane.can_go_up());
@@ -1086,6 +1175,15 @@ impl Window {
             }
         };
         set("view-mode", v.mode.id().to_variant());
+        set("sort", sort_target(&v.sort).to_variant());
+        let (icon, tip) = match next_mode(v.mode) {
+            ViewMode::Icons => ("tuck-grid-symbolic", "Grid View"),
+            ViewMode::Compact => ("tuck-compact-symbolic", "Compact View"),
+            ViewMode::Details => ("tuck-details-symbolic", "List View"),
+            ViewMode::Columns => ("tuck-columns-symbolic", "Column View"),
+        };
+        self.0.view_button.set_icon_name(icon);
+        self.0.view_button.set_tooltip_text(Some(tip));
         set("sort-by", v.sort.key.id().to_variant());
         set("sort-descending", v.sort.descending.to_variant());
         set("folders-first", v.sort.folders_first.to_variant());
@@ -1096,7 +1194,6 @@ impl Window {
             set(&format!("column-{id}"), v.has_column(id).to_variant());
         }
         self.0.syncing.set(false);
-        let _ = &self.0.view_buttons;
     }
 
     fn action(&self, name: &str) -> Option<gio::SimpleAction> {
@@ -1251,6 +1348,22 @@ impl Window {
                 v.mode = m;
             }
         });
+        // Nautilus's sort entries: "key:descending" (view_menu)
+        self.string_action("sort", "name:false", |v, s| {
+            let (k, d) = s.split_once(':').unwrap_or((s, "false"));
+            if let Some(k) = SortKey::from_id(k) {
+                v.sort.key = k;
+                v.sort.descending = d == "true";
+            }
+        });
+        // the split button's main part: the next layout
+        add("view-toggle", Box::new(|w| {
+            if let Some(p) = w.active_pane() {
+                p.update_settings(|v| v.mode = next_mode(v.mode));
+                w.sync_actions();
+                p.focus_view();
+            }
+        }));
         self.string_action("sort-by", SortKey::Name.id(), |v, s| {
             if let Some(k) = SortKey::from_id(s) {
                 v.sort.key = k;
@@ -1327,12 +1440,6 @@ impl Window {
         self.0.sidebar.connect_drop(move |files, dest, action| {
             if let Some(w) = Window::from_weak(&weak) {
                 w.handle_drop(files, dest, action);
-            }
-        });
-        let weak = self.downgrade();
-        self.0.sidebar.connect_server(move || {
-            if let Some(w) = Window::from_weak(&weak) {
-                w.connect_to_server();
             }
         });
         let weak = self.downgrade();
@@ -1493,13 +1600,15 @@ impl Window {
 
     fn show_about(&self) {
         let about = adw::AboutDialog::builder()
-            .application_name("Tuck")
+            .application_name("Flamingo Files")
             .application_icon(crate::APP_ID)
             .version(env!("CARGO_PKG_VERSION"))
-            .developer_name("anuzdhk")
+            .developer_name("nykouu")
             .license_type(gtk::License::Gpl30)
-            .comments("A fast, friendly file manager for Linux.")
+            .comments("The file manager of the Flamingo desktop.")
+            .website("https://github.com/nykouu/flamingo-files")
             .build();
+        about.add_credit_section(Some("Based on"), &["Tuck by anuzdhk https://github.com/anuzdhk/tuck-filemanager"]);
         about.add_credit_section(Some("Includes"), &["Teku by anuzdhk (GPL-3.0-or-later)"]);
         about.present(Some(&self.0.window));
     }
@@ -1509,6 +1618,98 @@ fn icon_button(icon: &str, tooltip: &str, action: &str) -> gtk::Button {
     let b = gtk::Button::builder().icon_name(icon).tooltip_text(tooltip).action_name(action).build();
     b.update_property(&[gtk::accessible::Property::Label(tooltip.split(" (").next().unwrap_or(tooltip))]);
     b
+}
+
+/// Nautilus's network address bar (nautilus-network-address-bar.blp): an
+/// entry, Connect, and a button with the help about server addresses.
+fn network_address_bar() -> (gtk::Box, gtk::Entry, gtk::Button) {
+    let entry = gtk::Entry::builder()
+        .hexpand(true)
+        .input_purpose(gtk::InputPurpose::Url)
+        .input_hints(gtk::InputHints::NO_SPELLCHECK | gtk::InputHints::NO_EMOJI)
+        .width_chars(10)
+        .max_width_chars(88)
+        .placeholder_text("Server address")
+        .build();
+    entry.update_property(&[gtk::accessible::Property::Label("Server address")]);
+    let connect = gtk::Button::builder().label("Con_nect").use_underline(true).can_shrink(true).sensitive(false).valign(gtk::Align::Center).build();
+    // the help: the address's form and the protocols GIO has
+    let help = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).margin_start(12).margin_end(12).margin_top(12).margin_bottom(12).build();
+    help.append(&gtk::Label::builder().label("Server Addresses").hexpand(true).css_classes(["title-4"]).build());
+    for t in ["Server addresses are made up of a protocol prefix and an address. Examples:", "smb://gnome.org, ssh://192.168.0.1, ftp://[2001:db8::1]"] {
+        help.append(&gtk::Label::builder().label(t).hexpand(true).wrap(true).width_chars(40).max_width_chars(40).xalign(0.0).build());
+    }
+    let grid = gtk::Grid::builder().margin_top(12).hexpand(true).row_spacing(6).column_spacing(12).build();
+    grid.attach(&gtk::Label::builder().label("Available Protocols").hexpand(true).xalign(0.0).css_classes(["heading"]).build(), 0, 0, 1, 1);
+    grid.attach(&gtk::Label::builder().label("Prefix").xalign(0.0).css_classes(["heading"]).build(), 1, 0, 1, 1);
+    let schemes: Vec<String> = gio::Vfs::default().supported_uri_schemes().iter().map(|s| s.to_string()).collect();
+    let mut row = 1;
+    for (scheme, name, prefix) in [
+        ("afp", "AppleTalk", "afp://"),
+        ("ftp", "File Transfer Protocol", "ftp:// or ftps://"),
+        ("nfs", "Network File System", "nfs://"),
+        ("smb", "Samba", "smb://"),
+        ("ssh", "SSH File Transfer Protocol", "sftp:// or ssh://"),
+        ("dav", "WebDAV", "dav:// or davs://"),
+    ] {
+        if schemes.iter().any(|s| s == scheme) {
+            grid.attach(&gtk::Label::builder().label(name).halign(gtk::Align::Start).build(), 0, row, 1, 1);
+            grid.attach(&gtk::Label::builder().label(prefix).halign(gtk::Align::Start).build(), 1, row, 1, 1);
+            row += 1;
+        }
+    }
+    grid.set_visible(row > 1);
+    help.append(&grid);
+    let popover = gtk::Popover::builder().position(gtk::PositionType::Top).child(&help).build();
+    let info = gtk::MenuButton::builder()
+        .tooltip_text("Server Address Information")
+        .popover(&popover)
+        .icon_name("tuck-info-symbolic")
+        .css_classes(["flat", "circular"])
+        .build();
+    info.update_property(&[gtk::accessible::Property::Label("Server Address Information")]);
+    let inner = gtk::Box::builder().spacing(6).build();
+    inner.append(&entry);
+    inner.append(&connect);
+    inner.append(&info);
+    let clamp = adw::Clamp::builder().halign(gtk::Align::Start).maximum_size(600).tightening_threshold(600).child(&inner).build();
+    let bar = gtk::Box::builder().hexpand(true).visible(false).css_classes(["toolbar"]).build();
+    bar.append(&clamp);
+    (bar, entry, connect)
+}
+
+/// The layout after `m`, in the view button's cycle
+fn next_mode(m: ViewMode) -> ViewMode {
+    match m {
+        ViewMode::Icons => ViewMode::Compact,
+        ViewMode::Compact => ViewMode::Details,
+        ViewMode::Details => ViewMode::Columns,
+        ViewMode::Columns => ViewMode::Icons,
+    }
+}
+
+/// "key:descending", the `win.sort` state for a sort order
+fn sort_target(s: &tuck_core::sort::SortOptions) -> String {
+    format!("{}:{}", s.key.id(), s.descending)
+}
+
+/// Nautilus's view options (nautilus-view-controls.ui,
+/// nautilus-toolbar-view-menu.ui): the sort orders
+fn view_menu() -> gio::Menu {
+    let menu = gio::Menu::new();
+    let sort = gio::Menu::new();
+    for (label, target) in [
+        ("_A-Z", "name:false"),
+        ("_Z-A", "name:true"),
+        ("Last _Modified", "modified:true"),
+        ("_First Modified", "modified:false"),
+        ("_Size", "size:true"),
+        ("_Type", "type:false"),
+    ] {
+        sort.append(Some(label), Some(&format!("win.sort::{target}")));
+    }
+    menu.append_section(Some("Sort"), &sort);
+    menu
 }
 
 fn main_menu() -> gio::Menu {
@@ -1532,7 +1733,7 @@ fn main_menu() -> gio::Menu {
     s3.append(Some("Reset Zoom"), Some("win.zoom-reset"));
     menu.append_section(None, &s3);
     let places = gio::Menu::new();
-    places.append(Some("Add to Places"), Some("win.add-to-places"));
+    places.append(Some("Add to Bookmarks"), Some("win.add-to-places"));
     places.append(Some("Connect to Server…"), Some("win.connect-server"));
     places.append(Some("Cleaner…"), Some("win.cleaner"));
     menu.append_section(None, &places);
@@ -1544,7 +1745,7 @@ fn main_menu() -> gio::Menu {
     s4.append(Some("_Preferences"), Some("app.preferences"));
     s4.append(Some("Installed Apps…"), Some("win.installed-apps"));
     s4.append(Some("Keyboard Shortcuts"), Some("app.shortcuts"));
-    s4.append(Some("About Tuck"), Some("win.about"));
+    s4.append(Some("About Flamingo Files"), Some("win.about"));
     menu.append_section(None, &s4);
     menu
 }

@@ -2,5 +2,5 @@ target/
 *.swp
 /dist/
 
-# Local tool checkouts (not part of Tuck)
+# Local tool checkouts (not part of Flamingo Files)
 /unslop/

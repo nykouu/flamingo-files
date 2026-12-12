@@ -81,8 +81,8 @@ const KNOWN: &[Known] = &[
 /// Cache folders handled above (or that must never be touched), by their
 /// top-level name in `~/.cache`.
 fn known_top(name: &str) -> bool {
-    // Tuck's own caches stay: its icons are in use while it runs.
-    const KEEP: &[&str] = &["tuck", "mozilla", "thumbnails", "fontconfig", "pip", "yarn", "go-build", "google-chrome", "chromium", "BraveSoftware", "microsoft-edge", "mesa_shader_cache", "mesa_shader_cache_db", "nvidia", "radv_builtin_shaders64"];
+    // Flamingo Files’ own caches stay: its icons are in use while it runs.
+    const KEEP: &[&str] = &["flamingo-files", "tuck", "mozilla", "thumbnails", "fontconfig", "pip", "yarn", "go-build", "google-chrome", "chromium", "BraveSoftware", "microsoft-edge", "mesa_shader_cache", "mesa_shader_cache_db", "nvidia", "radv_builtin_shaders64"];
     KEEP.contains(&name)
 }
 
@@ -301,7 +301,7 @@ mod tests {
         write(&cache.join("thumbnails/large/a.png"), 10_000);
         write(&cache.join("pip/http/b"), 20_000);
         write(&cache.join("someapp/data.bin"), 5_000);
-        write(&cache.join("tuck/icons/x.svg"), 100);
+        write(&cache.join("flamingo-files/icons/x.svg"), 100);
         write(&home.join(".npm/_cacache/c"), 3_000);
         // Something precious outside, reachable through a symlink in a cache.
         write(&home.join("Documents/keep.txt"), 1_000);
@@ -310,7 +310,7 @@ mod tests {
 
         let items = catalogue(&home, &cache, None);
         assert!(items.iter().any(|i| i.id == "app:someapp" && !i.default_on), "other apps are listed, unticked");
-        assert!(!items.iter().any(|i| i.id == "app:tuck"), "Tuck's own cache is never offered");
+        assert!(!items.iter().any(|i| i.id == "app:flamingo-files"), "Flamingo Files’ own cache is never offered");
         let found = scan(items, &proc_dir, &Cancel::new());
         let ids: Vec<&str> = found.iter().map(|f| f.item.id.as_str()).collect();
         assert!(ids.contains(&"thumbnails") && ids.contains(&"pip") && ids.contains(&"npm") && ids.contains(&"app:someapp"));
@@ -324,9 +324,9 @@ mod tests {
         // Emptied, but the folders themselves remain.
         assert!(cache.join("thumbnails").is_dir() && fs::read_dir(cache.join("thumbnails")).unwrap().next().is_none());
         assert!(cache.join("pip").is_dir() && fs::read_dir(cache.join("pip")).unwrap().next().is_none());
-        // Untouched: the unticked app cache, Tuck's cache, and the symlink targets.
+        // Untouched: the unticked app cache, Flamingo Files’ cache, and the symlink targets.
         assert!(cache.join("someapp/data.bin").exists());
-        assert!(cache.join("tuck/icons/x.svg").exists());
+        assert!(cache.join("flamingo-files/icons/x.svg").exists());
         assert!(home.join("Documents/keep.txt").exists(), "a symlink must never take its target with it");
     }
 

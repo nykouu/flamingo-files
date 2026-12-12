@@ -135,8 +135,23 @@ impl TerminalPanel {
     pub fn apply_colors(&self) {
         let p = crate::theme_ui::palette();
         let rgba = |c: tuck_core::theme::Rgb| gdk::RGBA::new(c.r as f32, c.g as f32, c.b as f32, 1.0);
-        self.0.term.set_colors(Some(&rgba(p.view_fg)), Some(&rgba(p.view_bg)), &[]);
-        self.0.term.set_color_cursor(Some(&rgba(p.accent_color)));
+        let (mut fg, mut bg, mut cursor) = (rgba(p.view_fg), rgba(p.view_bg), rgba(p.accent_color));
+        // The desktop's style (Flamingo Files always follows it): its own
+        // colours, which libadwaita still names for the old lookup
+        if crate::theme_ui::settings().theme == "system" {
+            #[allow(deprecated)]
+            let sc = self.0.term.style_context();
+            #[allow(deprecated)]
+            let look = |n: &str| sc.lookup_color(n);
+            if let (Some(f), Some(b)) = (look("view_fg_color"), look("view_bg_color")) {
+                (fg, bg) = (f, gdk::RGBA::new(b.red(), b.green(), b.blue(), 1.0));
+            }
+            if let Some(a) = look("accent_color") {
+                cursor = a;
+            }
+        }
+        self.0.term.set_colors(Some(&fg), Some(&bg), &[]);
+        self.0.term.set_color_cursor(Some(&cursor));
     }
 
     pub fn toggle(&self, dir: Option<&Path>) {

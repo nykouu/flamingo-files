@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Push a tag like v0.2.0 (see packaging/bump-version.sh). This builds every
-# package, writes SHA256SUMS, and publishes a GitHub release. Tuck's
+# package, writes SHA256SUMS, and publishes a GitHub release. Flamingo Files’
 # "Check for Updates" reads that release and verifies downloads against
 # SHA256SUMS.
 name: Release
@@ -35,7 +35,7 @@ jobs:
           curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
           . "$HOME/.cargo/env"
           cargo install --locked cargo-deb
-          cargo deb --locked -p tuck
+          cargo deb --locked -p flamingo-files
           dpkg-deb -I target/debian/*.deb
       - uses: actions/upload-artifact@v7
         with: { name: deb, path: target/debian/*.deb }
@@ -55,7 +55,7 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           rpmdev-setuptree
           packaging/rpm/make-sources.sh "$HOME/rpmbuild/SOURCES"
-          rpmbuild -ba packaging/rpm/tuck.spec
+          rpmbuild -ba packaging/rpm/flamingo-files.spec
           mkdir -p out
           # The package and its source package; not the debug-symbol packages.
           find "$HOME/rpmbuild/RPMS" "$HOME/rpmbuild/SRPMS" -name '*.rpm' ! -name '*-debuginfo-*' ! -name '*-debugsource-*' -exec cp {} out/ \;
@@ -82,7 +82,7 @@ jobs:
           v="${GITHUB_REF_NAME#v}"
           mkdir -p /tmp/pkg && cp packaging/arch/PKGBUILD /tmp/pkg/
           # Build from this checkout (makepkg uses a source file that's already there).
-          git archive --format=tar.gz --prefix="tuck-$v/" -o "/tmp/pkg/tuck-$v.tar.gz" HEAD
+          git archive --format=tar.gz --prefix="flamingo-files-$v/" -o "/tmp/pkg/flamingo-files-$v.tar.gz" HEAD
           chown -R builder /tmp/pkg
           su builder -c "cd /tmp/pkg && makepkg --noconfirm"
           mkdir -p out && find /tmp/pkg -maxdepth 1 -name '*.pkg.tar.zst' ! -name '*-debug-*' -exec cp {} out/ \;
@@ -107,8 +107,8 @@ jobs:
           # Notes: docs/releases/<version>.md if written (with screenshots),
           # otherwise the newest release's text from the AppStream file.
           if [ -f "docs/releases/$v.md" ]; then
-            gh release create "$GITHUB_REF_NAME" dist/* --title "Tuck $v" --notes-file "docs/releases/$v.md"
+            gh release create "$GITHUB_REF_NAME" dist/* --title "Flamingo Files $v" --notes-file "docs/releases/$v.md"
           else
-            notes=$(sed -n '/<release version="'"$v"'"/,/<\/release>/p' data/desktop/io.github.anuzdhk.Tuck.metainfo.xml | sed -n 's/.*<p>\(.*\)<\/p>.*/\1/p')
-            gh release create "$GITHUB_REF_NAME" dist/* --title "Tuck $v" --notes "${notes:-Tuck $v}"
+            notes=$(sed -n '/<release version="'"$v"'"/,/<\/release>/p' data/desktop/io.github.nykouu.FlamingoFiles.metainfo.xml | sed -n 's/.*<p>\(.*\)<\/p>.*/\1/p')
+            gh release create "$GITHUB_REF_NAME" dist/* --title "Flamingo Files $v" --notes "${notes:-Flamingo Files $v}"
           fi

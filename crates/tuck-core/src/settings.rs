@@ -37,8 +37,15 @@ impl ViewMode {
     }
 }
 
-/// Zoom steps for each view, in icon pixels.
+/// Zoom steps for the list views, in icon pixels.
 pub const ZOOM_LEVELS: [u32; 7] = [16, 24, 32, 48, 64, 96, 128];
+
+/// Zoom steps for the grid (Icons): Nautilus's (nautilus-enums.h,
+/// NAUTILUS_GRID_ICON_SIZE_*: small, small-plus, medium, large,
+/// extra-large), its default medium (96 px, org.gnome.nautilus
+/// icon-view default-zoom-level).
+pub const GRID_LEVELS: [u32; 5] = [48, 64, 96, 168, 256];
+pub const GRID_DEFAULT: usize = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -47,8 +54,11 @@ pub struct ViewSettings {
     pub sort: SortOptions,
     pub show_hidden: bool,
     pub grouped: bool,
-    /// Index into [`ZOOM_LEVELS`], separately per mode.
+    /// Index into [`ZOOM_LEVELS`], separately per mode. (`zoom_icons`:
+    /// Tuck's grid step, not used; the grid's is `grid_zoom`.)
     pub zoom_icons: usize,
+    /// Index into [`GRID_LEVELS`].
+    pub grid_zoom: usize,
     pub zoom_compact: usize,
     pub zoom_details: usize,
     /// Show thumbnails instead of icons where possible.
@@ -75,6 +85,7 @@ impl Default for ViewSettings {
             show_hidden: false,
             grouped: false,
             zoom_icons: 4,
+            grid_zoom: GRID_DEFAULT,
             zoom_compact: 1,
             zoom_details: 1,
             previews: true,
@@ -96,7 +107,7 @@ impl ViewSettings {
 
     pub fn zoom_index(&self) -> usize {
         match self.mode {
-            ViewMode::Icons => self.zoom_icons,
+            ViewMode::Icons => self.grid_zoom,
             // Columns share Compact's zoom: both are small-icon lists.
             ViewMode::Compact | ViewMode::Columns => self.zoom_compact,
             ViewMode::Details => self.zoom_details,
@@ -104,17 +115,19 @@ impl ViewSettings {
     }
 
     pub fn icon_size(&self) -> u32 {
-        ZOOM_LEVELS[self.zoom_index().min(ZOOM_LEVELS.len() - 1)]
+        let levels: &[u32] = if self.mode == ViewMode::Icons { &GRID_LEVELS } else { &ZOOM_LEVELS };
+        levels[self.zoom_index().min(levels.len() - 1)]
     }
 
     /// Change zoom by `delta` steps; returns whether it changed.
     pub fn zoom_by(&mut self, delta: i32) -> bool {
         let slot = match self.mode {
-            ViewMode::Icons => &mut self.zoom_icons,
+            ViewMode::Icons => &mut self.grid_zoom,
             ViewMode::Compact | ViewMode::Columns => &mut self.zoom_compact,
             ViewMode::Details => &mut self.zoom_details,
         };
-        let new = (*slot as i32 + delta).clamp(0, ZOOM_LEVELS.len() as i32 - 1) as usize;
+        let n = if self.mode == ViewMode::Icons { GRID_LEVELS.len() } else { ZOOM_LEVELS.len() };
+        let new = (*slot as i32 + delta).clamp(0, n as i32 - 1) as usize;
         let changed = new != *slot;
         *slot = new;
         changed
@@ -123,7 +136,7 @@ impl ViewSettings {
     pub fn zoom_reset(&mut self) {
         let d = Self::default();
         match self.mode {
-            ViewMode::Icons => self.zoom_icons = d.zoom_icons,
+            ViewMode::Icons => self.grid_zoom = d.grid_zoom,
             ViewMode::Compact | ViewMode::Columns => self.zoom_compact = d.zoom_compact,
             ViewMode::Details => self.zoom_details = d.zoom_details,
         }
@@ -176,7 +189,7 @@ impl FolderViews {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
 pub enum IconStyle {
-    /// Tabler UI icons with Tuck's own folder and document icons.
+    /// Tabler UI icons with Flamingo Files’ own folder and document icons.
     #[default]
     Normal,
     /// Material Symbols (rounded), coloured with the accent.
@@ -216,6 +229,10 @@ pub struct AppSettings {
     pub last_update_check: i64,
     /// Sidebar width in pixels, set by dragging its edge.
     pub sidebar_width: f64,
+    /// Information panel width in pixels, set by dragging its edge.
+    pub info_width: f64,
+    /// Desktop, Documents… have been added to the bookmarks once.
+    pub bookmarks_seeded: bool,
     /// Sidebar sections folded away (by id: "favourites", "drives", …).
     pub sidebar_collapsed: Vec<String>,
     /// Addon switches by id (see `addons`); missing = the addon's default.
@@ -227,7 +244,7 @@ impl Default for AppSettings {
         Self {
             theme: "system".into(),
             accent: "theme".into(),
-            icon_style: IconStyle::Normal,
+            icon_style: IconStyle::System,
             text_scale: 1.0,
             density: Density::Comfortable,
             reduce_motion: false,
@@ -235,6 +252,8 @@ impl Default for AppSettings {
             check_updates: true,
             last_update_check: 0,
             sidebar_width: 240.0,
+            info_width: 280.0,
+            bookmarks_seeded: false,
             sidebar_collapsed: Vec::new(),
             addons: Default::default(),
         }
@@ -248,9 +267,12 @@ impl AppSettings {
             self.text_scale = 1.0;
         }
         self.text_scale = self.text_scale.clamp(0.8, 1.6);
-        if self.accent.starts_with('#') && crate::theme::Rgb::parse(&self.accent).is_none() {
-            self.accent = "theme".into();
-        }
+        // Flamingo Files follows the desktop's style, accent colour and
+        // icons (Flamingo's Settings choose them): a theme, accent or icon
+        // style saved by Flamingo Files is not used
+        self.theme = "system".into();
+        self.accent = "theme".into();
+        self.icon_style = IconStyle::System;
         self
     }
 }
@@ -313,7 +335,14 @@ mod tests {
             c.zoom_by(1)
         });
         v.zoom_by(-100);
+        assert_eq!(v.icon_size(), GRID_LEVELS[0]);
+        v.zoom_reset();
+        assert_eq!(v.icon_size(), 96, "Nautilus's default grid size");
+        v.mode = ViewMode::Details;
+        v.zoom_by(-100);
         assert_eq!(v.icon_size(), ZOOM_LEVELS[0]);
+        v.zoom_reset();
+        v.mode = ViewMode::Icons;
         v.zoom_reset();
         assert_eq!(v, ViewSettings::default());
     }
@@ -369,12 +398,12 @@ mod tests {
     fn app_settings_defaults_and_sanitizing() {
         let s: AppSettings = serde_json::from_str(r##"{"theme":"nord","text_scale":9.0,"accent":"#zzz"}"##).unwrap();
         let s = s.sanitized();
-        assert_eq!(s.theme, "nord");
+        assert_eq!(s.theme, "system");
         assert_eq!(s.text_scale, 1.6);
         assert_eq!(s.accent, "theme");
-        assert_eq!(s.icon_style, IconStyle::Normal);
+        assert_eq!(s.icon_style, IconStyle::System);
         let json = serde_json::to_string(&AppSettings::default()).unwrap();
-        assert!(json.contains("\"icon_style\":\"normal\"") && json.contains("comfortable"));
+        assert!(json.contains("\"icon_style\":\"system\"") && json.contains("comfortable"));
     }
 
     #[test]

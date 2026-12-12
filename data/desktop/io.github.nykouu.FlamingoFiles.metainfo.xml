@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Copyright 2026 anuzdhk -->
+<!-- Copyright 2026 anuzdhk (Tuck), nykouu (Flamingo Files) -->
 <component type="desktop-application">
-  <id>io.github.anuzdhk.Tuck</id>
+  <id>io.github.nykouu.FlamingoFiles</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
-  <name>Tuck</name>
+  <name>Flamingo Files</name>
   <summary>Browse, organise and find your files</summary>
-  <developer id="io.github.anuzdhk">
-    <name>anuzdhk</name>
+  <developer id="io.github.nykouu">
+    <name>nykouu</name>
   </developer>
   <description>
     <p>
-      Tuck is a fast, friendly file manager. It has the depth of a power-user
-      file manager with a calm, simple design.
+      Flamingo Files is the file manager of the Flamingo desktop: a fork of Tuck
+      by anuzdhk, made to look and feel like GNOME Files (Nautilus).
     </p>
     <ul>
       <li>Icons, compact and details views, tabs, split view and a folder tree</li>
@@ -21,24 +21,20 @@
       <li>Double-click an archive to extract it safely, or compress with one click</li>
       <li>Install .deb, .rpm, Flatpak and AppImage files right from the file view</li>
       <li>Tags, ratings and comments shared with Dolphin, git status, and a built-in terminal</li>
-      <li>Ten themes, any accent colour, your own themes, and readable text guaranteed</li>
+      <li>Follows your desktop’s style, accent colour and icons</li>
     </ul>
   </description>
-  <launchable type="desktop-id">io.github.anuzdhk.Tuck.desktop</launchable>
-  <url type="homepage">https://github.com/anuzdhk/tuck-filemanager</url>
-  <url type="bugtracker">https://github.com/anuzdhk/tuck-filemanager/issues</url>
+  <launchable type="desktop-id">io.github.nykouu.FlamingoFiles.desktop</launchable>
+  <url type="homepage">https://github.com/nykouu/flamingo-files</url>
+  <url type="bugtracker">https://github.com/nykouu/flamingo-files/issues</url>
   <screenshots>
     <screenshot type="default">
       <caption>Folders with the Information panel</caption>
-      <image>https://raw.githubusercontent.com/anuzdhk/tuck-filemanager/feat/strata/docs/screenshots/milestone-8/tags.png</image>
-    </screenshot>
-    <screenshot>
-      <caption>Themes in Preferences</caption>
-      <image>https://raw.githubusercontent.com/anuzdhk/tuck-filemanager/feat/strata/docs/screenshots/milestone-8/prefs-themes.png</image>
+      <image>https://raw.githubusercontent.com/nykouu/flamingo-files/feat/strata/docs/screenshots/milestone-8/tags.png</image>
     </screenshot>
   </screenshots>
   <provides>
-    <binary>tuck</binary>
+    <binary>flamingo-files</binary>
     <mediatype>inode/directory</mediatype>
   </provides>
   <categories>
@@ -57,7 +53,7 @@
   <releases>
     <release version="0.1.5" date="2026-11-08">
       <description>
-        <p>Pick files with Tuck in other apps, Audio Converter addon, update notifications, drag-and-drop fixes</p>
+        <p>Pick files with Flamingo Files in other apps, Audio Converter addon, update notifications, drag-and-drop fixes</p>
       </description>
     </release>
     <release version="0.1.4" date="2026-11-07">
@@ -77,7 +73,7 @@
     </release>
     <release version="0.1.1" date="2026-11-06">
       <description>
-        <p>AppImage now follows Tuck's own styling and runs natively on Wayland; one-line curl installer; debug packages no longer published</p>
+        <p>AppImage now follows Flamingo Files’ own styling and runs natively on Wayland; one-line curl installer; debug packages no longer published</p>
       </description>
     </release>
     <release version="0.1.0" date="2026-11-06">

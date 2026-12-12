@@ -266,7 +266,7 @@ pub fn route(path: &Path, ty: FileType, fam: OsFamily, flatpak_available: bool) 
         }
         FileType::Windows => refuse("This is a Windows app", "It can't be installed on Linux. Check the developer's site for a Linux version, or try Wine."),
         FileType::MacOs => refuse("This is a macOS app", "It can't be installed on Linux. Check the developer's site for a Linux version."),
-        FileType::Unknown => refuse("Unsupported file type", "Tuck can install .deb, .rpm, .AppImage and .flatpakref files."),
+        FileType::Unknown => refuse("Unsupported file type", "Flamingo Files can install .deb, .rpm, .AppImage and .flatpakref files."),
     }
 }
 

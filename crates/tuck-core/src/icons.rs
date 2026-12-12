@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Tuck's own folder and document icons, drawn here as SVG.
+//! Flamingo Files’ own folder and document icons, drawn here as SVG.
 //!
 //! Original artwork: a rounded folder body over a back panel with a soft
 //! tab, tinted with the accent colour, with an embossed emblem for special

@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Places sidebar, in foldable sections: Favourites, Bookmarks, Drives
-//! (with how full each is), Network and Tags.
+//! Places sidebar, as Nautilus's (nautilus-sidebar.c): sections with a
+//! line between them and no titles. Home, Recent, Trash and Network; the
+//! bookmarks (the GTK bookmarks file, shared with Nautilus and GTK's file
+//! dialogs: Desktop, Documents… are bookmarks too, so they can be removed);
+//! the drives, with how full each is, and the servers connected to; then
+//! the tags. Dragging a folder over it shows Nautilus's "New bookmark" row.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -17,17 +21,14 @@ enum Target {
     Volume(gio::Volume),
     /// A tag: activating it searches for files with it.
     Tag(String),
-    /// "Connect to Server…".
-    Connect,
-    /// A section heading: activating it folds or unfolds the section.
-    Section(String),
+    /// "New bookmark": the drop area shown while a folder is dragged.
+    NewBookmark,
 }
 
 type OnOpen = Rc<dyn Fn(gio::File)>;
 type OnMessage = Rc<dyn Fn(String)>;
 type OnTag = Rc<dyn Fn(String)>;
 type OnDrop = Rc<dyn Fn(Vec<gio::File>, gio::File, gtk::gdk::DragAction)>;
-type OnConnect = Rc<dyn Fn()>;
 
 pub struct Inner {
     root: gtk::Box,
@@ -42,14 +43,15 @@ pub struct Inner {
     on_message: RefCell<Option<OnMessage>>,
     on_tag: RefCell<Option<OnTag>>,
     on_drop: RefCell<Option<OnDrop>>,
-    on_connect: RefCell<Option<OnConnect>>,
     /// Rows that are user bookmarks, with their URI.
     bookmark_rows: RefCell<Vec<(gtk::ListBoxRow, String)>>,
     bookmarks_monitor: RefCell<Option<gio::FileMonitor>>,
     tags: RefCell<Vec<String>>,
     current: RefCell<Option<gio::File>>,
-    /// Which section each row belongs to, for folding.
+    /// Which section each row belongs to: a line goes between sections.
     sections: RefCell<Vec<(String, gtk::ListBoxRow)>>,
+    /// The "New bookmark" row, shown while a folder is dragged over.
+    new_bookmark: RefCell<Option<gtk::ListBoxRow>>,
     building: RefCell<String>,
 }
 
@@ -92,7 +94,10 @@ impl Sidebar {
             b.update_property(&[gtk::accessible::Property::Label(tip.split(" (").next().unwrap_or(tip))]);
             tools.append(&b);
         }
-        root.append(&tools);
+        // (Nautilus's sidebar has no bottom bar: the switcher and the
+        // Preferences and Cleaner buttons are not shown. The Places/Folders
+        // switch stays for F7, and both are in the main menu.)
+        let _ = tools;
 
         let sb = Sidebar(Rc::new(Inner {
             root,
@@ -107,12 +112,12 @@ impl Sidebar {
             on_message: RefCell::new(None),
             on_tag: RefCell::new(None),
             on_drop: RefCell::new(None),
-            on_connect: RefCell::new(None),
             bookmark_rows: RefCell::new(Vec::new()),
             bookmarks_monitor: RefCell::new(None),
             tags: RefCell::new(crate::search_ui::all_tags()),
             sections: RefCell::default(),
             building: RefCell::default(),
+            new_bookmark: RefCell::new(None),
             current: RefCell::new(None),
         }));
         let weak = Rc::downgrade(&sb.0);
@@ -132,6 +137,18 @@ impl Sidebar {
                 Sidebar(i).open(f);
             }
         });
+        // A line between sections (nautilus-sidebar.c list_box_header_func)
+        let weak = Rc::downgrade(&sb.0);
+        sb.0.list.set_header_func(move |row, before| {
+            row.set_header(None::<&gtk::Widget>);
+            let (Some(i), Some(before)) = (weak.upgrade(), before) else { return };
+            let secs = i.sections.borrow();
+            let of = |r: &gtk::ListBoxRow| secs.iter().find(|(_, x)| x == r).map(|(s, _)| s.clone());
+            if of(row) != of(before) {
+                row.set_header(Some(&gtk::Separator::new(gtk::Orientation::Horizontal)));
+            }
+        });
+        sb.seed_bookmarks();
         sb.wire();
         sb.rebuild();
         sb
@@ -149,21 +166,17 @@ impl Sidebar {
         *self.0.on_drop.borrow_mut() = Some(Rc::new(f));
     }
 
-    pub fn connect_server(&self, f: impl Fn() + 'static) {
-        *self.0.on_connect.borrow_mut() = Some(Rc::new(f));
-    }
-
     /// Add a folder to the user's places (GTK bookmarks).
     pub fn add_bookmark(&self, file: &gio::File) {
         let mut list = tuck_core::bookmarks::load();
         if tuck_core::bookmarks::add(&mut list, &file.uri()) {
             match tuck_core::bookmarks::save(&list) {
-                Ok(()) => self.message(format!("Added “{}” to Places", crate::pane::folder_title(file))),
+                Ok(()) => self.message(format!("Added “{}” to Bookmarks", crate::pane::folder_title(file))),
                 Err(e) => self.message(format!("Couldn't save places: {e}")),
             }
             self.rebuild();
         } else {
-            self.message("That folder is already in Places".into());
+            self.message("That folder is already bookmarked".into());
         }
     }
 
@@ -181,7 +194,7 @@ impl Sidebar {
         let pop = gtk::Popover::builder().has_arrow(true).build();
         let b = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).build();
         let rename = gtk::Button::builder().label("Rename…").css_classes(["flat"]).build();
-        let remove = gtk::Button::builder().label("Remove from Places").css_classes(["flat"]).build();
+        let remove = gtk::Button::builder().label("Remove from Bookmarks").css_classes(["flat"]).build();
         for w in [&rename, &remove] {
             w.child().and_downcast::<gtk::Label>().inspect(|l| l.set_xalign(0.0));
             b.append(w);
@@ -206,7 +219,7 @@ impl Sidebar {
             let current = tuck_core::bookmarks::load().into_iter().find(|b| b.uri == uri).and_then(|b| b.label)
                 .unwrap_or_else(|| crate::pane::folder_title(&gio::File::for_uri(&uri)));
             let entry = gtk::Entry::builder().text(&current).activates_default(true).build();
-            let dialog = adw::AlertDialog::builder().heading("Rename Place").extra_child(&entry).default_response("rename").close_response("cancel").build();
+            let dialog = adw::AlertDialog::builder().heading("Rename Bookmark").extra_child(&entry).default_response("rename").close_response("cancel").build();
             dialog.add_responses(&[("cancel", "Cancel"), ("rename", "Rename")]);
             dialog.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
             let uri = uri.clone();
@@ -256,13 +269,7 @@ impl Sidebar {
             match target {
                 Some(Target::File(f)) => sb.open(f),
                 Some(Target::Volume(v)) => sb.mount(v),
-                Some(Target::Section(id)) => sb.toggle_section(&id),
-                Some(Target::Connect) => {
-                    let cb = sb.0.on_connect.borrow().clone();
-                    if let Some(cb) = cb {
-                        cb();
-                    }
-                }
+                Some(Target::NewBookmark) => {}
                 Some(Target::Tag(t)) => {
                     let cb = sb.0.on_tag.borrow().clone();
                     if let Some(cb) = cb {
@@ -301,12 +308,31 @@ impl Sidebar {
         // Drop files on a place to copy/move them there; drop folders
         // elsewhere in the list to add them to Places.
         let drop = gtk::DropTarget::new(gtk::gdk::FileList::static_type(), gtk::gdk::DragAction::COPY | gtk::gdk::DragAction::MOVE);
+        // Nautilus's "New bookmark" row while something is dragged over
+        let show_new = |weak: std::rc::Weak<Inner>, on: bool| {
+            if let Some(i) = weak.upgrade() {
+                let row = i.new_bookmark.borrow().clone();
+                if let Some(r) = row {
+                    r.set_visible(on);
+                }
+            }
+        };
+        let weak = Rc::downgrade(&self.0);
+        drop.connect_enter(move |_, _, _| {
+            show_new(weak.clone(), true);
+            gtk::gdk::DragAction::COPY
+        });
+        let weak = Rc::downgrade(&self.0);
+        drop.connect_leave(move |_| show_new(weak.clone(), false));
         let weak = Rc::downgrade(&self.0);
         drop.connect_drop(move |t, value, _, y| {
             let Some(i) = weak.upgrade() else { return false };
             let Ok(list) = value.get::<gtk::gdk::FileList>() else { return false };
             let files = list.files();
             let target = i.list.row_at_y(y as i32).and_then(|row| i.rows.borrow().iter().find(|(r, _)| *r == row).and_then(|(_, t)| t.clone()));
+            if let Some(r) = i.new_bookmark.borrow().as_ref() {
+                r.set_visible(false);
+            }
             let sb = Sidebar(i);
             match target {
                 Some(Target::File(dest)) if dest.uri_scheme().as_deref() != Some("recent") => {
@@ -364,50 +390,46 @@ impl Sidebar {
         self.0.sections.borrow_mut().clear();
         let mut rows = Vec::new();
 
+        // Home, Recent, Trash and Network
+        self.section("places");
         let dirs = UserDirs::load();
-        self.heading(&mut rows, "favourites", "Favourites");
-        for d in UserDir::SIDEBAR {
-            if let Some(p) = dirs.get(d) {
-                let file = gio::File::for_path(p);
-                self.place(&mut rows, d.label(), user_dir_icon(d), Target::File(file), None);
-            }
-        }
+        let home = tuck_core::paths::home();
+        self.place(&mut rows, "Home", user_dir_icon(UserDir::Home), Target::File(gio::File::for_path(&home)), None);
         self.place(&mut rows, "Recent", "tuck-recent-symbolic", Target::File(gio::File::for_uri("recent:///")), None);
         self.place(&mut rows, "Trash", "tuck-trash-symbolic", Target::File(gio::File::for_uri("trash:///")), None);
+        self.place(&mut rows, "Network", "tuck-server-symbolic", Target::File(gio::File::for_uri("network:///")), None);
 
-        // The user's own places (GTK bookmarks, shared with other apps).
-        // Skip bookmarks already shown under Favourites (GNOME adds
-        // Documents, Music… to the shared bookmarks file on new accounts).
-        let in_places: Vec<gio::File> = UserDir::SIDEBAR.iter().filter_map(|d| dirs.get(*d)).map(gio::File::for_path).collect();
-        let marks: Vec<_> = tuck_core::bookmarks::load()
-            .into_iter()
-            .filter(|b| {
-                let f = gio::File::for_uri(&b.uri);
-                !in_places.iter().any(|p| p.equal(&f))
-            })
-            .collect();
+        // The bookmarks (GTK's bookmarks file, shared with other apps)
+        self.section("bookmarks");
         let mut bookmark_rows = Vec::new();
-        if !marks.is_empty() {
-            self.heading(&mut rows, "bookmarks", "Bookmarks");
-            for b in marks {
-                let file = gio::File::for_uri(&b.uri);
-                let label = b.label.clone().unwrap_or_else(|| crate::pane::folder_title(&file));
-                let icon = if file.path().is_some() { "tuck-folder-symbolic" } else { "tuck-drive-symbolic" };
-                self.place(&mut rows, &label, icon, Target::File(file), None);
-                if let Some((row, _)) = rows.last() {
-                    bookmark_rows.push((row.clone(), b.uri.clone()));
-                }
+        for b in tuck_core::bookmarks::load() {
+            let file = gio::File::for_uri(&b.uri);
+            let label = b.label.clone().or_else(|| server_name(&file)).unwrap_or_else(|| crate::pane::folder_title(&file));
+            let icon = match file.path() {
+                Some(p) => dirs.identify(&p).map(user_dir_icon).unwrap_or("tuck-folder-symbolic"),
+                None => "tuck-drive-symbolic",
+            };
+            self.place(&mut rows, &label, icon, Target::File(file), None);
+            if let Some((row, _)) = rows.last() {
+                bookmark_rows.push((row.clone(), b.uri.clone()));
             }
         }
         *self.0.bookmark_rows.borrow_mut() = bookmark_rows;
+        self.place(&mut rows, "New bookmark", "bookmark-new-symbolic", Target::NewBookmark, None);
+        if let Some((row, _)) = rows.last() {
+            row.set_visible(false);
+            row.set_selectable(false);
+            row.add_css_class("sidebar-new-bookmark-row");
+            row.set_tooltip_text(Some("Add a new bookmark"));
+            *self.0.new_bookmark.borrow_mut() = Some(row.clone());
+        }
 
         // Drives: the system disk, the user's other partitions (a separate
         // /home, a data disk: GIO hides those), then GIO's local mounts and
-        // drives that aren't mounted yet. Network shares go under Network.
-        self.heading(&mut rows, "drives", "Drives");
+        // drives that aren't mounted yet, then the servers connected to.
+        self.section("drives");
         let root = gio::File::for_path("/");
         self.place_drive(&mut rows, "Computer", "tuck-drive-symbolic", Target::File(root.clone()), None, Some(root), None);
-        let home = tuck_core::paths::home();
         let mut shown: Vec<std::path::PathBuf> = vec!["/".into()];
         for p in tuck_core::drives::list() {
             let name = if home.starts_with(&p.mount) {
@@ -447,74 +469,50 @@ impl Sidebar {
             let icon = icon_name(&v.symbolic_icon()).unwrap_or_else(|| "tuck-drive-symbolic".into());
             self.place_drive(&mut rows, &v.name(), &icon, Target::Volume(v.clone()), None, None, Some("Not mounted"));
         }
-
-        self.heading(&mut rows, "network", "Network");
-        self.place(&mut rows, "Network", "tuck-server-symbolic", Target::File(gio::File::for_uri("network:///")), None);
         for (name, icon, root, m) in network {
+            let name = server_name(&root).unwrap_or(name);
             self.place(&mut rows, &name, &icon, Target::File(root), Some(m));
         }
-        self.place(&mut rows, "Connect to Server…", "tuck-link-symbolic", Target::Connect, None);
 
         let tags = self.0.tags.borrow().clone();
         if !tags.is_empty() {
-            self.heading(&mut rows, "tags", "Tags");
+            self.section("tags");
             for t in tags {
                 self.place(&mut rows, &t, "tuck-tag-symbolic", Target::Tag(t.clone()), None);
             }
         }
 
         *self.0.rows.borrow_mut() = rows;
-        self.apply_folding();
+        self.0.list.invalidate_headers();
         let cur = self.0.current.borrow().clone();
         if let Some(f) = cur {
             self.set_location(&f);
         }
     }
 
-    /// Hide the rows of folded sections, and point each heading's chevron.
-    fn apply_folding(&self) {
-        let folded = crate::theme_ui::settings().sidebar_collapsed;
-        for (sec, row) in self.0.sections.borrow().iter() {
-            row.set_visible(!folded.contains(sec));
-        }
-        for (row, t) in self.0.rows.borrow().iter() {
-            if let Some(Target::Section(id)) = t {
-                let open = !folded.contains(id);
-                if open { row.remove_css_class("folded") } else { row.add_css_class("folded") }
-                row.update_state(&[gtk::accessible::State::Expanded(Some(open))]);
-            }
-        }
-    }
-
-    fn toggle_section(&self, id: &str) {
-        let id = id.to_string();
-        crate::theme_ui::update_quiet(move |s| {
-            if let Some(i) = s.sidebar_collapsed.iter().position(|x| *x == id) {
-                s.sidebar_collapsed.remove(i);
-            } else {
-                s.sidebar_collapsed.push(id);
-            }
-        });
-        self.apply_folding();
-    }
-
-    /// A section heading; click it (or Enter) to fold the section.
-    fn heading(&self, rows: &mut Vec<(gtk::ListBoxRow, Option<Target>)>, id: &str, text: &str) {
+    /// The rows after this go in a new section, with a line above it.
+    fn section(&self, id: &str) {
         *self.0.building.borrow_mut() = id.to_string();
-        let b = gtk::Box::builder().spacing(4).build();
-        b.append(&gtk::Label::builder().label(text).xalign(0.0).hexpand(true).css_classes(["sidebar-heading"]).build());
-        b.append(&gtk::Image::builder().icon_name("tuck-chevron-symbolic").pixel_size(12).css_classes(["section-chevron"]).build());
-        let row = gtk::ListBoxRow::builder()
-            .child(&b)
-            .selectable(false)
-            .activatable(true)
-            .css_classes(["section-heading-row"])
-            .tooltip_text(format!("Show or hide {text}"))
-            .build();
-        row.set_accessible_role(gtk::AccessibleRole::Button);
-        row.update_property(&[gtk::accessible::Property::Label(text)]);
-        self.0.list.append(&row);
-        rows.push((row, Some(Target::Section(id.to_string()))));
+    }
+
+    /// Desktop, Documents, Downloads, Pictures, Music and Videos become
+    /// bookmarks once (those not bookmarked already, as GNOME's first login
+    /// makes some), so they show in the bookmarks and can be removed.
+    fn seed_bookmarks(&self) {
+        if crate::theme_ui::settings().bookmarks_seeded {
+            return;
+        }
+        let dirs = UserDirs::load();
+        let mut list = tuck_core::bookmarks::load();
+        let mut changed = false;
+        for d in [UserDir::Desktop, UserDir::Documents, UserDir::Downloads, UserDir::Pictures, UserDir::Music, UserDir::Videos] {
+            if let Some(p) = dirs.get(d).filter(|p| p.is_dir() && *p != tuck_core::paths::home()) {
+                changed |= tuck_core::bookmarks::add(&mut list, &gio::File::for_path(p).uri());
+            }
+        }
+        if !changed || tuck_core::bookmarks::save(&list).is_ok() {
+            crate::theme_ui::update_quiet(|s| s.bookmarks_seeded = true);
+        }
     }
 
     fn place(
@@ -698,6 +696,19 @@ fn user_dir_icon(d: UserDir) -> &'static str {
         UserDir::Templates => "folder-templates-symbolic",
         UserDir::Public => "folder-publicshare-symbolic",
     }
+}
+
+/// A server itself ("smb://192.168.1.20/"), named by its host alone
+/// ("192.168.1.20") rather than GVFS's "Windows shares on 192.168.1.20";
+/// None for anything else (a share or a folder on it keeps its name).
+fn server_name(file: &gio::File) -> Option<String> {
+    if file.path().is_some_and(|p| !p.to_string_lossy().contains("/gvfs/")) {
+        return None;
+    }
+    let uri = glib::Uri::parse(&file.uri(), glib::UriFlags::NONE).ok()?;
+    let host = uri.host()?.to_string();
+    let path = uri.path();
+    (!host.is_empty() && (path.is_empty() || path == "/")).then_some(host)
 }
 
 fn icon_name(icon: &gio::Icon) -> Option<String> {

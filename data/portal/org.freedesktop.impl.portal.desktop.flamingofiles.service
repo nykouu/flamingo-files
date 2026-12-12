@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.freedesktop.impl.portal.desktop.flamingofiles
+Exec=/usr/bin/flamingo-files --portal

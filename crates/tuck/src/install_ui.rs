@@ -204,13 +204,13 @@ impl Window {
         });
     }
 
-    /// AppImages installed by Tuck or Teku, with Remove, plus recent history.
+    /// AppImages installed by Flamingo Files or Teku, with Remove, plus recent history.
     pub(crate) fn show_installed_apps(&self) {
         let parent = self.gtk_window().upcast::<gtk::Widget>();
         let page = adw::PreferencesPage::new();
         let apps_group = adw::PreferencesGroup::builder()
             .title("AppImages")
-            .description("Installed with Tuck or Teku. Removing one moves it to the Trash and takes it out of your app menu.")
+            .description("Installed with Flamingo Files or Teku. Removing one moves it to the Trash and takes it out of your app menu.")
             .build();
         page.add(&apps_group);
         let dialog = adw::PreferencesDialog::builder().title("Installed Apps").content_width(560).build();
@@ -263,7 +263,7 @@ impl Window {
         let hist = adw::PreferencesGroup::builder().title("Recent Activity").build();
         let entries = install::history(&install::state_dir());
         if entries.is_empty() {
-            hist.add(&adw::ActionRow::builder().title("Nothing installed with Tuck yet").build());
+            hist.add(&adw::ActionRow::builder().title("Nothing installed with Flamingo Files yet").build());
         }
         for e in entries.iter().take(30) {
             let status = match e.status.as_str() {

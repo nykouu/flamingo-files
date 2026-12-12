@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Tuck — a fast, friendly file manager for Linux.
+//! Flamingo Files — a fast, friendly file manager for Linux.
 
 mod addons_ui;
 mod appearance_ui;
@@ -42,7 +42,7 @@ use gtk::{gdk, gio, glib};
 use tuck_core::paths;
 use tuck_core::settings::{FolderViews, Session, load_json};
 
-pub const APP_ID: &str = "io.github.anuzdhk.Tuck";
+pub const APP_ID: &str = "io.github.nykouu.FlamingoFiles";
 
 pub fn views_file() -> PathBuf {
     paths::config_dir().join("views.json")
@@ -77,10 +77,10 @@ pub const SHORTCUTS: &[(&str, &[&str], &str, &str)] = &[
     ("win.zoom-reset", &["<Ctrl>0", "<Ctrl>KP_0"], "View", "Reset zoom"),
     ("win.show-hidden", &["<Ctrl>h", "<Alt>period"], "View", "Show hidden files"),
     ("win.toggle-sidebar", &["F9"], "View", "Show sidebar"),
-    ("win.toggle-info", &["F11"], "View", "Show information panel"),
+    ("win.toggle-info", &["F11", "<Alt>p"], "View", "Show information panel"),
     ("win.toggle-terminal", &["F4"], "View", "Show terminal panel"),
     ("win.toggle-folders", &["F7"], "View", "Show folders panel"),
-    ("win.add-to-places", &["<Ctrl>b"], "Navigation", "Add folder to Places"),
+    ("win.add-to-places", &["<Ctrl>b"], "Navigation", "Bookmark the folder"),
     ("win.filter", &["<Ctrl>i"], "Selection", "Filter items"),
     ("win.selection-mode", &["<Ctrl><Shift>s"], "Selection", "Selection mode"),
     ("app.shortcuts", &["<Ctrl>question", "<Ctrl>F1"], "General", "Keyboard shortcuts"),
@@ -110,15 +110,15 @@ pub const VIEW_SHORTCUTS: &[(&str, &[&str], &str, &str)] = &[
 ];
 
 fn main() -> glib::ExitCode {
-    // Settings from when the app was called Kivo.
+    // Settings from Tuck, which Flamingo Files was forked from.
     tuck_core::paths::migrate_old_name();
     // `tuck --portal`: other apps' file picker (started by D-Bus).
     let portal = std::env::args().any(|a| a == "--portal");
     let app = adw::Application::builder()
-        .application_id(if portal { "io.github.anuzdhk.Tuck.Portal" } else { APP_ID })
+        .application_id(if portal { "io.github.nykouu.FlamingoFiles.Portal" } else { APP_ID })
         .flags(if portal || std::env::var_os("TUCK_ACTIONS").is_some() || std::env::var_os("TUCK_SCREENSHOT").is_some() {
             // Scripted test runs get their own instance instead of handing
-            // their work to a Tuck the user already has open.
+            // their work to a Flamingo Files the user already has open.
             gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::NON_UNIQUE
         } else {
             gio::ApplicationFlags::HANDLES_OPEN
@@ -139,7 +139,7 @@ fn main() -> glib::ExitCode {
     app.add_main_option("version", glib::Char::from(b'v'), glib::OptionFlags::NONE, glib::OptionArg::None, "Show the version and exit", None);
     app.connect_handle_local_options(|_, opts| {
         if opts.contains("version") {
-            println!("Tuck {}", env!("CARGO_PKG_VERSION"));
+            println!("Flamingo Files {}", env!("CARGO_PKG_VERSION"));
             return std::ops::ControlFlow::Break(glib::ExitCode::SUCCESS);
         }
         // --new-window needs nothing else: each launch opens a window.

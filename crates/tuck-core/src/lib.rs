@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! UI-free core of the Tuck file manager.
+//! UI-free core of Flamingo Files, the file manager.
 //!
 //! Nothing in this crate depends on GTK. The application crate feeds it plain
 //! data and gets plain data back, which keeps all of this unit-testable.
 
 pub mod addons;
 pub mod archive;
+pub mod blend;
+pub mod filefilter;
 pub mod bookmarks;
 pub mod cleaner;
 pub mod drives;

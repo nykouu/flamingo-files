@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Addons: optional features that can be turned off in Preferences. Each is
-//! listed once in [`ALL`]; its switch lives in `AppSettings::addons` (absent
-//! means the addon's default). To add one: a new entry here, then check
-//! [`enabled`] wherever the feature shows up in the UI. All start off.
+//! Built-in tools (Tuck's addons, which Flamingo Files has no switches for).
+//! Each is listed once in [`ALL`] and is offered when the program it runs
+//! is installed. To add one: a new entry here, then check [`enabled`]
+//! wherever the tool shows up in the UI.
 
 use crate::settings::AppSettings;
 
@@ -52,7 +52,7 @@ pub const ALL: &[Addon] = &[
     Addon {
         id: MODEL_VIEWER,
         name: "3D Model Viewer",
-        summary: "Thumbnails and Quick Look for GLB, glTF, OBJ, STL and FBX models. Drag to turn the model.",
+        summary: "Thumbnails and Quick Look for GLB, glTF, OBJ, STL, FBX and Blender models. Drag to turn the model.",
         needs: &[],
         install_hint: "",
         default_on: false,
@@ -63,9 +63,11 @@ pub fn find(id: &str) -> Option<&'static Addon> {
     ALL.iter().find(|a| a.id == id)
 }
 
-/// Is addon `id` switched on?
-pub fn enabled(settings: &AppSettings, id: &str) -> bool {
-    settings.addons.get(id).copied().unwrap_or_else(|| find(id).is_some_and(|a| a.default_on))
+/// Is the tool `id` there? Flamingo Files builds every one in (no switch,
+/// unlike Tuck's addons): each is offered when the program it runs is
+/// installed. (`settings`: kept for the callers; its switches are not read.)
+pub fn enabled(_settings: &AppSettings, id: &str) -> bool {
+    find(id).is_some_and(|a| programs(a).is_some())
 }
 
 /// The first program of each group that's installed; None if one group has
@@ -81,9 +83,10 @@ mod tests {
     #[test]
     fn defaults_and_overrides() {
         let mut s = AppSettings::default();
-        // Every addon starts off; the user turns on what they want.
-        assert!(ALL.iter().all(|a| !enabled(&s, a.id)));
-        s.addons.insert(MODEL_VIEWER.into(), true);
+        // Built in: on without a switch (the 3D viewer needs no program),
+        // and a switch saved by Tuck changes nothing.
+        assert!(enabled(&s, MODEL_VIEWER));
+        s.addons.insert(MODEL_VIEWER.into(), false);
         assert!(enabled(&s, MODEL_VIEWER));
         assert!(!enabled(&s, "no-such-addon"));
         // Ids are unique (they're settings keys).

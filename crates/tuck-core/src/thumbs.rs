@@ -5,7 +5,7 @@
 //! - `$XDG_CACHE_HOME/thumbnails/{normal,large,x-large,xx-large}/<md5(uri)>.png`
 //! - A thumbnail is valid only if its `Thumb::URI` and `Thumb::MTime` PNG text
 //!   chunks match the file.
-//! - Files that can't be thumbnailed get a marker in `fail/tuck-<ver>/`, so we
+//! - Files that can't be thumbnailed get a marker in `fail/flamingo-files-<ver>/`, so we
 //!   don't retry them on every scroll.
 //! - Thumbnails are written to a temporary name and renamed into place, with
 //!   0600 permissions.
@@ -79,7 +79,7 @@ pub fn cache_path(root: &Path, uri: &str, size: Size) -> PathBuf {
 }
 
 fn fail_path(root: &Path, uri: &str) -> PathBuf {
-    root.join("fail").join(concat!("tuck-", env!("CARGO_PKG_VERSION"))).join(format!("{}.png", hash(uri)))
+    root.join("fail").join(concat!("flamingo-files-", env!("CARGO_PKG_VERSION"))).join(format!("{}.png", hash(uri)))
 }
 
 /// Read the tEXt chunks of a PNG (only the header area, cheaply).
@@ -452,7 +452,7 @@ pub fn write_thumbnail(img: &image::DynamicImage, target: &Path, uri: &str, mt: 
         if let Some(s) = size {
             enc.add_text_chunk("Thumb::Size".into(), s.to_string()).map_err(io::Error::other)?;
         }
-        enc.add_text_chunk("Software".into(), concat!("Tuck ", env!("CARGO_PKG_VERSION")).into()).map_err(io::Error::other)?;
+        enc.add_text_chunk("Software".into(), concat!("Flamingo Files ", env!("CARGO_PKG_VERSION")).into()).map_err(io::Error::other)?;
         let mut w = enc.write_header().map_err(io::Error::other)?;
         w.write_image_data(rgba.as_raw()).map_err(io::Error::other)?;
         w.finish().map_err(io::Error::other)?;

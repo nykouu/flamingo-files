@@ -160,8 +160,14 @@ impl InfoPanel {
             }
         };
 
-        // Rating: five stars, each worth 2 (Baloo counts half stars).
+        // Rating: five stars, each worth 2 (Baloo counts half stars); for
+        // videos only (Flamingo Files rates videos; the stars are hidden for
+        // everything else)
+        let is_video = gio::content_type_guess(Some(path.as_path()), None).0.starts_with("video/");
         self.heading("Rating");
+        if let Some(h) = self.0.meta_box.last_child() {
+            h.set_visible(is_video);
+        }
         let stars = gtk::Box::builder().spacing(2).css_classes(["rating"]).build();
         stars.update_property(&[gtk::accessible::Property::Label("Rating")]);
         let rating = Rc::new(std::cell::Cell::new(m.rating));
@@ -191,6 +197,7 @@ impl InfoPanel {
             buttons.borrow_mut().push(b);
         }
         paint(m.rating);
+        stars.set_visible(is_video);
         self.0.meta_box.append(&stars);
 
         // Tags: chips with a remove button, and an entry to add more.

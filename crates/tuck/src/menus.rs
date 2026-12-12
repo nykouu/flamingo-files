@@ -99,6 +99,8 @@ pub fn item_menu(sel: &Selection) -> gio::Menu {
     more.append(Some("Copy _Path"), Some("win.copy-path"));
     if sel.count == 1 && sel.has_dir {
         more.append(Some("Open in T_erminal"), Some("win.open-terminal-here"));
+        // (Nautilus: a folder can be bookmarked from its menu)
+        more.append(Some("Add to _Bookmarks"), Some("win.add-to-places"));
     }
     menu.append_section(None, &more);
 
@@ -158,6 +160,7 @@ pub fn background_menu(in_trash: bool, writable: bool) -> gio::Menu {
         menu.append_section(None, &edit);
     }
     let view = gio::Menu::new();
+    view.append(Some("Add to _Bookmarks"), Some("win.add-to-places"));
     view.append(Some("Open in T_erminal"), Some("win.open-terminal"));
     view.append(Some("Show _Hidden Files"), Some("win.show-hidden"));
     menu.append_section(None, &view);

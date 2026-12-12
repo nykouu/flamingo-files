@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Fedora and openSUSE. Builds offline from the source tarball plus a
 # vendored-crates tarball; packaging/rpm/make-sources.sh creates both.
-Name:           tuck
+Name:           flamingo-files
 Version:        0.1.5
 Release:        1%{?dist}
 Summary:        Fast, friendly file manager
-# Tuck is GPL-3.0-or-later; bundled icons are MIT (Tabler) and Apache-2.0
+# Flamingo Files is GPL-3.0-or-later; bundled icons are MIT (Tabler) and Apache-2.0
 # (Material Symbols); vendored Rust crates are MIT/Apache-2.0/BSD/Zlib/Unicode.
 License:        GPL-3.0-or-later AND MIT AND Apache-2.0
-URL:            https://github.com/anuzdhk/tuck-filemanager
+URL:            https://github.com/nykouu/flamingo-files
 Source0:        %{name}-%{version}.tar.gz
 Source1:        %{name}-%{version}-vendor.tar.xz
 
@@ -32,7 +32,7 @@ Suggests:       ImageMagick
 Suggests:       ffmpeg
 
 %description
-Tuck is a fast, friendly file manager: icons, compact and details views,
+Flamingo Files is a fast, friendly file manager: icons, compact and details views,
 tabs and split view, Quick Look previews with Space, instant search, safe
 double-click archive extraction, built-in app installation, tags and
 service menus shared with Dolphin, git status and a built-in terminal.
@@ -50,26 +50,26 @@ CFG
 
 %build
 export RUSTFLAGS="%{?build_rustflags}"
-cargo build --release --locked --offline -p tuck
+cargo build --release --locked --offline -p flamingo-files
 
 %install
 ./install.sh --no-build --prefix %{_prefix} --destdir %{buildroot}
 # Licences and docs are installed by %%license / %%doc below.
-rm -rf %{buildroot}%{_datadir}/licenses/tuck %{buildroot}%{_datadir}/doc/tuck %{buildroot}%{_datadir}/tuck
+rm -rf %{buildroot}%{_datadir}/licenses/flamingo-files %{buildroot}%{_datadir}/doc/flamingo-files %{buildroot}%{_datadir}/flamingo-files
 
 %check
-desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.anuzdhk.Tuck.desktop
-%{buildroot}%{_bindir}/tuck --version
+desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.nykouu.FlamingoFiles.desktop
+%{buildroot}%{_bindir}/flamingo-files --version
 
 %files
 %license LICENSE LICENSES/*
 %doc README.md
-%{_bindir}/tuck
-%{_datadir}/applications/io.github.anuzdhk.Tuck.desktop
-%{_datadir}/metainfo/io.github.anuzdhk.Tuck.metainfo.xml
-%{_datadir}/xdg-desktop-portal/portals/tuck.portal
-%{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.tuck.service
-%{_datadir}/icons/hicolor/*/apps/io.github.anuzdhk.Tuck.*
+%{_bindir}/flamingo-files
+%{_datadir}/applications/io.github.nykouu.FlamingoFiles.desktop
+%{_datadir}/metainfo/io.github.nykouu.FlamingoFiles.metainfo.xml
+%{_datadir}/xdg-desktop-portal/portals/flamingofiles.portal
+%{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.flamingofiles.service
+%{_datadir}/icons/hicolor/*/apps/io.github.nykouu.FlamingoFiles.*
 
 %changelog
 * Sun Nov 08 2026 anuzdhk <95576641+anuzdhk@users.noreply.github.com> - 0.1.5-1

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Dolphin-compatible service menus: extra context-menu actions installed as
 //! `.desktop` files in `kio/servicemenus` (and the older
-//! `kservices5/ServiceMenus`). Tuck reads the same files Dolphin does, so
+//! `kservices5/ServiceMenus`). Flamingo Files reads the same files Dolphin does, so
 //! actions installed for Dolphin (or from the KDE Store) show up here too.
 //!
 //! Like Dolphin, files in the user's own folder must be executable before

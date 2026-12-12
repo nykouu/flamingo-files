@@ -17,11 +17,11 @@ SPECDATE=$(LC_ALL=C date "+%a %b %d %Y")
 
 sed -i "0,/^version = \".*\"/s//version = \"$V\"/" Cargo.toml
 cargo update --workspace --offline >/dev/null 2>&1 || cargo update --workspace >/dev/null
-sed -i "s/^Version: .*/Version:        $V/; s/^Release: .*/Release:        1%{?dist}/" packaging/rpm/tuck.spec
-sed -i "/^%changelog/a * $SPECDATE anuzdhk <95576641+anuzdhk@users.noreply.github.com> - $V-1\\n- $SUMMARY\\n" packaging/rpm/tuck.spec
+sed -i "s/^Version: .*/Version:        $V/; s/^Release: .*/Release:        1%{?dist}/" packaging/rpm/flamingo-files.spec
+sed -i "/^%changelog/a * $SPECDATE nykouu <nykouu@users.noreply.github.com> - $V-1\\n- $SUMMARY\\n" packaging/rpm/flamingo-files.spec
 sed -i "s/^pkgver=.*/pkgver=$V/; s/^pkgrel=.*/pkgrel=1/" packaging/arch/PKGBUILD
-if ! grep -q "<release version=\"$V\"" data/desktop/io.github.anuzdhk.Tuck.metainfo.xml; then
-    sed -i "s|  <releases>|  <releases>\n    <release version=\"$V\" date=\"$DATE\">\n      <description>\n        <p>$SUMMARY</p>\n      </description>\n    </release>|" data/desktop/io.github.anuzdhk.Tuck.metainfo.xml
+if ! grep -q "<release version=\"$V\"" data/desktop/io.github.nykouu.FlamingoFiles.metainfo.xml; then
+    sed -i "s|  <releases>|  <releases>\n    <release version=\"$V\" date=\"$DATE\">\n      <description>\n        <p>$SUMMARY</p>\n      </description>\n    </release>|" data/desktop/io.github.nykouu.FlamingoFiles.metainfo.xml
 fi
 "$ROOT/packaging/check-version.sh" "$V"
 echo "Now: git commit -am \"Release $V\" && git tag v$V && git push && git push origin v$V"

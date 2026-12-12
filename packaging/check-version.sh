@@ -6,13 +6,13 @@ set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 cargo=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
-spec=$(sed -n 's/^Version: *//p' packaging/rpm/tuck.spec)
+spec=$(sed -n 's/^Version: *//p' packaging/rpm/flamingo-files.spec)
 arch=$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)
-meta=$(sed -n 's/.*<release version="\([^"]*\)".*/\1/p' data/desktop/io.github.anuzdhk.Tuck.metainfo.xml | head -n1)
+meta=$(sed -n 's/.*<release version="\([^"]*\)".*/\1/p' data/desktop/io.github.nykouu.FlamingoFiles.metainfo.xml | head -n1)
 want=${1:-${GITHUB_REF_NAME:-$cargo}}
 want=${want#v}
 ok=1
-for pair in "Cargo.toml:$cargo" "tuck.spec:$spec" "PKGBUILD:$arch" "metainfo (newest release):$meta"; do
+for pair in "Cargo.toml:$cargo" "flamingo-files.spec:$spec" "PKGBUILD:$arch" "metainfo (newest release):$meta"; do
     if [ "${pair#*:}" != "$want" ]; then
         echo "version mismatch: ${pair%%:*} says ${pair#*:}, expected $want" >&2
         ok=0

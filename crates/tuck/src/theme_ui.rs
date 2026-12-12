@@ -11,15 +11,15 @@ use gtk::{gdk, gio};
 use tuck_core::icons::{self, Doc, Folder};
 use tuck_core::paths::{self, UserDir, UserDirs};
 use tuck_core::settings::{AppSettings, Density, IconStyle, load_json, save_json};
-use tuck_core::theme::{self, Palette, Theme};
+use tuck_core::theme::{self, Palette, Rgb, Theme};
 
-const APP_ICON: &str = include_str!("../../../data/icons/app/io.github.anuzdhk.Tuck.svg");
+const APP_ICON: &str = include_str!("../../../data/icons/app/io.github.nykouu.FlamingoFiles.svg");
 
 mod embedded {
     include!(concat!(env!("OUT_DIR"), "/icons.rs"));
 }
 
-/// UI icons: (Tuck name, Tabler file, Material file).
+/// UI icons: (Flamingo Files name, Tabler file, Material file).
 pub const UI_ICONS: &[(&str, &str, &str)] = &[
     ("back", "arrow-left", "arrow_back"),
     ("forward", "arrow-right", "arrow_forward"),
@@ -135,11 +135,6 @@ fn system_icon_file(names: &[&str]) -> Option<(Vec<u8>, String)> {
     None
 }
 
-/// The name of the desktop's icon theme (for Preferences).
-pub fn system_icon_theme_name() -> String {
-    gtk::Settings::default().and_then(|s| s.gtk_icon_theme_name()).map(|s| s.to_string()).unwrap_or_else(|| "Adwaita".into())
-}
-
 /// Material file-type icons (shown at file size, tinted with the accent).
 const MATERIAL_FILES: &[(&str, &str)] = &[
     ("folder", "folder-fill"),
@@ -166,7 +161,6 @@ struct State {
     generation: u32,
     palette: Palette,
     user_themes: Vec<Theme>,
-    user_errors: Vec<String>,
 }
 
 thread_local! {
@@ -195,9 +189,9 @@ pub fn init() {
         _ => 96 * 1024,
     };
     let theme = gtk::IconTheme::for_display(&display);
-    let icon_root = paths::cache_home().join("tuck").join("icons");
+    let icon_root = paths::cache_dir().join("icons");
     let _ = std::fs::remove_dir_all(&icon_root);
-    let (user_themes, user_errors) = theme::user_themes(&themes_dir());
+    let (user_themes, _) = theme::user_themes(&themes_dir());
     let loaded = load_json::<AppSettings>(&settings_file()).sanitized();
     let state = State {
         settings: loaded,
@@ -208,7 +202,6 @@ pub fn init() {
         generation: 0,
         palette: theme::resolve(&theme::builtin("light").expect("light"), "theme", true),
         user_themes,
-        user_errors,
     };
     STATE.with(|s| *s.borrow_mut() = Some(state));
     apply();
@@ -224,6 +217,12 @@ pub fn init() {
         }
     });
     sm.connect_high_contrast_notify(|_| {
+        if settings().theme == "system" {
+            apply_colors();
+        }
+    });
+    // and its accent colour
+    sm.connect_accent_color_notify(|_| {
         if settings().theme == "system" {
             apply_colors();
         }
@@ -273,86 +272,6 @@ pub fn update(f: impl FnOnce(&mut AppSettings)) {
     }
 }
 
-/// Theme choices: built-ins, then user themes.
-pub fn theme_choices() -> Vec<(String, String)> {
-    let mut v: Vec<(String, String)> = theme::CHOICES.iter().map(|(id, n)| (id.to_string(), n.to_string())).collect();
-    STATE.with(|s| {
-        if let Some(st) = s.borrow().as_ref() {
-            v.extend(st.user_themes.iter().map(|t| (t.id.clone(), t.name.clone())));
-        }
-    });
-    v
-}
-
-/// A theme by id: built-in or user ("system" has no single theme).
-pub fn theme_for(id: &str) -> Option<Theme> {
-    theme::builtin(id).or_else(|| STATE.with(|s| s.borrow().as_ref().and_then(|st| st.user_themes.iter().find(|t| t.id == id).cloned())))
-}
-
-/// Is `id` one of the user's own theme files?
-pub fn is_user_theme(id: &str) -> bool {
-    STATE.with(|s| s.borrow().as_ref().is_some_and(|st| st.user_themes.iter().any(|t| t.id == id)))
-}
-
-/// Sample icons (folder, PDF, photo, song) in an icon style, for Preferences.
-pub fn preview_icons(style: IconStyle) -> Vec<gio::Icon> {
-    let samples = ["Report.pdf", "Photo.jpg", "Song.mp3"];
-    match style {
-        IconStyle::System => std::iter::once(system_file_icon("Folder", true, None))
-            .chain(samples.iter().map(|n| system_file_icon(n, false, None)))
-            .collect(),
-        IconStyle::Material => {
-            let accent = palette().accent_color.hex();
-            let dir = paths::cache_home().join("tuck").join("icons").join("preview");
-            let _ = std::fs::create_dir_all(&dir);
-            ["folder-fill", "description-fill", "image-fill", "music_note-fill"]
-                .iter()
-                .filter_map(|m| {
-                    let svg = embedded::MATERIAL.iter().find(|(n, _)| n == m)?.1;
-                    // Tint it here: preview files aren't recoloured by GTK.
-                    let svg = svg.replacen("<svg ", &format!("<svg fill=\"{accent}\" "), 1);
-                    let f = dir.join(format!("m-{m}-{}.svg", accent.trim_start_matches('#')));
-                    let _ = std::fs::write(&f, svg);
-                    Some(gio::FileIcon::new(&gio::File::for_path(&f)).upcast())
-                })
-                .collect()
-        }
-        IconStyle::Normal => {
-            // The real file icons, which honour the accent.
-            let p = palette();
-            let dir = paths::cache_home().join("tuck").join("icons").join("preview");
-            let _ = std::fs::create_dir_all(&dir);
-            let mut v: Vec<gio::Icon> = Vec::new();
-            let f = dir.join(format!("folder-{}.svg", p.accent_bg.hex().trim_start_matches('#')));
-            let _ = std::fs::write(&f, icons::folder_svg(Folder::Plain, p.accent_bg));
-            v.push(gio::FileIcon::new(&gio::File::for_path(&f)).upcast());
-            for n in samples {
-                let kind = tuck_core::search::Kind::of(n, false);
-                let doc = Doc::for_kind(kind);
-                let f = dir.join(format!("doc-{}-{}.svg", doc.id(), icons::badge(n)));
-                let _ = std::fs::write(&f, icons::doc_svg(doc, &icons::badge(n)));
-                v.push(gio::FileIcon::new(&gio::File::for_path(&f)).upcast());
-            }
-            v
-        }
-    }
-}
-
-pub fn user_theme_errors() -> Vec<String> {
-    STATE.with(|s| s.borrow().as_ref().map(|s| s.user_errors.clone()).unwrap_or_default())
-}
-
-pub fn reload_user_themes() {
-    let (t, e) = theme::user_themes(&themes_dir());
-    STATE.with(|s| {
-        if let Some(st) = s.borrow_mut().as_mut() {
-            st.user_themes = t;
-            st.user_errors = e;
-        }
-    });
-    apply();
-}
-
 pub fn palette() -> Palette {
     STATE.with(|s| s.borrow().as_ref().map(|s| s.palette.clone()).expect("theme initialised"))
 }
@@ -395,8 +314,19 @@ fn apply_colors() {
         let st = s.as_mut()?;
         let theme = current_theme(st);
         let composited = gdk::Display::default().is_some_and(|d| d.is_composited());
-        st.palette = theme::resolve(&theme, &st.settings.accent, composited);
-        st.provider.load_from_string(&st.palette.css());
+        if st.settings.theme == "system" {
+            // The desktop's own style: libadwaita's colours (and the
+            // user's gtk.css, Flamingo's) are left as they are, and only
+            // Flamingo Files’ own few colours are made from them. The palette, for
+            // what Flamingo Files paints itself, takes the desktop's accent.
+            let a = sm.accent_color_rgba();
+            let accent = Rgb { r: a.red() as f64, g: a.green() as f64, b: a.blue() as f64 }.hex();
+            st.palette = theme::resolve(&theme, &accent, false);
+            st.provider.load_from_string(&system_css(st.palette.high_contrast));
+        } else {
+            st.palette = theme::resolve(&theme, &st.settings.accent, composited);
+            st.provider.load_from_string(&st.palette.css());
+        }
         (st.settings.theme != "system").then_some(if theme.dark { adw::ColorScheme::ForceDark } else { adw::ColorScheme::ForceLight })
     });
     if let Some(scheme) = scheme {
@@ -406,6 +336,26 @@ fn apply_colors() {
     crate::window::Window::restyle_all();
 }
 
+/// Flamingo Files’ own colours over the desktop's style, from libadwaita's
+/// variables (as Palette::css makes them from a theme's colours).
+fn system_css(high_contrast: bool) -> String {
+    let mut css = String::from(concat!(
+        ":root {\n",
+        "  --tuck-dim-fg: color-mix(in srgb, var(--window-fg-color) 68%, var(--window-bg-color));\n",
+        "  --tuck-sidebar-dim-fg: color-mix(in srgb, var(--sidebar-fg-color) 68%, var(--sidebar-bg-color));\n",
+        "  --tuck-selection-bg: color-mix(in srgb, var(--accent-bg-color) 25%, transparent);\n",
+        "}\n",
+    ));
+    if high_contrast {
+        css.push_str(concat!(
+            "button, entry, .card, row:focus-visible, gridview > child:focus-visible { outline-width: 3px; }\n",
+            "button:not(.flat), entry { border: 2px solid var(--window-fg-color); }\n",
+            "gridview.file-grid > child:selected, columnview.file-details > listview > row:selected { outline: 3px solid var(--accent-color); outline-offset: -3px; }\n",
+        ));
+    }
+    css
+}
+
 fn apply() {
     apply_colors();
     STATE.with(|s| {
@@ -413,7 +363,7 @@ fn apply() {
         let Some(st) = s.as_mut() else { return };
         let gs = gtk::Settings::default().expect("settings");
         gs.set_gtk_xft_dpi((st.base_dpi as f64 * st.settings.text_scale).round() as i32);
-        // Tuck's own switch or the desktop's "reduced motion" turns animations
+        // Flamingo Files’ own switch or the desktop's "reduced motion" turns animations
         // off; otherwise GTK follows the desktop's animation setting live.
         if st.settings.reduce_motion || system_reduced_motion(&gs) {
             gs.set_gtk_enable_animations(false);
@@ -567,7 +517,7 @@ pub fn file_icon(name: &str, is_dir: bool, path: Option<&Path>) -> gio::Icon {
     if let Some(i) = FILE_ICONS.with(|c| c.borrow().get(&key).cloned()) {
         return i;
     }
-    let dir = paths::cache_home().join("tuck").join("icons").join("files");
+    let dir = paths::cache_dir().join("icons").join("files");
     let _ = std::fs::create_dir_all(&dir);
     let file = dir.join(format!("{}.svg", key.trim_start_matches('#').replace('#', "")));
     if !file.exists() {

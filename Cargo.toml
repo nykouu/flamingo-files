@@ -6,8 +6,8 @@ members = ["crates/tuck-core", "crates/tuck"]
 version = "0.1.5"
 edition = "2024"
 license = "GPL-3.0-or-later"
-authors = ["anuzdhk"]
-repository = "https://github.com/anuzdhk/tuck-filemanager"
+authors = ["nykouu", "anuzdhk (Tuck)"]
+repository = "https://github.com/nykouu/flamingo-files"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -17,3 +17,9 @@ tempfile = "3"
 [profile.release]
 lto = "thin"
 codegen-units = 4
+
+# Flamingo Files: the debug build (dev/run.sh) with its libraries optimized,
+# so thumbnails and previews run at a usable speed; only the app's own crates
+# are rebuilt after a change
+[profile.dev.package."*"]
+opt-level = 2

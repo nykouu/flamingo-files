@@ -2,7 +2,7 @@
 //! AppImages, ported from Teku's install_appimage.sh: they live in
 //! ~/Applications with a menu entry and icon. Entries are named
 //! `teku-<id>.desktop` and marked `X-Teku-AppImage=<path>`, exactly like
-//! Teku's, so Tuck and Teku can each list and remove what the other made.
+//! Teku's, so Flamingo Files and Teku can each list and remove what the other made.
 //!
 //! Two deliberate differences, both to never lose data: an existing
 //! AppImage with the same name is moved to the trash instead of being
@@ -189,7 +189,7 @@ fn refresh_menu(menu: &Path) {
     }
 }
 
-/// AppImages installed by Tuck or Teku (Teku's `teku_appimage_list`).
+/// AppImages installed by Flamingo Files or Teku (Teku's `teku_appimage_list`).
 pub fn list(dirs: &Dirs) -> Vec<(PathBuf, String)> {
     let mut out = Vec::new();
     let Ok(rd) = fs::read_dir(&dirs.menu) else { return out };
@@ -237,10 +237,10 @@ pub fn uninstall(dirs: &Dirs, app: &Path, trash: &Trash) -> Result<(), OpError> 
 }
 
 fn not_ours(app: &Path) -> OpError {
-    OpError::new(app, "This AppImage wasn't installed by Tuck or Teku.", "Only AppImages installed with them can be removed here.")
+    OpError::new(app, "This AppImage wasn't installed by Flamingo Files or Teku.", "Only AppImages installed with them can be removed here.")
 }
 
-/// Is `path` an AppImage that was installed through Tuck/Teku?
+/// Is `path` an AppImage that was installed through Flamingo Files/Teku?
 pub fn is_installed(dirs: &Dirs, path: &Path) -> bool {
     list(dirs).iter().any(|(p, _)| p == path)
 }
@@ -310,7 +310,7 @@ esac
         assert_eq!(trash.list().len(), 2, "removed AppImage is recoverable");
         assert!(list(&dirs).is_empty());
         let e = uninstall(&dirs, &done.dest, &trash).unwrap_err();
-        assert!(e.message.contains("wasn't installed by Tuck or Teku"));
+        assert!(e.message.contains("wasn't installed by Flamingo Files or Teku"));
     }
 
     #[test]

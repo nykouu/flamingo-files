@@ -36,7 +36,7 @@ jobs:
         with: { name: appimage, path: dist }
       - name: Install a virtual display
         run: apt-get update && apt-get install -y --no-install-recommends xvfb xauth
-      - name: Tuck starts on Ubuntu 22.04
+      - name: Flamingo Files starts on Ubuntu 22.04
         run: |
           chmod +x dist/*.AppImage
           export APPIMAGE_EXTRACT_AND_RUN=1

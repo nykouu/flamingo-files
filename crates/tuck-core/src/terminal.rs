@@ -50,11 +50,42 @@ fn args_for(flag: Flag, dir: &Path) -> Vec<String> {
     }
 }
 
-/// Choose a terminal. Order: `$TERMINAL`, the desktop's own terminal, then
-/// the list above. `installed` reports whether a binary is on `$PATH`.
+/// The default terminal list's files (xdg-terminal-exec's: Flamingo's
+/// Settings › Apps › Default Apps › Terminal writes it): for each desktop
+/// name `<desktop>-xdg-terminals.list`, then `xdg-terminals.list`, in the
+/// user's config folder, then the system's.
+pub fn list_files(desktop: Option<&str>) -> Vec<std::path::PathBuf> {
+    let mut dirs = vec![crate::paths::config_home()];
+    let conf = std::env::var("XDG_CONFIG_DIRS").unwrap_or_else(|_| "/etc/xdg".into());
+    dirs.extend(std::env::split_paths(&conf));
+    let names: Vec<String> = desktop
+        .unwrap_or("")
+        .split(':')
+        .filter(|d| !d.is_empty())
+        .map(|d| format!("{}-xdg-terminals.list", d.to_ascii_lowercase()))
+        .chain(["xdg-terminals.list".to_string()])
+        .collect();
+    dirs.iter().flat_map(|d| names.iter().map(move |n| d.join(n))).collect()
+}
+
+/// A terminal list's desktop file IDs, in order (comments, blank lines
+/// and "+"/"-" lines skipped; an ID's ":action" dropped).
+pub fn list_ids(text: &str) -> Vec<String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with(['#', '+', '-']))
+        .map(|l| l.split(':').next().unwrap_or(l).to_string())
+        .collect()
+}
+
+/// Choose a terminal. Order: `$TERMINAL`, the default terminals (`chosen`:
+/// their programs, from the desktop's terminal list), the desktop's own
+/// terminal, then the list above. `installed` reports whether a binary is
+/// on `$PATH`.
 pub fn command_for(
     dir: &Path,
     env_terminal: Option<&str>,
+    chosen: &[String],
     desktop: Option<&str>,
     installed: &dyn Fn(&str) -> bool,
 ) -> Option<Command> {
@@ -62,6 +93,13 @@ pub fn command_for(
         let bin = Path::new(t).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let flag = KNOWN.iter().find(|(b, _)| *b == bin).map(|(_, f)| *f).unwrap_or(Flag::None);
         return Some(Command { program: t.to_string(), args: args_for(flag, dir) });
+    }
+    for t in chosen {
+        let bin = Path::new(t).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        if installed(&bin) || (t.starts_with('/') && Path::new(t).exists()) {
+            let flag = KNOWN.iter().find(|(b, _)| *b == bin).map(|(_, f)| *f).unwrap_or(Flag::None);
+            return Some(Command { program: t.clone(), args: args_for(flag, dir) });
+        }
     }
     let desktop = desktop.unwrap_or("").to_ascii_lowercase();
     let preferred: &[&str] = if desktop.contains("kde") {
@@ -116,19 +154,25 @@ mod tests {
     fn prefers_env_then_desktop_then_list() {
         let dir = Path::new("/home/u/My Docs");
         let all = |_: &str| true;
-        let c = command_for(dir, Some("kitty"), Some("GNOME"), &all).unwrap();
+        let c = command_for(dir, Some("kitty"), &[], Some("GNOME"), &all).unwrap();
         assert_eq!(c.args, ["--directory", "/home/u/My Docs"]);
-        let c = command_for(dir, None, Some("KDE"), &all).unwrap();
+        let c = command_for(dir, None, &[], Some("KDE"), &all).unwrap();
         assert_eq!(c.program, "konsole");
         assert_eq!(c.args, ["--workdir", "/home/u/My Docs"]);
-        let c = command_for(dir, None, Some("ubuntu:GNOME"), &all).unwrap();
+        let c = command_for(dir, None, &[], Some("ubuntu:GNOME"), &all).unwrap();
         assert_eq!(c.program, "ptyxis");
         assert_eq!(c.args, ["--working-directory=/home/u/My Docs"]);
         let only_xterm = |b: &str| b == "xterm";
-        let c = command_for(dir, None, Some("sway"), &only_xterm).unwrap();
+        let c = command_for(dir, None, &[], Some("sway"), &only_xterm).unwrap();
         assert_eq!((c.program.as_str(), c.args.len()), ("xterm", 0));
-        assert!(command_for(dir, None, None, &|_| false).is_none());
-        let c = command_for(dir, None, None, &|b| b == "wezterm").unwrap();
+        assert!(command_for(dir, None, &[], None, &|_| false).is_none());
+        let c = command_for(dir, None, &[], None, &|b| b == "wezterm").unwrap();
         assert_eq!(c.args, ["start", "--cwd", "/home/u/My Docs"]);
+        // the default terminal (Settings › Apps) comes before the desktop's
+        let c = command_for(dir, None, &["missing".into(), "kitty".into()], Some("KDE"), &all).unwrap();
+        assert_eq!(c.program, "missing");
+        let c = command_for(dir, None, &["missing".into(), "kitty".into()], Some("KDE"), &|b| b != "missing").unwrap();
+        assert_eq!((c.program.as_str(), c.args[0].as_str()), ("kitty", "--directory"));
+        assert_eq!(list_ids("# x\nkitty.desktop\n\n-foot.desktop\norg.gnome.Ptyxis.desktop:new-window\n"), ["kitty.desktop", "org.gnome.Ptyxis.desktop"]);
     }
 }

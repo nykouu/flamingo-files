@@ -1,3 +1,3 @@
 [portal]
-DBusName=org.freedesktop.impl.portal.desktop.tuck
+DBusName=org.freedesktop.impl.portal.desktop.flamingofiles
 Interfaces=org.freedesktop.impl.portal.FileChooser;

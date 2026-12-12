@@ -1,6 +1,6 @@
-# Packaging Tuck
+# Packaging Flamingo Files
 
-Tuck needs **GTK ≥ 4.16** and **libadwaita ≥ 1.6** at run time. That means:
+Flamingo Files needs **GTK ≥ 4.16** and **libadwaita ≥ 1.6** at run time. That means:
 
 | System | Supported | Package |
 |---|---|---|
@@ -13,8 +13,8 @@ Tuck needs **GTK ≥ 4.16** and **libadwaita ≥ 1.6** at run time. That means:
 | Arch Linux and derivatives | ✅ | `PKGBUILD` (`.pkg.tar.zst`) |
 | Anything else with a new enough glibc | ✅ | AppImage |
 
-All packages install the same files: `/usr/bin/tuck`, the desktop entry
-(`io.github.anuzdhk.Tuck.desktop`, which also registers Tuck for folders),
+All packages install the same files: `/usr/bin/flamingo-files`, the desktop entry
+(`io.github.nykouu.FlamingoFiles.desktop`, which also registers Flamingo Files for folders),
 AppStream metadata, the app icon (SVG and 16–512 px PNG), licences and README.
 
 ## Releasing
@@ -28,7 +28,7 @@ git commit -am "Release 0.2.0" && git tag v0.2.0 && git push && git push origin 
 spec (with a changelog entry), the PKGBUILD and the AppStream release list.
 Pushing the tag runs `.github/workflows/release.yml`, which checks the
 versions agree, builds every package in a container for its family, writes
-`SHA256SUMS`, and publishes a GitHub release with all of them. Tuck's
+`SHA256SUMS`, and publishes a GitHub release with all of them. Flamingo Files’
 **Preferences › Updates** reads that release, picks the package for the
 user's system and verifies it against `SHA256SUMS`.
 
@@ -39,7 +39,7 @@ user's system and verifies it against `SHA256SUMS`.
 ```bash
 ./install.sh --user            # just you, in ~/.local (no sudo)
 sudo ./install.sh              # everyone, in /usr/local
-./install.sh --user --set-default   # also open folders with Tuck
+./install.sh --user --set-default   # also open folders with Flamingo Files
 ./install.sh --user --uninstall
 ```
 
@@ -50,10 +50,10 @@ full path to the binary, so the app is found even if `~/.local/bin` isn't on
 `PATH`.
 
 Tested: staged install and uninstall, and a real `--user` install with
-`--set-default` into a fresh home folder (GIO then reports Tuck as the
+`--set-default` into a fresh home folder (GIO then reports Flamingo Files as the
 default for `inode/directory`).
 
-### Debian / Ubuntu: `cargo deb -p tuck`
+### Debian / Ubuntu: `cargo deb -p flamingo-files`
 
 Configured in `crates/tuck/Cargo.toml` (`[package.metadata.deb]`). Library
 dependencies are worked out from the binary, plus explicit minimums for GTK
@@ -63,11 +63,11 @@ Tested: built here, contents and control fields inspected, the extracted
 binary runs, the bundled desktop and AppStream files validate, and
 `apt-get install -s` resolves every dependency on Ubuntu 26.04.
 
-### Fedora / openSUSE: `packaging/rpm/tuck.spec`
+### Fedora / openSUSE: `packaging/rpm/flamingo-files.spec`
 
 ```bash
 packaging/rpm/make-sources.sh ~/rpmbuild/SOURCES   # source + vendored crates
-rpmbuild -ba packaging/rpm/tuck.spec
+rpmbuild -ba packaging/rpm/flamingo-files.spec
 ```
 
 Builds offline from the vendored crates, so it also works in mock, COPR and
@@ -85,7 +85,7 @@ Arch Linux container. It bundles every library, glibc and its loader included,
 so the AppImage doesn't depend on the host's C library and runs on older
 distributions too. `.github/workflows/appimage.yml` builds it and checks that it
 starts on Ubuntu 22.04, the system the AppImage catalog tests on; run that
-workflow by hand to try a change without releasing. When Tuck runs from an
+workflow by hand to try a change without releasing. When Flamingo Files runs from an
 AppImage, the updater offers the AppImage.
 
 GStreamer plugins aren't bundled, so video and audio previews in Quick Look use
@@ -98,12 +98,12 @@ tarball, runs the core tests, and installs with `install.sh`. For the AUR,
 replace `sha256sums=('SKIP')` with the tarball's real checksum.
 
 Not yet tested here: no Arch system; the release workflow builds it in an
-`archlinux` container. On Arch, Tuck's updater offers the AppImage rather than
+`archlinux` container. On Arch, Flamingo Files’ updater offers the AppImage rather than
 this package, since pacman users update with pacman or their AUR helper.
 
 ## Default file manager
 
-The desktop entry declares `MimeType=inode/directory;`. To make Tuck *the*
+The desktop entry declares `MimeType=inode/directory;`. To make Flamingo Files *the*
 default: **Preferences › Updates › Make Default** (uses GIO, the same as
-`xdg-mime default io.github.anuzdhk.Tuck.desktop inode/directory`), or
+`xdg-mime default io.github.nykouu.FlamingoFiles.desktop inode/directory`), or
 `install.sh --set-default`.

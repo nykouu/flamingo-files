@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! 3D model previews: load the triangles of a glTF/GLB, OBJ, STL or binary
-//! FBX file and draw them with a small software renderer (flat shading,
+//! 3D model previews: load the triangles of a glTF/GLB, OBJ, STL, binary
+//! FBX or Blender (.blend, see `blend`) file and draw them with a small software renderer (flat shading,
 //! depth buffer, supersampled edges). No GPU or extra libraries needed, so
 //! it works the same for thumbnails on worker threads and in Quick Look.
 
@@ -12,7 +12,7 @@ pub struct Mesh {
     pub triangles: Vec<[u32; 3]>,
 }
 
-pub const EXTENSIONS: &[&str] = &["glb", "gltf", "obj", "stl", "fbx"];
+pub const EXTENSIONS: &[&str] = &["glb", "gltf", "obj", "stl", "fbx", "blend"];
 
 /// Files bigger than this aren't loaded (a preview isn't worth the memory).
 pub const MAX_BYTES: u64 = 512 * 1024 * 1024;
@@ -23,7 +23,7 @@ fn ext_of(p: &Path) -> String {
 
 pub fn is_model(path: &Path, mime: &str) -> bool {
     EXTENSIONS.contains(&ext_of(path).as_str())
-        || matches!(mime, "model/gltf-binary" | "model/gltf+json" | "model/obj" | "model/stl" | "model/x-fbx")
+        || matches!(mime, "model/gltf-binary" | "model/gltf+json" | "model/obj" | "model/stl" | "model/x-fbx" | "application/x-blender")
 }
 
 pub fn load(path: &Path) -> Result<Mesh, String> {
@@ -36,6 +36,7 @@ pub fn load(path: &Path) -> Result<Mesh, String> {
         "obj" => obj_mesh(&std::fs::read_to_string(path).map_err(|e| e.to_string())?),
         "stl" => stl_mesh(&std::fs::read(path).map_err(|e| e.to_string())?)?,
         "fbx" => fbx_mesh(&std::fs::read(path).map_err(|e| e.to_string())?)?,
+        "blend" => crate::blend::Blend::open(path)?.mesh()?,
         _ => return Err("Not a 3D model this preview knows.".into()),
     };
     if mesh.triangles.is_empty() {
@@ -488,6 +489,17 @@ fn normalize(v: [f32; 3]) -> [f32; 3] {
 
 /// A `px`×`px` thumbnail of the model at `path`.
 pub fn thumbnail(path: &Path, px: u32) -> Option<(u32, u32, Vec<u8>)> {
+    // A Blender file's own preview (what Blender showed when it was saved),
+    // as GNOME's and Blender's thumbnailers show; else its meshes, drawn
+    if ext_of(path) == "blend"
+        && let Some((w, h, rgba)) = crate::blend::Blend::open(path).ok().and_then(|b| b.preview())
+        && let Some(img) = image::RgbaImage::from_raw(w, h, rgba)
+    {
+        let s = (px as f32 / w.max(h) as f32).min(1.0);
+        let (tw, th) = (((w as f32 * s).round() as u32).max(1), ((h as f32 * s).round() as u32).max(1));
+        let img = if (tw, th) == (w, h) { img } else { image::imageops::resize(&img, tw, th, image::imageops::FilterType::Triangle) };
+        return Some((tw, th, img.into_raw()));
+    }
     let p = Prepared::new(load(path).ok()?);
     Some((px, px, p.render(View::default(), px, px, 2)))
 }

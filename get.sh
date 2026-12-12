@@ -1,8 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Install the latest Tuck release:
+# Install the latest Flamingo Files release:
 #
-#   curl -fsSL https://raw.githubusercontent.com/anuzdhk/tuck-filemanager/feat/strata/get.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/nykouu/flamingo-files/feat/strata/get.sh | sh
 #
 # Picks the package for your system (.deb, .rpm, Arch package, or the
 # AppImage), checks it against the release's SHA256SUMS, and installs it with
@@ -14,7 +14,7 @@
 #   --dry-run    show what would be downloaded and installed, then stop
 set -eu
 
-REPO=anuzdhk/tuck-filemanager
+REPO=nykouu/flamingo-files
 # TUCK_RELEASE_API and TUCK_OS_RELEASE are for testing this script.
 API="${TUCK_RELEASE_API:-https://api.github.com/repos/$REPO/releases/latest}"
 OS_RELEASE="${TUCK_OS_RELEASE:-/etc/os-release}"
@@ -31,7 +31,7 @@ for a in "$@"; do
 done
 
 say() { printf '%s\n' "$*"; }
-die() { printf 'Tuck installer: %s\n' "$*" >&2; exit 1; }
+die() { printf 'Flamingo Files installer: %s\n' "$*" >&2; exit 1; }
 
 if command -v curl >/dev/null 2>&1; then
     fetch() { curl -fsSL -o "$2" "$1"; }
@@ -48,7 +48,7 @@ command -v sha256sum >/dev/null 2>&1 || die "needs sha256sum (coreutils)."
 case "$(uname -m)" in
     x86_64|amd64) ARCH_WORDS="x86_64 amd64" ;;
     aarch64|arm64) ARCH_WORDS="aarch64 arm64" ;;
-    *) die "there's no Tuck build for $(uname -m) yet." ;;
+    *) die "there's no Flamingo Files build for $(uname -m) yet." ;;
 esac
 
 FAMILY=unknown
@@ -74,7 +74,7 @@ case "$FAMILY" in
 esac
 
 # -------------------------------------------------------- the release
-say "Looking up the latest Tuck release…"
+say "Looking up the latest Flamingo Files release…"
 JSON=$(fetch_text "$API") || die "couldn't get the latest release from GitHub (none published yet, or no internet connection)."
 TAG=$(printf '%s' "$JSON" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n1)
 [ -n "$TAG" ] || die "no release has been published yet."
@@ -102,7 +102,7 @@ URL=$(pick "$PATTERN") || {
 SUMS_URL=$(for u in $URLS; do case "$u" in */SHA256SUMS) printf '%s' "$u" ;; esac; done)
 FILE=$(basename "$URL")
 
-say "Tuck $TAG: $FILE"
+say "Flamingo Files $TAG: $FILE"
 if [ "$DRY_RUN" = 1 ]; then
     say "Would download: $URL"
     [ -n "$SUMS_URL" ] && say "Would verify against: $SUMS_URL" || say "This release has no SHA256SUMS; the download would not be verified."
@@ -111,7 +111,7 @@ if [ "$DRY_RUN" = 1 ]; then
         fedora) say "Would run: sudo dnf install ./$FILE" ;;
         suse) say "Would run: sudo zypper install --allow-unsigned-rpm ./$FILE" ;;
         arch) say "Would run: sudo pacman -U ./$FILE" ;;
-        *) say "Would install to ~/Applications/Tuck.AppImage and add Tuck to your app menu" ;;
+        *) say "Would install to ~/Applications/Flamingo-Files.AppImage and add Flamingo Files to your app menu" ;;
     esac
     exit 0
 fi
@@ -145,25 +145,25 @@ case "$FAMILY" in
         APPS="$HOME/Applications"
         DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
         mkdir -p "$APPS" "$DATA/applications" "$DATA/icons/hicolor/scalable/apps"
-        install -m 0755 "$TMP/$FILE" "$APPS/Tuck.AppImage"
-        fetch "https://raw.githubusercontent.com/$REPO/$TAG/data/icons/app/io.github.anuzdhk.Tuck.svg" \
-            "$DATA/icons/hicolor/scalable/apps/io.github.anuzdhk.Tuck.svg" || true
-        cat > "$DATA/applications/io.github.anuzdhk.Tuck.desktop" <<EOF
+        install -m 0755 "$TMP/$FILE" "$APPS/Flamingo-Files.AppImage"
+        fetch "https://raw.githubusercontent.com/$REPO/$TAG/data/icons/app/io.github.nykouu.FlamingoFiles.svg" \
+            "$DATA/icons/hicolor/scalable/apps/io.github.nykouu.FlamingoFiles.svg" || true
+        cat > "$DATA/applications/io.github.nykouu.FlamingoFiles.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Tuck
+Name=Flamingo Files
 GenericName=File Manager
 Comment=Browse, organise and find your files
-Exec="$APPS/Tuck.AppImage" %U
-Icon=io.github.anuzdhk.Tuck
+Exec="$APPS/Flamingo-Files.AppImage" %U
+Icon=io.github.nykouu.FlamingoFiles
 Terminal=false
 Categories=GTK;System;FileTools;FileManager;
 MimeType=inode/directory;
 EOF
         command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q "$DATA/applications" 2>/dev/null || true
-        say "Installed to $APPS/Tuck.AppImage."
+        say "Installed to $APPS/Flamingo-Files.AppImage."
         ;;
 esac
 
-if [ "$FAMILY" = appimage ]; then say "Done. Open Tuck from your app menu."; else say "Done. Open Tuck from your app menu, or run: tuck"; fi
-say "To make Tuck open folders everywhere: Tuck › Preferences › Updates › Make Default."
+if [ "$FAMILY" = appimage ]; then say "Done. Open Flamingo Files from your app menu."; else say "Done. Open Flamingo Files from your app menu, or run: flamingo-files"; fi
+say "To make Flamingo Files open folders everywhere: Flamingo Files › Preferences › Updates › Make Default."

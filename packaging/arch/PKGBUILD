@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Maintainer: anuzdhk <95576641+anuzdhk@users.noreply.github.com>
-pkgname=tuck
+# Maintainer: nykouu <nykouu@users.noreply.github.com>
+pkgname=flamingo-files
 pkgver=0.1.5
 pkgrel=1
-pkgdesc="Fast, friendly file manager"
+pkgdesc="The file manager of the Flamingo desktop, a fork of Tuck"
 arch=('x86_64' 'aarch64')
-url="https://github.com/anuzdhk/tuck-filemanager"
+url="https://github.com/nykouu/flamingo-files"
 license=('GPL-3.0-or-later' 'MIT' 'Apache-2.0')
 depends=('gtk4>=4.16' 'libadwaita>=1.6' 'gtksourceview5' 'poppler-glib' 'libarchive' 'vte4' 'hicolor-icon-theme')
 makedepends=('cargo' 'git')
@@ -14,8 +14,8 @@ optdepends=('gvfs: network locations, Trash on other drives'
             'git: git status in folders'
             'flatpak: installing .flatpakref files'
             'unrar: password-protected RAR archives'
-            'imagemagick: Image Converter addon'
-            'ffmpeg: Video Compressor addon')
+            'imagemagick: Convert Images'
+            'ffmpeg: Compress Video and Convert Audio')
 options=('!lto' '!debug')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('SKIP')
@@ -35,7 +35,7 @@ build() {
     cd "$(_srcdir)"
     export RUSTUP_TOOLCHAIN=stable
     export CARGO_TARGET_DIR=target
-    cargo build --frozen --release -p tuck
+    cargo build --frozen --release -p flamingo-files
 }
 
 check() {
@@ -47,5 +47,5 @@ check() {
 package() {
     cd "$(_srcdir)"
     ./install.sh --no-build --prefix /usr --destdir "$pkgdir"
-    rm -rf "$pkgdir/usr/share/tuck"
+    rm -rf "$pkgdir/usr/share/flamingo-files"
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Checking for and downloading new versions of Tuck from the project's
+//! Checking for and downloading new versions of Flamingo Files from the project's
 //! GitHub releases.
 //!
 //! Nothing is installed silently: the UI shows what's new, downloads the
@@ -20,7 +20,7 @@ use crate::install::OsFamily;
 use crate::ops::Cancel;
 
 /// GitHub repository the releases come from.
-pub const REPO: &str = "anuzdhk/tuck-filemanager";
+pub const REPO: &str = "nykouu/flamingo-files";
 
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 
@@ -184,7 +184,7 @@ fn agent(timeout: Option<Duration>) -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_global(timeout)
-        .user_agent(format!("Tuck/{CURRENT} (file manager update check)"))
+        .user_agent(format!("Flamingo-Files/{CURRENT} (file manager update check)"))
         .build()
         .into()
 }
@@ -287,23 +287,23 @@ pub fn download(
 }
 
 /// Where an AppImage update goes: over the AppImage that's running, else
-/// ~/Applications/Tuck.AppImage, where the curl installer puts it.
+/// ~/Applications/Flamingo-Files.AppImage, where the curl installer puts it.
 pub fn appimage_target(running: Option<&Path>, home: &Path) -> PathBuf {
     match running {
         Some(p) => p.to_path_buf(),
-        None => home.join("Applications").join("Tuck.AppImage"),
+        None => home.join("Applications").join("Flamingo-Files.AppImage"),
     }
 }
 
-/// A Tuck AppImage by its file name ("Tuck.AppImage", "Tuck-0.1.3-x86_64.AppImage").
-fn is_tuck_appimage(name: &str) -> bool {
+/// A Flamingo Files AppImage by its file name ("Flamingo-Files.AppImage", "Flamingo-Files-0.1.3-x86_64.AppImage").
+fn is_own_appimage(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
-    n.ends_with(".appimage") && (n == "tuck.appimage" || n.starts_with("tuck-") || n.starts_with("tuck_"))
+    n.ends_with(".appimage") && (n == "flamingo-files.appimage" || n.starts_with("flamingo-files-") || n.starts_with("flamingo-files_"))
 }
 
 /// Put the downloaded AppImage `new` in place of `target` with an atomic
-/// rename (the running copy keeps working until Tuck restarts), then remove
-/// the extra copies an older updater installed beside it: other Tuck
+/// rename (the running copy keeps working until Flamingo Files restarts), then remove
+/// the extra copies an older updater installed beside it: other Flamingo Files
 /// AppImages in that folder and their `teku-*.desktop` menu entries in
 /// `menu`. Returns the paths removed.
 pub fn replace_appimage(new: &Path, target: &Path, menu: &Path) -> std::io::Result<Vec<PathBuf>> {
@@ -325,7 +325,7 @@ pub fn replace_appimage(new: &Path, target: &Path, menu: &Path) -> std::io::Resu
     let mut removed = Vec::new();
     for e in std::fs::read_dir(dir)?.flatten() {
         let p = e.path();
-        if p != target && p.is_file() && is_tuck_appimage(&e.file_name().to_string_lossy()) && std::fs::remove_file(&p).is_ok() {
+        if p != target && p.is_file() && is_own_appimage(&e.file_name().to_string_lossy()) && std::fs::remove_file(&p).is_ok() {
             removed.push(p);
         }
     }
@@ -357,15 +357,15 @@ mod tests {
     use super::*;
 
     const JSON: &str = r#"{
-        "tag_name": "v0.2.0", "name": "Tuck 0.2", "body": "Faster search.",
+        "tag_name": "v0.2.0", "name": "Flamingo Files 0.2", "body": "Faster search.",
         "html_url": "https://github.com/x/y/releases/tag/v0.2.0", "draft": false,
         "assets": [
-            {"name": "tuck_0.2.0_amd64.deb", "browser_download_url": "https://e/deb", "size": 10},
-            {"name": "tuck_0.2.0_arm64.deb", "browser_download_url": "https://e/deb-arm", "size": 10},
-            {"name": "tuck-debuginfo-0.2.0-1.x86_64.rpm", "browser_download_url": "https://e/dbg", "size": 11},
-            {"name": "tuck-0.2.0-1.x86_64.rpm", "browser_download_url": "https://e/rpm", "size": 11},
-            {"name": "tuck-0.2.0-1.src.rpm", "browser_download_url": "https://e/srpm", "size": 11},
-            {"name": "Tuck-0.2.0-x86_64.AppImage", "browser_download_url": "https://e/ai", "size": 12},
+            {"name": "flamingo-files_0.2.0_amd64.deb", "browser_download_url": "https://e/deb", "size": 10},
+            {"name": "flamingo-files_0.2.0_arm64.deb", "browser_download_url": "https://e/deb-arm", "size": 10},
+            {"name": "flamingo-files-debuginfo-0.2.0-1.x86_64.rpm", "browser_download_url": "https://e/dbg", "size": 11},
+            {"name": "flamingo-files-0.2.0-1.x86_64.rpm", "browser_download_url": "https://e/rpm", "size": 11},
+            {"name": "flamingo-files-0.2.0-1.src.rpm", "browser_download_url": "https://e/srpm", "size": 11},
+            {"name": "Flamingo-Files-0.2.0-x86_64.AppImage", "browser_download_url": "https://e/ai", "size": 12},
             {"name": "SHA256SUMS", "browser_download_url": "https://e/sums", "size": 1}
         ]
     }"#;
@@ -387,14 +387,14 @@ mod tests {
         let r: Release = serde_json::from_str(JSON).expect("json");
         assert_eq!(r.version(), "0.2.0");
         let pick = |k, a| pick_asset(&r, k, a).map(|(x, k)| (x.name.clone(), k));
-        assert_eq!(pick(PackageKind::Deb, "x86_64"), Some(("tuck_0.2.0_amd64.deb".into(), PackageKind::Deb)));
-        assert_eq!(pick(PackageKind::Deb, "aarch64"), Some(("tuck_0.2.0_arm64.deb".into(), PackageKind::Deb)));
-        assert_eq!(pick(PackageKind::Rpm, "x86_64"), Some(("tuck-0.2.0-1.x86_64.rpm".into(), PackageKind::Rpm)));
+        assert_eq!(pick(PackageKind::Deb, "x86_64"), Some(("flamingo-files_0.2.0_amd64.deb".into(), PackageKind::Deb)));
+        assert_eq!(pick(PackageKind::Deb, "aarch64"), Some(("flamingo-files_0.2.0_arm64.deb".into(), PackageKind::Deb)));
+        assert_eq!(pick(PackageKind::Rpm, "x86_64"), Some(("flamingo-files-0.2.0-1.x86_64.rpm".into(), PackageKind::Rpm)));
         // No Arch package published: fall back to the AppImage.
-        assert_eq!(pick(PackageKind::Arch, "x86_64"), Some(("Tuck-0.2.0-x86_64.AppImage".into(), PackageKind::AppImage)));
+        assert_eq!(pick(PackageKind::Arch, "x86_64"), Some(("Flamingo-Files-0.2.0-x86_64.AppImage".into(), PackageKind::AppImage)));
         // Nothing for this CPU at all.
         assert_eq!(pick(PackageKind::Rpm, "aarch64"), None);
-        assert_eq!(checksum_asset(&r, "tuck_0.2.0_amd64.deb").map(|a| a.name.as_str()), Some("SHA256SUMS"));
+        assert_eq!(checksum_asset(&r, "flamingo-files_0.2.0_amd64.deb").map(|a| a.name.as_str()), Some("SHA256SUMS"));
     }
 
     #[test]
@@ -416,24 +416,24 @@ mod tests {
             std::fs::create_dir_all(d).unwrap();
         }
         let target = appimage_target(None, t.path());
-        assert_eq!(target, apps.join("Tuck.AppImage"));
+        assert_eq!(target, apps.join("Flamingo-Files.AppImage"));
         std::fs::write(&target, "old").unwrap();
         // A second copy from an older updater, with its menu entry.
-        let extra = apps.join("Tuck-0.1.2-x86_64.AppImage");
+        let extra = apps.join("Flamingo-Files-0.1.2-x86_64.AppImage");
         std::fs::write(&extra, "older").unwrap();
-        let entry = menu.join("teku-tuck-0.1.2-x86_64.desktop");
+        let entry = menu.join("teku-flamingo-files-0.1.2-x86_64.desktop");
         std::fs::write(&entry, format!("[Desktop Entry]\nX-Teku-AppImage={}\n", extra.display())).unwrap();
-        // Things that aren't Tuck's stay.
-        std::fs::write(apps.join("Tuckshop.AppImage"), "x").unwrap();
+        // Things that aren't Flamingo Files’ stay.
+        std::fs::write(apps.join("Flamingo-Filesshop.AppImage"), "x").unwrap();
         std::fs::write(menu.join("teku-other.desktop"), "X-Teku-AppImage=/x/Other.AppImage\n").unwrap();
 
-        let new = dl.join("Tuck-0.1.3-x86_64.AppImage");
+        let new = dl.join("Flamingo-Files-0.1.3-x86_64.AppImage");
         std::fs::write(&new, "new").unwrap();
         let removed = replace_appimage(&new, &target, &menu).unwrap();
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "new");
         assert!(!new.exists() && !extra.exists() && !entry.exists());
         assert_eq!(removed.len(), 2);
-        assert!(apps.join("Tuckshop.AppImage").exists() && menu.join("teku-other.desktop").exists());
+        assert!(apps.join("Flamingo-Filesshop.AppImage").exists() && menu.join("teku-other.desktop").exists());
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(std::fs::metadata(&target).unwrap().permissions().mode() & 0o777, 0o755);
         assert_eq!(std::fs::read_dir(&apps).unwrap().count(), 2, "no temp file left");
@@ -442,9 +442,9 @@ mod tests {
     #[test]
     fn checksums() {
         let h = "a".repeat(64);
-        let sums = format!("{h}  tuck.deb\n{}  *Tuck.AppImage\n", "B".repeat(64));
+        let sums = format!("{h}  tuck.deb\n{}  *Flamingo-Files.AppImage\n", "B".repeat(64));
         assert_eq!(checksum_from_sums(&sums, "tuck.deb"), Some(h));
-        assert_eq!(checksum_from_sums(&sums, "Tuck.AppImage"), Some("b".repeat(64)));
+        assert_eq!(checksum_from_sums(&sums, "Flamingo-Files.AppImage"), Some("b".repeat(64)));
         assert_eq!(checksum_from_sums(&sums, "other"), None);
         assert_eq!(hex(&Sha256::digest(b"abc")), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     }

@@ -21,12 +21,20 @@ pub fn config_home() -> PathBuf {
     xdg("XDG_CONFIG_HOME", ".config")
 }
 
+/// The folder name of Flamingo Files' settings, session and caches.
+pub const APP_DIR: &str = "flamingo-files";
+
 pub fn config_dir() -> PathBuf {
-    xdg("XDG_CONFIG_HOME", ".config").join("tuck")
+    xdg("XDG_CONFIG_HOME", ".config").join(APP_DIR)
 }
 
 pub fn state_dir() -> PathBuf {
-    xdg("XDG_STATE_HOME", ".local/state").join("tuck")
+    xdg("XDG_STATE_HOME", ".local/state").join(APP_DIR)
+}
+
+/// Flamingo Files' own caches (icons, the search index).
+pub fn cache_dir() -> PathBuf {
+    cache_home().join(APP_DIR)
 }
 
 pub fn data_home() -> PathBuf {
@@ -37,13 +45,29 @@ pub fn cache_home() -> PathBuf {
     xdg("XDG_CACHE_HOME", ".cache")
 }
 
-/// Tuck was called Kivo during development. Move its settings, session and
-/// caches over once, so nothing is lost. Returns how many folders moved.
+/// Flamingo Files is a fork of Tuck: Tuck's settings and session are
+/// copied over once (copied, not moved, so a Tuck that is still installed
+/// keeps its own; a file Flamingo Files already has is kept). Returns how
+/// many folders were copied.
 pub fn migrate_old_name() -> usize {
+    fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(to)?;
+        for e in std::fs::read_dir(from)?.flatten() {
+            let (src, dst) = (e.path(), to.join(e.file_name()));
+            if e.file_type()?.is_dir() {
+                copy(&src, &dst)?;
+            } else if !dst.exists() {
+                std::fs::copy(&src, &dst)?;
+            }
+        }
+        Ok(())
+    }
     let mut moved = 0;
-    for base in [config_home(), xdg("XDG_STATE_HOME", ".local/state"), cache_home()] {
-        let (old, new) = (base.join("kivo"), base.join("tuck"));
-        if old.is_dir() && !new.exists() && std::fs::rename(&old, &new).is_ok() {
+    for base in [config_home(), xdg("XDG_STATE_HOME", ".local/state")] {
+        let (old, new) = (base.join("tuck"), base.join(APP_DIR));
+        let mark = new.join(".copied-from-tuck");
+        if old.is_dir() && !mark.exists() && copy(&old, &new).is_ok() {
+            let _ = std::fs::write(&mark, "");
             moved += 1;
         }
     }

@@ -1,13 +1,13 @@
 [Desktop Entry]
 Type=Application
-Name=Tuck
+Name=Flamingo Files
 GenericName=File Manager
 Comment=Browse, organise and find your files
-Exec=tuck %U
-Icon=io.github.anuzdhk.Tuck
+Exec=flamingo-files %U
+Icon=io.github.nykouu.FlamingoFiles
 Terminal=false
 StartupNotify=true
-StartupWMClass=io.github.anuzdhk.Tuck
+StartupWMClass=io.github.nykouu.FlamingoFiles
 Categories=GTK;System;FileTools;FileManager;
 Keywords=folder;files;explorer;finder;browse;manager;archive;
 MimeType=inode/directory;application/x-gnome-saved-search;
@@ -15,4 +15,4 @@ Actions=new-window;
 
 [Desktop Action new-window]
 Name=New Window
-Exec=tuck --new-window
+Exec=flamingo-files --new-window

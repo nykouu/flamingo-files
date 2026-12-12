@@ -609,7 +609,7 @@ fn rgba(c: Rgb, a: f64) -> String {
 }
 
 impl Palette {
-    /// CSS that overrides libadwaita's colour variables, plus Tuck's own.
+    /// CSS that overrides libadwaita's colour variables, plus Flamingo Files’ own.
     pub fn css(&self) -> String {
         let mut v: BTreeMap<&str, String> = BTreeMap::new();
         v.insert("window-bg-color", rgba(self.window_bg, self.window_alpha));

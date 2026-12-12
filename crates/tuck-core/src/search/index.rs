@@ -313,7 +313,7 @@ impl Index {
         fs::File::open(path)?.read_to_end(&mut data)?;
         let mut r = Reader { data: &data, pos: 0 };
         if r.take(8)? != MAGIC {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "not a Tuck index"));
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "not a Flamingo Files index"));
         }
         let built_at = i64::from_le_bytes(r.take(8)?.try_into().expect("8 bytes"));
         let names = r.bytes()?;

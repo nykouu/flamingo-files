@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Addons: the Preferences page with a switch for each (see
-//! `tuck_core::addons`), and the Image Converter and Video Compressor
-//! dialogs and jobs. The 3D viewer lives in Quick Look and thumbnails.
+//! The built-in tools (`tuck_core::addons`, once Tuck's addons): the Image
+//! Converter, Video Compressor and Audio Converter dialogs and jobs. The 3D
+//! viewer lives in Quick Look and thumbnails. Each is there whenever the
+//! program it runs is installed; there is no switch for them.
 
 use std::path::PathBuf;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
-use tuck_core::addons::{self, Addon};
+use tuck_core::addons;
 use tuck_core::format;
 use tuck_core::media::{self, AudioFormat, AudioOptions, ImageFormat, ImageOptions, VideoOptions, VideoQuality};
 
@@ -16,39 +17,6 @@ use crate::window::Window;
 
 pub fn enabled(id: &str) -> bool {
     addons::enabled(&theme_ui::settings(), id)
-}
-
-/// Preferences › Addons.
-pub fn page() -> adw::PreferencesPage {
-    let page = adw::PreferencesPage::builder().title("Addons").name("addons").icon_name("tuck-addons-symbolic").build();
-    let group = adw::PreferencesGroup::builder()
-        .description("Optional tools built into Tuck, all off at first. Turn on the ones you want; they appear in menus and previews.")
-        .build();
-    for a in addons::ALL {
-        group.add(&row(a));
-    }
-    page.add(&group);
-    page
-}
-
-fn row(a: &'static Addon) -> adw::SwitchRow {
-    let subtitle = match addons::programs(a) {
-        Some(_) => a.summary.to_string(),
-        None => format!("{}\nNeeds a program that isn't installed. {}", a.summary, a.install_hint),
-    };
-    let row = adw::SwitchRow::builder().title(a.name).subtitle(glib::markup_escape_text(&subtitle).as_str()).active(enabled(a.id)).build();
-    row.set_subtitle_lines(0);
-    row.connect_active_notify(move |r| {
-        let on = r.is_active();
-        theme_ui::update_quiet(|s| {
-            s.addons.insert(a.id.to_string(), on);
-        });
-        // Thumbnails and previews follow at once.
-        if a.id == addons::MODEL_VIEWER {
-            Window::refresh_all_icons();
-        }
-    });
-    row
 }
 
 /// Menu entries the selection gets from addons: (label, action). Folders

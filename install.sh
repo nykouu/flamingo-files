@@ -1,17 +1,17 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Build and install Tuck from source.
+# Build and install Flamingo Files from source.
 #
 #   ./install.sh                  build, then install for everyone (needs sudo)
 #   ./install.sh --user           build, then install just for you (~/.local)
-#   ./install.sh --set-default    also make Tuck open folders (your account)
+#   ./install.sh --set-default    also make Flamingo Files open folders (your account)
 #   ./install.sh --uninstall      remove what an earlier install put in place
 #
 # Options: --prefix DIR (default /usr/local, or ~/.local with --user),
 #          --destdir DIR (stage into DIR, for packaging), --no-build.
 set -eu
 
-APP_ID=io.github.anuzdhk.Tuck
+APP_ID=io.github.nykouu.FlamingoFiles
 HERE=$(cd "$(dirname "$0")" && pwd)
 PREFIX=""
 DESTDIR=""
@@ -45,7 +45,7 @@ fi
 ROOT="$DESTDIR$PREFIX"
 BIN="$ROOT/bin"
 SHARE="$ROOT/share"
-MANIFEST="$SHARE/tuck/install-manifest"
+MANIFEST="$SHARE/flamingo-files/install-manifest"
 
 refresh_caches() {
     # Only for a real install; packagers run these in their own hooks.
@@ -60,10 +60,10 @@ if [ "$UNINSTALL" = 1 ]; then
         [ -n "$f" ] && rm -f "$DESTDIR$f"
     done < "$MANIFEST"
     rm -f "$MANIFEST"
-    rmdir "$SHARE/tuck" "$SHARE/doc/tuck" "$SHARE/licenses/tuck" 2>/dev/null || true
+    rmdir "$SHARE/flamingo-files" "$SHARE/doc/flamingo-files" "$SHARE/licenses/flamingo-files" 2>/dev/null || true
     refresh_caches
-    say "Tuck was removed from $PREFIX."
-    say "Your settings are kept in ~/.config/tuck; delete that folder too if you like."
+    say "Flamingo Files was removed from $PREFIX."
+    say "Your settings are kept in ~/.config/flamingo-files; delete that folder too if you like."
     exit 0
 fi
 
@@ -77,14 +77,14 @@ if [ "$BUILD" = 1 ]; then
     command -v cargo >/dev/null 2>&1 || die "cargo not found. Install Rust from https://rustup.rs or your distribution."
     if [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER:-}" ]; then
         # Don't build as root: target/ would end up owned by root.
-        [ -x "$HERE/target/release/tuck" ] || die "build first as yourself (cargo build --release), then run: sudo ./install.sh --no-build"
+        [ -x "$HERE/target/release/flamingo-files" ] || die "build first as yourself (cargo build --release), then run: sudo ./install.sh --no-build"
         say "Using the existing build in target/release (not building as root)."
     else
-        say "Building Tuck (release)…"
+        say "Building Flamingo Files (release)…"
         (cd "$HERE" && cargo build --release --locked)
     fi
 fi
-[ -x "$HERE/target/release/tuck" ] || die "target/release/tuck is missing; build with: cargo build --release"
+[ -x "$HERE/target/release/flamingo-files" ] || die "target/release/flamingo-files is missing; build with: cargo build --release"
 
 installed=""
 put() { # put MODE SRC DEST
@@ -93,39 +93,39 @@ put() { # put MODE SRC DEST
 ${3#"$DESTDIR"}"
 }
 
-put 0755 "$HERE/target/release/tuck" "$BIN/tuck"
+put 0755 "$HERE/target/release/flamingo-files" "$BIN/flamingo-files"
 put 0644 "$HERE/data/desktop/$APP_ID.desktop" "$SHARE/applications/$APP_ID.desktop"
 if [ "$PREFIX" != /usr ]; then
     # Outside /usr the bin folder may not be on PATH, and GIO hides apps whose
     # program it can't find: point the menu entry at the exact binary.
-    sed -i "s|^Exec=tuck |Exec=\"$PREFIX/bin/tuck\" |" "$SHARE/applications/$APP_ID.desktop"
+    sed -i "s|^Exec=flamingo-files |Exec=\"$PREFIX/bin/flamingo-files\" |" "$SHARE/applications/$APP_ID.desktop"
 fi
 # File picker for other apps (xdg-desktop-portal backend, off until chosen
 # in Preferences).
-put 0644 "$HERE/data/portal/tuck.portal" "$SHARE/xdg-desktop-portal/portals/tuck.portal"
-put 0644 "$HERE/data/portal/org.freedesktop.impl.portal.desktop.tuck.service" "$SHARE/dbus-1/services/org.freedesktop.impl.portal.desktop.tuck.service"
-sed -i "s|^Exec=.*|Exec=$PREFIX/bin/tuck --portal|" "$SHARE/dbus-1/services/org.freedesktop.impl.portal.desktop.tuck.service"
+put 0644 "$HERE/data/portal/flamingofiles.portal" "$SHARE/xdg-desktop-portal/portals/flamingofiles.portal"
+put 0644 "$HERE/data/portal/org.freedesktop.impl.portal.desktop.flamingofiles.service" "$SHARE/dbus-1/services/org.freedesktop.impl.portal.desktop.flamingofiles.service"
+sed -i "s|^Exec=.*|Exec=$PREFIX/bin/flamingo-files --portal|" "$SHARE/dbus-1/services/org.freedesktop.impl.portal.desktop.flamingofiles.service"
 put 0644 "$HERE/data/desktop/$APP_ID.metainfo.xml" "$SHARE/metainfo/$APP_ID.metainfo.xml"
 put 0644 "$HERE/data/icons/app/$APP_ID.svg" "$SHARE/icons/hicolor/scalable/apps/$APP_ID.svg"
 for size in 16 24 32 48 64 128 256 512; do
     put 0644 "$HERE/data/icons/app/hicolor/${size}x${size}/apps/$APP_ID.png" "$SHARE/icons/hicolor/${size}x${size}/apps/$APP_ID.png"
 done
-put 0644 "$HERE/LICENSE" "$SHARE/licenses/tuck/LICENSE"
+put 0644 "$HERE/LICENSE" "$SHARE/licenses/flamingo-files/LICENSE"
 for l in "$HERE"/LICENSES/*; do
-    put 0644 "$l" "$SHARE/licenses/tuck/$(basename "$l")"
+    put 0644 "$l" "$SHARE/licenses/flamingo-files/$(basename "$l")"
 done
-put 0644 "$HERE/README.md" "$SHARE/doc/tuck/README.md"
+put 0644 "$HERE/README.md" "$SHARE/doc/flamingo-files/README.md"
 
 # Record what went where, so --uninstall removes exactly that.
 mkdir -p "$(dirname "$MANIFEST")"
 printf '%s\n' "$installed" | sed '/^$/d' > "$MANIFEST"
 refresh_caches
 
-say "Tuck is installed in $PREFIX."
+say "Flamingo Files is installed in $PREFIX."
 if [ "$USER_INSTALL" = 1 ]; then
     case ":$PATH:" in
         *":$BIN:"*) ;;
-        *) say "Note: $BIN isn't on your PATH; Tuck still starts from your app menu." ;;
+        *) say "Note: $BIN isn't on your PATH; Flamingo Files still starts from your app menu." ;;
     esac
 fi
 
@@ -133,7 +133,7 @@ if [ "$SET_DEFAULT" = 1 ]; then
     if [ -n "$DESTDIR" ]; then
         say "Skipping --set-default for a staged (--destdir) install."
     elif ! command -v xdg-mime >/dev/null 2>&1; then
-        say "xdg-mime isn't installed; set Tuck as the default in Preferences › Updates instead."
+        say "xdg-mime isn't installed; set Flamingo Files as the default in Preferences › Updates instead."
     else
         # Defaults are per account: under sudo, set it for the person who ran sudo.
         as_user() { if [ -n "${SUDO_USER:-}" ]; then sudo -u "$SUDO_USER" -H "$@"; else "$@"; fi; }
@@ -149,9 +149,9 @@ if [ "$SET_DEFAULT" = 1 ]; then
             now=$(as_user xdg-mime query default inode/directory)
         fi
         if [ "$now" = "$APP_ID.desktop" ]; then
-            say "Tuck now opens folders by default. To undo, pick another app in your desktop's settings."
+            say "Flamingo Files now opens folders by default. To undo, pick another app in your desktop's settings."
         else
-            say "Couldn't make Tuck the default; use Preferences › Updates in Tuck instead."
+            say "Couldn't make Flamingo Files the default; use Preferences › Updates in Flamingo Files instead."
         fi
     fi
 fi

@@ -1,14 +1,14 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Build Tuck-VERSION-ARCH.AppImage with quick-sharun (pkgforge-dev's
-# Anylinux-AppImages). It bundles every library Tuck uses, glibc and its
+# Build Flamingo-Files-VERSION-ARCH.AppImage with quick-sharun (pkgforge-dev's
+# Anylinux-AppImages). It bundles every library Flamingo Files uses, glibc and its
 # dynamic loader included, so the AppImage doesn't depend on the host's C
 # library and runs on old and new distributions alike.
 #
 #   packaging/appimage/build.sh [OUTDIR]
 #
 # Run it as root in an Arch Linux container with the build dependencies
-# installed (see .github/workflows/appimage.yml): it installs Tuck into /usr
+# installed (see .github/workflows/appimage.yml): it installs Flamingo Files into /usr
 # first, because quick-sharun collects files from the system.
 set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -19,7 +19,7 @@ WORK="$ROOT/target/appimage-work"
 # A pinned revision; quick-sharun pins the tools it downloads by checksum.
 QS_REV=1a5594c7f47ec5cb46ce70f6e11b5c5781f17f5f
 
-(cd "$ROOT" && cargo build --release --locked -p tuck)
+(cd "$ROOT" && cargo build --release --locked -p flamingo-files)
 "$ROOT/install.sh" --no-build --prefix /usr
 
 rm -rf "$WORK"
@@ -33,11 +33,11 @@ chmod +x quick-sharun get-debloated-pkgs
 # keeps the AppImage near the old size while still bundling GPU drivers.
 ./get-debloated-pkgs --add-common --prefer-nano
 
-export ICON=/usr/share/icons/hicolor/256x256/apps/io.github.anuzdhk.Tuck.png
-export DESKTOP=/usr/share/applications/io.github.anuzdhk.Tuck.desktop
+export ICON=/usr/share/icons/hicolor/256x256/apps/io.github.nykouu.FlamingoFiles.png
+export DESKTOP=/usr/share/applications/io.github.nykouu.FlamingoFiles.desktop
 export OUTPATH="$OUT"
-export OUTNAME="Tuck-$VERSION-$ARCH.AppImage"
-./quick-sharun /usr/bin/tuck
+export OUTNAME="Flamingo-Files-$VERSION-$ARCH.AppImage"
+./quick-sharun /usr/bin/flamingo-files
 ./quick-sharun --make-appimage
 # Starts it under a virtual display and fails the build if it crashes.
 ./quick-sharun --test "$OUT/$OUTNAME"

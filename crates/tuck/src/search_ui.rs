@@ -54,7 +54,7 @@ pub fn roots() -> Vec<PathBuf> {
 }
 
 fn cache_dir() -> PathBuf {
-    paths::cache_home().join("tuck")
+    paths::cache_dir()
 }
 
 /// Start the indexer (once). Loads the saved index right away, then

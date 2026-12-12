@@ -1,6 +1,6 @@
 [package]
 name = "tuck-core"
-description = "UI-free core of the Tuck file manager"
+description = "UI-free core of the Flamingo Files file manager"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

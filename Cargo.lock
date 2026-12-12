@@ -812,6 +812,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
 
 [[package]]
+name = "flamingo-files"
+version = "0.1.5"
+dependencies = [
+ "async-channel",
+ "chrono",
+ "gtk4",
+ "image",
+ "libadwaita",
+ "libc",
+ "poppler-rs",
+ "sourceview5",
+ "tuck-core",
+ "vte4",
+]
+
+[[package]]
 name = "flate2"
 version = "1.1.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3106,22 +3122,6 @@ name = "toml_writer"
 version = "1.2.0+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
-
-[[package]]
-name = "tuck"
-version = "0.1.5"
-dependencies = [
- "async-channel",
- "chrono",
- "gtk4",
- "image",
- "libadwaita",
- "libc",
- "poppler-rs",
- "sourceview5",
- "tuck-core",
- "vte4",
-]
 
 [[package]]
 name = "tuck-core"

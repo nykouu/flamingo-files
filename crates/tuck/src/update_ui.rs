@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Preferences › Updates: check GitHub for a newer Tuck, show what's new,
+//! Preferences › Updates: check GitHub for a newer Flamingo Files, show what's new,
 //! download the right package with progress (checksum-verified when the
 //! release publishes checksums), then install it: packages through the
 //! normal install flow (the package manager upgrades in place), an AppImage
@@ -70,32 +70,32 @@ pub fn startup_check(win: &crate::window::Window) {
         if update::is_newer(&rel.tag, update::CURRENT) {
             // A desktop notification too: the window may be in the background.
             if let Some(app) = w.gtk_window().application() {
-                let n = gtk::gio::Notification::new(&format!("Tuck {} is available", rel.version()));
+                let n = gtk::gio::Notification::new(&format!("Flamingo Files {} is available", rel.version()));
                 n.set_body(Some("Open Preferences › Updates to install it."));
                 n.set_default_action("app.updates");
                 n.add_button("Update", "app.updates");
                 app.send_notification(Some("update"), &n);
             }
             let gw = w.gtk_window();
-            w.toast_with_button(&format!("Tuck {} is available", rel.version()), "Details", move || {
+            w.toast_with_button(&format!("Flamingo Files {} is available", rel.version()), "Details", move || {
                 crate::prefs::show_page(Some(gw.upcast_ref()), Some("updates"));
             });
         }
     });
 }
 
-const DESKTOP_ID: &str = "io.github.anuzdhk.Tuck.desktop";
+const DESKTOP_ID: &str = "io.github.nykouu.FlamingoFiles.desktop";
 
-/// Is Tuck the app that opens folders?
+/// Is Flamingo Files the app that opens folders?
 fn is_default_fm() -> bool {
     gtk::gio::AppInfo::default_for_type("inode/directory", false).and_then(|a| a.id()).is_some_and(|id| id == DESKTOP_ID)
 }
 
-/// "Default File Manager": make Tuck open folders everywhere (the same as
-/// `xdg-mime default io.github.anuzdhk.Tuck.desktop inode/directory`).
+/// "Default File Manager": make Flamingo Files open folders everywhere (the same as
+/// `xdg-mime default io.github.nykouu.FlamingoFiles.desktop inode/directory`).
 fn default_fm_group() -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder().title("Default File Manager").build();
-    let row = adw::ActionRow::builder().title("Open Folders With Tuck").build();
+    let row = adw::ActionRow::builder().title("Open Folders With Flamingo Files").build();
     let button = gtk::Button::builder().label("Make Default").valign(gtk::Align::Center).build();
     row.add_suffix(&button);
     group.add(&row);
@@ -105,10 +105,10 @@ fn default_fm_group() -> adw::PreferencesGroup {
         let installed = installed.is_some();
         move || {
             if !installed {
-                row.set_subtitle("Install Tuck first (a package, or ./install.sh) so other apps can find it");
+                row.set_subtitle("Install Flamingo Files first (a package, or ./install.sh) so other apps can find it");
                 button.set_sensitive(false);
             } else if is_default_fm() {
-                row.set_subtitle("Tuck opens folders from other apps, the desktop and downloads");
+                row.set_subtitle("Flamingo Files opens folders from other apps, the desktop and downloads");
                 button.set_label("Default");
                 button.set_sensitive(false);
             } else {
@@ -142,17 +142,17 @@ fn default_fm_group() -> adw::PreferencesGroup {
     group
 }
 
-/// "Pick Files With Tuck": other apps' Open and Save dialogs become Tuck
+/// "Pick Files With Flamingo Files": other apps' Open and Save dialogs become Flamingo Files
 /// windows (the portal backend, see `crate::portal`).
 fn picker_row() -> adw::SwitchRow {
     use tuck_core::portal;
-    let row = adw::SwitchRow::builder().title("Pick Files With Tuck").subtitle_lines(0).build();
+    let row = adw::SwitchRow::builder().title("Pick Files With Flamingo Files").subtitle_lines(0).build();
     if !portal::installed() {
-        row.set_subtitle("Open and Save dialogs in other apps can be Tuck windows. Needs Tuck installed from a package (.deb, .rpm, Arch), not the AppImage.");
+        row.set_subtitle("Open and Save dialogs in other apps can be Flamingo Files windows. Needs Flamingo Files installed from a package (.deb, .rpm, Arch), not the AppImage.");
         row.set_sensitive(false);
         return row;
     }
-    row.set_subtitle("Open and Save dialogs in other apps become Tuck windows. Apps already open pick it up once restarted.");
+    row.set_subtitle("Open and Save dialogs in other apps become Flamingo Files windows. Apps already open pick it up once restarted.");
     row.set_active(portal::is_enabled());
     row.connect_active_notify(|r| {
         let on = r.is_active();
@@ -180,7 +180,7 @@ fn picker_row() -> adw::SwitchRow {
 pub fn page() -> adw::PreferencesPage {
     let page = adw::PreferencesPage::builder().title("Updates").name("updates").icon_name("tuck-downloads-symbolic").build();
 
-    let group = adw::PreferencesGroup::builder().title("Tuck").description(format!("You're running version {}.", update::CURRENT)).build();
+    let group = adw::PreferencesGroup::builder().title("Flamingo Files").description(format!("You're running version {}.", update::CURRENT)).build();
     page.add(&group);
     let check_row = adw::ActionRow::builder().title("Check for Updates").subtitle("Looks for a newer version on GitHub").build();
     let check_btn = gtk::Button::builder().label("Check Now").valign(gtk::Align::Center).build();
@@ -191,7 +191,7 @@ pub fn page() -> adw::PreferencesPage {
     group.add(&check_row);
     let auto = adw::SwitchRow::builder()
         .title("Check Automatically")
-        .subtitle("Once a day when Tuck starts. Only the version number is fetched; nothing is downloaded without asking.")
+        .subtitle("Once a day when Flamingo Files starts. Only the version number is fetched; nothing is downloaded without asking.")
         .active(theme_ui::settings().check_updates)
         .build();
     auto.connect_active_notify(|r| {
@@ -246,10 +246,10 @@ fn show_result(group: &adw::PreferencesGroup, rows: &Rc<RefCell<Vec<gtk::Widget>
     };
     if !update::is_newer(&rel.tag, update::CURRENT) {
         group.set_title("You're Up to Date");
-        add(group, rows, &adw::ActionRow::builder().title(format!("Tuck {} is the latest version.", update::CURRENT)).build());
+        add(group, rows, &adw::ActionRow::builder().title(format!("Flamingo Files {} is the latest version.", update::CURRENT)).build());
         return;
     }
-    group.set_title(&format!("Tuck {} Is Available", rel.version()));
+    group.set_title(&format!("Flamingo Files {} Is Available", rel.version()));
     if let Some(notes) = rel.body.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
         let label = gtk::Label::builder()
             .label(notes)
@@ -306,7 +306,7 @@ fn show_result(group: &adw::PreferencesGroup, rows: &Rc<RefCell<Vec<gtk::Widget>
                 match update::replace_appimage(&path, &target, &menu) {
                     Ok(_) => {
                         row.set_subtitle(&glib::markup_escape_text(&format!("Installed to {}", target.display())));
-                        b.set_label("Restart Tuck");
+                        b.set_label("Restart Flamingo Files");
                         *replaced.borrow_mut() = Some(target);
                     }
                     Err(e) => row.set_subtitle(&glib::markup_escape_text(&format!("Couldn't install the update: {e}"))),

@@ -9,9 +9,9 @@
 
 Added since: Tabler `sparkles`, `columns-3`, `settings` and `puzzle`; Material `cleaning_services`, `view_column`, `settings`, `mop` and `extension`. The Cleaner uses Material's `mop` (a broom) in both styles, since Tabler has no broom; it is copied into `tabler-symbolic/` for that.
 
-Tuck's folder and document icons are original artwork generated in code
+Flamingo Files’ folder and document icons are original artwork generated in code
 (`crates/tuck-core/src/icons.rs`); emblems reuse the Tabler glyphs above.
 
 ## App icon
 
-`app/io.github.anuzdhk.Tuck.svg` is the Tuck logo, original artwork supplied by the project author, centred on a square canvas. The PNG sizes in `app/hicolor/` are rendered from it with `cargo run -p tuck-core --example render_icon -- data/icons/app`.
+`app/io.github.nykouu.FlamingoFiles.svg` is Tuck's logo (kept by Flamingo Files for now), original artwork supplied by Tuck's author, centred on a square canvas. The PNG sizes in `app/hicolor/` are rendered from it with `cargo run -p tuck-core --example render_icon -- data/icons/app`.

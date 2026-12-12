@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Development tool: ask GitHub for the latest Tuck release.
+//! Development tool: ask GitHub for the latest Flamingo Files release.
 //!   cargo run -p tuck-core --example check_update
 fn main() {
     match tuck_core::update::latest() {

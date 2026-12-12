@@ -1,0 +1,777 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Blender's .blend files, read without Blender: the meshes of the objects
+//! in them (for the 3D model viewer) and the preview image Blender saves
+//! in them (for thumbnails).
+//!
+//! A .blend file is Blender's memory written out as blocks: each block has
+//! a code, the address it had in memory (pointers in other blocks name it
+//! by that address), and the index of its struct in the file's own "SDNA",
+//! a description of every struct's fields that Blender writes in the file.
+//! So the fields are found by name in that description, which is how this
+//! keeps working across Blender versions:
+//!
+//! - the file header and block headers: Blender's
+//!   `blenloader_core/BLO_core_blend_header.hh` and `BLO_core_bhead.hh`
+//!   (12-byte header with 20/24-byte blocks; since Blender 5.0 a 17-byte
+//!   header with 32-byte blocks); gzip (older) or zstd (3.0 and later)
+//!   compressed files;
+//! - meshes (`DNA_mesh_types.h`): vertex positions from Blender 5's
+//!   attribute storage, the "position" layer (3.5 to 4.x) or `mvert`
+//!   (older); faces from `face_offset_indices` and ".corner_vert" (3.6 and
+//!   later), `mpoly`/`mloop` (2.63 to 3.5) or `mface` (older);
+//! - objects (`DNA_object_types.h`): location, rotation (quaternion, axis
+//!   and angle, or Euler in any order), scale and parent, as Blender
+//!   composes them. Modifiers, curves, instances and the like are not
+//!   evaluated (that needs Blender);
+//! - the preview: the `TEST` block (width, height, RGBA rows bottom-up), as
+//!   Blender's own thumbnailer reads it (`blendthumb_extract.cc`).
+
+use std::collections::HashMap;
+use std::io::Read;
+use std::path::Path;
+
+use crate::model3d::Mesh;
+
+/// A .blend file, decompressed and split into blocks.
+pub struct Blend {
+    data: Vec<u8>,
+    ptr: usize,
+    blocks: Vec<Block>,
+    /// The blocks written at each address. Since Blender 4 the addresses
+    /// are made up per ID (an object, a mesh…), so the same one can name a
+    /// block in each of several IDs: the one in the same ID is meant.
+    by_addr: HashMap<u64, Vec<usize>>,
+    /// Per block, the ID block it belongs to (the last one before it).
+    owner: Vec<usize>,
+    dna: Dna,
+}
+
+#[derive(Clone, Copy)]
+struct Block {
+    code: [u8; 4],
+    sdna: usize,
+    old: u64,
+    start: usize,
+    len: usize,
+}
+
+#[derive(Default)]
+struct Dna {
+    types: Vec<String>,
+    tlen: Vec<usize>,
+    /// Per struct: its type index and its fields.
+    structs: Vec<(usize, Vec<Field>)>,
+    by_type: HashMap<String, usize>,
+}
+
+#[derive(Clone)]
+struct Field {
+    name: String,
+    ty: usize,
+    ptr: bool,
+    count: usize,
+    offset: usize,
+}
+
+/// A mesh's vertex positions and triangles.
+type Geometry = (Vec<[f32; 3]>, Vec<[u32; 3]>);
+
+/// Decompressed .blend files bigger than this aren't read.
+const MAX_BYTES: u64 = 1024 * 1024 * 1024;
+
+pub fn is_blend(data: &[u8]) -> bool {
+    data.starts_with(b"BLENDER")
+}
+
+/// The file's bytes, decompressed (gzip or zstd) if it is compressed.
+pub fn read_file(path: &Path) -> Result<Vec<u8>, String> {
+    let raw = std::fs::read(path).map_err(|e| e.to_string())?;
+    if raw.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) {
+        let mut out = Vec::new();
+        zstd::stream::read::Decoder::new(&raw[..])
+            .map_err(|e| e.to_string())?
+            .take(MAX_BYTES)
+            .read_to_end(&mut out)
+            .map_err(|e| format!("Couldn't decompress the file: {e}"))?;
+        return Ok(out);
+    }
+    if raw.starts_with(&[0x1f, 0x8b]) {
+        let mut out = Vec::new();
+        flate2::read::MultiGzDecoder::new(&raw[..]).take(MAX_BYTES).read_to_end(&mut out).map_err(|e| format!("Couldn't decompress the file: {e}"))?;
+        return Ok(out);
+    }
+    Ok(raw)
+}
+
+fn le_i32(d: &[u8], at: usize) -> Option<i32> {
+    d.get(at..at + 4).map(|b| i32::from_le_bytes(b.try_into().expect("4")))
+}
+fn le_u32(d: &[u8], at: usize) -> Option<u32> {
+    d.get(at..at + 4).map(|b| u32::from_le_bytes(b.try_into().expect("4")))
+}
+fn le_u64(d: &[u8], at: usize) -> Option<u64> {
+    d.get(at..at + 8).map(|b| u64::from_le_bytes(b.try_into().expect("8")))
+}
+fn le_i64(d: &[u8], at: usize) -> Option<i64> {
+    d.get(at..at + 8).map(|b| i64::from_le_bytes(b.try_into().expect("8")))
+}
+fn le_u16(d: &[u8], at: usize) -> Option<u16> {
+    d.get(at..at + 2).map(|b| u16::from_le_bytes(b.try_into().expect("2")))
+}
+fn le_f32(d: &[u8], at: usize) -> Option<f32> {
+    d.get(at..at + 4).map(|b| f32::from_le_bytes(b.try_into().expect("4")))
+}
+
+impl Blend {
+    pub fn open(path: &Path) -> Result<Blend, String> {
+        Blend::parse(read_file(path)?)
+    }
+
+    pub fn parse(data: Vec<u8>) -> Result<Blend, String> {
+        if !is_blend(&data) || data.len() < 12 {
+            return Err("Not a Blender file.".into());
+        }
+        // (header: see the module's notes)
+        let (ptr, large, header) = match data[7] {
+            b'_' => (4, false, 12),
+            b'-' => (8, false, 12),
+            _ => {
+                let size: usize = std::str::from_utf8(&data[7..9]).ok().and_then(|s| s.parse().ok()).ok_or("An unknown kind of Blender file.")?;
+                if data.get(9) != Some(&b'-') || &data[10..12] != b"01" {
+                    return Err("This Blender file is from a newer Blender than this preview knows.".into());
+                }
+                (8, true, size)
+            }
+        };
+        let endian = if large { data[12] } else { data[8] };
+        if endian != b'v' {
+            return Err("Big-endian Blender files can't be previewed.".into());
+        }
+        let mut blocks = Vec::new();
+        let mut pos = header;
+        loop {
+            let (code, len, old, sdna, nr, head) = if large {
+                (
+                    data.get(pos..pos + 4).ok_or("The file is cut short.")?,
+                    le_i64(&data, pos + 16).ok_or("The file is cut short.")?,
+                    le_u64(&data, pos + 8).unwrap_or(0),
+                    le_i32(&data, pos + 4).unwrap_or(0),
+                    le_i64(&data, pos + 24).unwrap_or(0),
+                    32,
+                )
+            } else if ptr == 8 {
+                (
+                    data.get(pos..pos + 4).ok_or("The file is cut short.")?,
+                    i64::from(le_i32(&data, pos + 4).ok_or("The file is cut short.")?),
+                    le_u64(&data, pos + 8).unwrap_or(0),
+                    le_i32(&data, pos + 16).unwrap_or(0),
+                    i64::from(le_i32(&data, pos + 20).unwrap_or(0)),
+                    24,
+                )
+            } else {
+                (
+                    data.get(pos..pos + 4).ok_or("The file is cut short.")?,
+                    i64::from(le_i32(&data, pos + 4).ok_or("The file is cut short.")?),
+                    u64::from(le_u32(&data, pos + 8).unwrap_or(0)),
+                    le_i32(&data, pos + 12).unwrap_or(0),
+                    i64::from(le_i32(&data, pos + 16).unwrap_or(0)),
+                    20,
+                )
+            };
+            let code: [u8; 4] = code.try_into().expect("4");
+            if &code == b"ENDB" {
+                break;
+            }
+            let start = pos + head;
+            let len = usize::try_from(len).map_err(|_| "A damaged Blender file.")?;
+            if start + len > data.len() {
+                break;
+            }
+            let _ = nr;
+            blocks.push(Block { code, sdna: sdna.max(0) as usize, old, start, len });
+            pos = start + len;
+        }
+        let dna = blocks.iter().find(|b| &b.code == b"DNA1").map(|b| Dna::parse(&data[b.start..b.start + b.len], ptr)).transpose()?.ok_or("This Blender file has no description of its data.")?;
+        let mut by_addr: HashMap<u64, Vec<usize>> = HashMap::new();
+        for (i, b) in blocks.iter().enumerate().filter(|(_, b)| b.old != 0) {
+            by_addr.entry(b.old).or_default().push(i);
+        }
+        // (an ID block's code is two letters: "OB", "ME"…)
+        let mut owner = Vec::with_capacity(blocks.len());
+        let mut cur = 0;
+        for (i, b) in blocks.iter().enumerate() {
+            if b.code[2] == 0 && b.code[3] == 0 && b.code[0] != 0 {
+                cur = i;
+            }
+            owner.push(cur);
+        }
+        Ok(Blend { data, ptr, blocks, by_addr, owner, dna })
+    }
+
+    /// The preview Blender saved in the file: (width, height, RGBA rows
+    /// top-down).
+    pub fn preview(&self) -> Option<(u32, u32, Vec<u8>)> {
+        let b = self.blocks.iter().find(|b| &b.code == b"TEST")?;
+        let d = &self.data[b.start..b.start + b.len];
+        let (w, h) = (le_i32(d, 0)?, le_i32(d, 4)?);
+        if w <= 0 || h <= 0 || w > 2048 || h > 2048 {
+            return None;
+        }
+        let (w, h) = (w as usize, h as usize);
+        let px = d.get(8..8 + w * h * 4)?;
+        let mut out = Vec::with_capacity(px.len());
+        for row in px.chunks_exact(w * 4).rev() {
+            out.extend_from_slice(row);
+        }
+        Some((w as u32, h as u32, out))
+    }
+
+    /// Every mesh object's triangles, in world space, Y up (as the viewer
+    /// draws; Blender's Z is up). Meshes no object uses are drawn as they
+    /// are, so a file of meshes alone still shows something.
+    pub fn mesh(&self) -> Result<Mesh, String> {
+        let mut out = Mesh::default();
+        let mut used = Vec::new();
+        for (i, b) in self.blocks.iter().enumerate() {
+            if &b.code[..2] != b"OB" || self.struct_name(b.sdna) != Some("Object") {
+                continue;
+            }
+            let Some(data) = self.ptr_at(i, 0, "Object", "data") else { continue };
+            let Some(mi) = self.resolve(data, i) else { continue };
+            if self.struct_name(self.blocks[mi].sdna) != Some("Mesh") {
+                continue;
+            }
+            let Some(world) = self.world_matrix(i, 0) else { continue };
+            if let Ok((pos, tris)) = self.mesh_data(mi) {
+                append(&mut out, &pos, &tris, &world);
+                used.push(mi);
+            }
+        }
+        if out.triangles.is_empty() {
+            for (i, b) in self.blocks.iter().enumerate() {
+                if &b.code[..2] == b"ME" && !used.contains(&i) && self.struct_name(b.sdna) == Some("Mesh")
+                    && let Ok((pos, tris)) = self.mesh_data(i) {
+                        append(&mut out, &pos, &tris, &IDENTITY);
+                    }
+            }
+        }
+        if out.triangles.is_empty() {
+            return Err("This Blender file has no meshes to show.".into());
+        }
+        Ok(out)
+    }
+
+    // ------------------------------------------------------------- DNA
+
+    fn struct_name(&self, sdna: usize) -> Option<&str> {
+        self.dna.structs.get(sdna).map(|(t, _)| self.dna.types[*t].as_str())
+    }
+
+    fn struct_size(&self, sdna: usize) -> usize {
+        self.dna.structs.get(sdna).map(|(t, _)| self.dna.tlen[*t]).unwrap_or(0)
+    }
+
+    /// A field of the struct named `st` (or of a struct nested in it,
+    /// "vert_data.layers" style).
+    fn field(&self, st: &str, path: &str) -> Option<Field> {
+        let mut sdna = *self.dna.by_type.get(st)?;
+        let mut offset = 0;
+        let mut parts = path.split('.').peekable();
+        while let Some(name) = parts.next() {
+            let f = self.dna.structs[sdna].1.iter().find(|f| f.name == name)?.clone();
+            offset += f.offset;
+            if parts.peek().is_none() {
+                return Some(Field { offset, ..f });
+            }
+            sdna = *self.dna.by_type.get(&self.dna.types[f.ty])?;
+        }
+        None
+    }
+
+    /// Where a field of the `index`-th struct in block `bi` is in the file.
+    fn at(&self, bi: usize, index: usize, st: &str, path: &str) -> Option<(usize, Field)> {
+        let b = &self.blocks[bi];
+        let f = self.field(st, path)?;
+        let size = self.dna.by_type.get(st).map(|s| self.struct_size(*s))?;
+        let at = b.start + index * size + f.offset;
+        (at < b.start + b.len).then_some((at, f))
+    }
+
+    fn is_id(&self, i: usize) -> bool {
+        self.owner[i] == i
+    }
+
+    /// The block a pointer read in block `from` names: the one in the same
+    /// ID, else an ID itself (a pointer to another ID), else any.
+    fn resolve(&self, ptr: u64, from: usize) -> Option<usize> {
+        let c = self.by_addr.get(&ptr)?;
+        let own = self.owner[from];
+        c.iter().find(|&&i| self.owner[i] == own).or_else(|| c.iter().find(|&&i| self.is_id(i))).or(c.first()).copied()
+    }
+
+    fn ptr_at(&self, bi: usize, index: usize, st: &str, path: &str) -> Option<u64> {
+        let (at, f) = self.at(bi, index, st, path)?;
+        if !f.ptr {
+            return None;
+        }
+        let p = if self.ptr == 8 { le_u64(&self.data, at)? } else { u64::from(le_u32(&self.data, at)?) };
+        (p != 0).then_some(p)
+    }
+
+    fn int_at(&self, bi: usize, index: usize, st: &str, path: &str) -> Option<i64> {
+        let (at, f) = self.at(bi, index, st, path)?;
+        match self.dna.tlen[f.ty] {
+            1 => self.data.get(at).map(|v| i64::from(*v as i8)),
+            2 => le_u16(&self.data, at).map(|v| i64::from(v as i16)),
+            4 => le_i32(&self.data, at).map(i64::from),
+            8 => le_i64(&self.data, at),
+            _ => None,
+        }
+    }
+
+    fn floats_at(&self, bi: usize, index: usize, st: &str, path: &str) -> Option<Vec<f32>> {
+        let (at, f) = self.at(bi, index, st, path)?;
+        if self.dna.types[f.ty] != "float" {
+            return None;
+        }
+        (0..f.count).map(|i| le_f32(&self.data, at + i * 4)).collect()
+    }
+
+    fn string_at(&self, bi: usize, index: usize, st: &str, path: &str) -> Option<String> {
+        let (at, f) = self.at(bi, index, st, path)?;
+        let bytes = if f.ptr {
+            let p = if self.ptr == 8 { le_u64(&self.data, at)? } else { u64::from(le_u32(&self.data, at)?) };
+            let b = self.blocks[self.resolve(p, bi)?];
+            &self.data[b.start..b.start + b.len]
+        } else {
+            self.data.get(at..at + f.count)?
+        };
+        let end = bytes.iter().position(|c| *c == 0).unwrap_or(bytes.len());
+        Some(String::from_utf8_lossy(&bytes[..end]).into_owned())
+    }
+
+    /// The first of several names a field has had over Blender's versions.
+    fn first_int(&self, bi: usize, st: &str, names: &[&str]) -> Option<i64> {
+        names.iter().find_map(|n| self.int_at(bi, 0, st, n))
+    }
+
+    /// The block a pointer read in block `from` names, and its bytes.
+    fn block_of(&self, ptr: u64, from: usize) -> Option<(usize, &[u8])> {
+        let i = self.resolve(ptr, from)?;
+        let b = &self.blocks[i];
+        Some((i, &self.data[b.start..b.start + b.len]))
+    }
+
+    // ------------------------------------------------------------ meshes
+
+    /// A mesh's vertex positions and triangles (faces as fans).
+    fn mesh_data(&self, mi: usize) -> Result<Geometry, String> {
+        let verts = self.first_int(mi, "Mesh", &["verts_num", "totvert"]).unwrap_or(0).max(0) as usize;
+        let faces = self.first_int(mi, "Mesh", &["faces_num", "totpoly"]).unwrap_or(0).max(0) as usize;
+        let corners = self.first_int(mi, "Mesh", &["corners_num", "totloop"]).unwrap_or(0).max(0) as usize;
+        let positions: Vec<[f32; 3]> = {
+            let raw = self
+                .attribute(mi, "position", &["vert_data", "vdata"], verts * 12)
+                .or_else(|| self.ptr_at(mi, 0, "Mesh", "mvert").and_then(|p| self.struct_array_floats(p, mi, "MVert", "co", verts)))
+                .ok_or("A mesh without vertex positions.")?;
+            raw.as_chunks::<12>()
+                .0
+                .iter()
+                .take(verts)
+                .map(|c| [0, 4, 8].map(|o| f32::from_le_bytes(c[o..o + 4].try_into().expect("4"))))
+                .collect()
+        };
+        let n = positions.len() as u32;
+        let mut tris = Vec::new();
+        let mut fan = |poly: &[u32]| {
+            if poly.len() >= 3 && poly.iter().all(|v| *v < n) {
+                for k in 1..poly.len() - 1 {
+                    tris.push([poly[0], poly[k], poly[k + 1]]);
+                }
+            }
+        };
+        // corner → vertex
+        let corner_verts: Option<Vec<u32>> = self
+            .attribute(mi, ".corner_vert", &["corner_data", "ldata"], corners * 4)
+            .map(|b| b.as_chunks::<4>().0.iter().take(corners).map(|c| u32::from_le_bytes(*c)).collect())
+            .or_else(|| self.ptr_at(mi, 0, "Mesh", "mloop").and_then(|p| self.struct_array_ints(p, mi, "MLoop", "v", corners)).map(|v| v.into_iter().map(|x| x as u32).collect()));
+        if let (Some(cv), Some(offs)) = (&corner_verts, ["face_offset_indices", "poly_offset_indices"].iter().find_map(|f| self.ptr_at(mi, 0, "Mesh", f)).and_then(|p| self.block_of(p, mi))) {
+            // 3.6 and later: face i is corners offsets[i]..offsets[i+1]
+            let offs: Vec<usize> = offs.1.as_chunks::<4>().0.iter().take(faces + 1).map(|c| i32::from_le_bytes(*c).max(0) as usize).collect();
+            for w in offs.windows(2) {
+                if let Some(poly) = cv.get(w[0]..w[1]) {
+                    fan(poly);
+                }
+            }
+        } else if let (Some(cv), Some(p)) = (&corner_verts, self.ptr_at(mi, 0, "Mesh", "mpoly")) {
+            // 2.63 to 3.5: MPoly's loopstart and totloop
+            let starts = self.struct_array_ints(p, mi, "MPoly", "loopstart", faces).unwrap_or_default();
+            let lens = self.struct_array_ints(p, mi, "MPoly", "totloop", faces).unwrap_or_default();
+            for (s, l) in starts.iter().zip(&lens) {
+                if let Some(poly) = cv.get((*s).max(0) as usize..(*s + *l).max(0) as usize) {
+                    fan(poly);
+                }
+            }
+        } else if let Some(p) = self.ptr_at(mi, 0, "Mesh", "mface") {
+            // older: MFace's v1..v4 (v4 0 for a triangle)
+            let tot = self.first_int(mi, "Mesh", &["totface", "totface_legacy"]).unwrap_or(0).max(0) as usize;
+            let vs: Vec<Vec<i64>> = ["v1", "v2", "v3", "v4"].iter().map(|f| self.struct_array_ints(p, mi, "MFace", f, tot).unwrap_or_default()).collect();
+            for i in 0..vs[0].len().min(vs[1].len()).min(vs[2].len()) {
+                let mut poly = vec![vs[0][i] as u32, vs[1][i] as u32, vs[2][i] as u32];
+                if vs[3].get(i).is_some_and(|v| *v != 0) {
+                    poly.push(vs[3][i] as u32);
+                }
+                fan(&poly);
+            }
+        }
+        Ok((positions, tris))
+    }
+
+    /// A named attribute's values, `bytes` of them: from Blender 5's
+    /// attribute storage, else from a CustomData layer of that name.
+    fn attribute(&self, mi: usize, name: &str, custom_data: &[&str], bytes: usize) -> Option<Vec<u8>> {
+        if bytes == 0 {
+            return None;
+        }
+        // AttributeStorage (DNA_attribute_types.h): Attribute { name,
+        // data_type, domain, storage_type (0 array, 1 single), data }
+        if let (Some(arr), Some(num)) = (
+            self.ptr_at(mi, 0, "Mesh", "attribute_storage.dna_attributes"),
+            self.int_at(mi, 0, "Mesh", "attribute_storage.dna_attributes_num"),
+        ) && let Some((ai, _)) = self.block_of(arr, mi)
+        {
+            for k in 0..num.max(0) as usize {
+                if self.string_at(ai, k, "Attribute", "name").as_deref() != Some(name) {
+                    continue;
+                }
+                let storage = self.int_at(ai, k, "Attribute", "storage_type").unwrap_or(0);
+                let holder = self.ptr_at(ai, k, "Attribute", "data")?;
+                let (hi, _) = self.block_of(holder, mi)?;
+                let st = if storage == 1 { "AttributeSingle" } else { "AttributeArray" };
+                let (_, values) = self.block_of(self.ptr_at(hi, 0, st, "data")?, mi)?;
+                let single = storage == 1 || self.int_at(hi, 0, "AttributeArray", "is_single").unwrap_or(0) != 0;
+                return Some(if single {
+                    // one value for every element
+                    let one = &values[..values.len().min(bytes)];
+                    let n = bytes / one.len().max(1);
+                    one.repeat(n)
+                } else {
+                    values.get(..bytes)?.to_vec()
+                });
+            }
+        }
+        // CustomData { CustomDataLayer *layers; … int totlayer; } and
+        // CustomDataLayer { type, …, char name[], void *data }
+        for cd in custom_data {
+            let (Some(layers), Some(tot)) =
+                (self.ptr_at(mi, 0, "Mesh", &format!("{cd}.layers")), self.int_at(mi, 0, "Mesh", &format!("{cd}.totlayer")))
+            else {
+                continue;
+            };
+            let Some((li, _)) = self.block_of(layers, mi) else { continue };
+            for k in 0..tot.max(0) as usize {
+                if self.string_at(li, k, "CustomDataLayer", "name").as_deref() == Some(name)
+                    && let Some(d) = self.ptr_at(li, k, "CustomDataLayer", "data")
+                    && let Some((_, values)) = self.block_of(d, mi)
+                {
+                    return values.get(..bytes).map(<[u8]>::to_vec);
+                }
+            }
+        }
+        None
+    }
+
+    /// `count` structs `st` at `ptr`: a float array field of each, packed.
+    fn struct_array_floats(&self, ptr: u64, from: usize, st: &str, field: &str, count: usize) -> Option<Vec<u8>> {
+        let (bi, _) = self.block_of(ptr, from)?;
+        let mut out = Vec::with_capacity(count * 12);
+        for i in 0..count {
+            for v in self.floats_at(bi, i, st, field)? {
+                out.extend(v.to_le_bytes());
+            }
+        }
+        Some(out)
+    }
+
+    fn struct_array_ints(&self, ptr: u64, from: usize, st: &str, field: &str, count: usize) -> Option<Vec<i64>> {
+        let (bi, _) = self.block_of(ptr, from)?;
+        (0..count).map(|i| self.int_at(bi, i, st, field)).collect()
+    }
+
+    // ----------------------------------------------------------- objects
+
+    /// An object's matrix in the world: its parent's, times its parent
+    /// inverse, times its own location, rotation and scale.
+    fn world_matrix(&self, oi: usize, depth: u32) -> Option<M4> {
+        let f3 = |name: &str, alt: &str, def: [f32; 3]| -> [f32; 3] {
+            self.floats_at(oi, 0, "Object", name).or_else(|| self.floats_at(oi, 0, "Object", alt)).and_then(|v| v.try_into().ok()).unwrap_or(def)
+        };
+        let loc = f3("loc", "loc", [0.0; 3]);
+        let dloc = f3("dloc", "dloc", [0.0; 3]);
+        let scale = f3("scale", "size", [1.0; 3]);
+        let dscale = f3("dscale", "dsize", [1.0; 3]);
+        let mode = self.int_at(oi, 0, "Object", "rotmode").unwrap_or(1);
+        let rot = match mode {
+            0 => {
+                let q = self.floats_at(oi, 0, "Object", "quat").unwrap_or(vec![1.0, 0.0, 0.0, 0.0]);
+                quat_matrix([q[0], q[1], q[2], q[3]])
+            }
+            -1 => {
+                let axis = f3("rotAxis", "rotAxis", [0.0, 1.0, 0.0]);
+                let angle = self.floats_at(oi, 0, "Object", "rotAngle").and_then(|v| v.first().copied()).unwrap_or(0.0);
+                axis_angle_matrix(axis, angle)
+            }
+            m => euler_matrix(f3("rot", "rot", [0.0; 3]), m),
+        };
+        let mut local = rot;
+        for (c, row) in local.iter_mut().enumerate().take(3) {
+            let s = scale[c] * dscale[c];
+            for v in row.iter_mut().take(3) {
+                *v *= s;
+            }
+        }
+        // (columns are the matrix's axes: local[c] is column c)
+        local[3] = [loc[0] + dloc[0], loc[1] + dloc[1], loc[2] + dloc[2], 1.0];
+        let parent = self.ptr_at(oi, 0, "Object", "parent").and_then(|p| self.resolve(p, oi));
+        match parent {
+            Some(pi) if depth < 64 && self.struct_name(self.blocks[pi].sdna) == Some("Object") => {
+                let pw = self.world_matrix(pi, depth + 1)?;
+                let inv = self.floats_at(oi, 0, "Object", "parentinv").filter(|v| v.len() == 16).map(|v| {
+                    let mut m = [[0.0; 4]; 4];
+                    for (c, col) in m.iter_mut().enumerate() {
+                        col.copy_from_slice(&v[c * 4..c * 4 + 4]);
+                    }
+                    m
+                }).unwrap_or(IDENTITY);
+                Some(mul(&mul(&pw, &inv), &local))
+            }
+            _ => Some(local),
+        }
+    }
+}
+
+impl Dna {
+    /// The "SDNA" block: names, types, type sizes and structs, each list
+    /// after a 4-byte tag (and a count, but for the sizes) and aligned to 4
+    /// bytes.
+    fn parse(d: &[u8], ptr: usize) -> Result<Dna, String> {
+        let bad = || "The file's description of its data is damaged.".to_string();
+        if !d.starts_with(b"SDNA") {
+            return Err(bad());
+        }
+        let mut pos = 4;
+        let tag = |pos: &mut usize, t: &[u8]| -> Result<usize, String> {
+            *pos = (*pos + 3) & !3;
+            if d.get(*pos..*pos + 4) != Some(t) {
+                return Err(bad());
+            }
+            let n = le_i32(d, *pos + 4).ok_or_else(bad)?.max(0) as usize;
+            *pos += 8;
+            Ok(n)
+        };
+        let strings = |pos: &mut usize, n: usize| -> Result<Vec<String>, String> {
+            let mut v = Vec::with_capacity(n);
+            for _ in 0..n {
+                let end = d.get(*pos..).and_then(|r| r.iter().position(|c| *c == 0)).ok_or_else(bad)?;
+                v.push(String::from_utf8_lossy(&d[*pos..*pos + end]).into_owned());
+                *pos += end + 1;
+            }
+            Ok(v)
+        };
+        let n = tag(&mut pos, b"NAME")?;
+        let names = strings(&mut pos, n)?;
+        let n = tag(&mut pos, b"TYPE")?;
+        let types = strings(&mut pos, n)?;
+        // (TLEN has no count of its own: one length per type)
+        pos = (pos + 3) & !3;
+        if d.get(pos..pos + 4) != Some(b"TLEN") {
+            return Err(bad());
+        }
+        pos += 4;
+        let n = types.len();
+        let tlen: Vec<usize> = (0..n).map(|i| le_u16(d, pos + i * 2).map(usize::from)).collect::<Option<_>>().ok_or_else(bad)?;
+        pos += n * 2;
+        let n = tag(&mut pos, b"STRC")?;
+        let mut structs = Vec::with_capacity(n);
+        for _ in 0..n {
+            let ty = usize::from(le_u16(d, pos).ok_or_else(bad)?);
+            let nf = usize::from(le_u16(d, pos + 2).ok_or_else(bad)?);
+            pos += 4;
+            let mut fields = Vec::with_capacity(nf);
+            let mut offset = 0;
+            for _ in 0..nf {
+                let ft = usize::from(le_u16(d, pos).ok_or_else(bad)?);
+                let fname = names.get(usize::from(le_u16(d, pos + 2).ok_or_else(bad)?)).ok_or_else(bad)?;
+                pos += 4;
+                let (name, is_ptr, count) = parse_name(fname);
+                let size = if is_ptr { ptr } else { *tlen.get(ft).ok_or_else(bad)? } * count;
+                fields.push(Field { name, ty: ft, ptr: is_ptr, count, offset });
+                offset += size;
+            }
+            structs.push((ty, fields));
+        }
+        let by_type = structs.iter().enumerate().map(|(i, (t, _))| (types[*t].clone(), i)).collect();
+        Ok(Dna { types, tlen, structs, by_type })
+    }
+}
+
+/// A DNA field name: "*mvert", "co[3]", "(*func)()", "name[64]" →
+/// (its bare name, whether it is a pointer, how many elements).
+fn parse_name(s: &str) -> (String, bool, usize) {
+    if let Some(rest) = s.strip_prefix("(*") {
+        let name = rest.split(')').next().unwrap_or(rest).to_string();
+        return (name, true, 1);
+    }
+    let ptr = s.starts_with('*');
+    let bare = s.trim_start_matches('*');
+    let name = bare.split('[').next().unwrap_or(bare).to_string();
+    let count = bare
+        .split('[')
+        .skip(1)
+        .filter_map(|p| p.trim_end_matches(']').parse::<usize>().ok())
+        .product::<usize>()
+        .max(1);
+    (name, ptr, count)
+}
+
+// ------------------------------------------------------------- matrices
+// Column-major 4×4 (m[column][row]), as Blender's.
+
+type M4 = [[f32; 4]; 4];
+
+const IDENTITY: M4 = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
+
+fn mul(a: &M4, b: &M4) -> M4 {
+    let mut r = [[0.0; 4]; 4];
+    for (c, rc) in r.iter_mut().enumerate() {
+        for (row, v) in rc.iter_mut().enumerate() {
+            *v = (0..4).map(|k| a[k][row] * b[c][k]).sum();
+        }
+    }
+    r
+}
+
+fn rot3(m: [[f32; 3]; 3]) -> M4 {
+    let mut r = IDENTITY;
+    for c in 0..3 {
+        r[c][..3].copy_from_slice(&m[c]);
+    }
+    r
+}
+
+fn quat_matrix(q: [f32; 4]) -> M4 {
+    let l = (q.iter().map(|v| v * v).sum::<f32>()).sqrt().max(1e-12);
+    let [w, x, y, z] = q.map(|v| v / l);
+    rot3([
+        [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + w * z), 2.0 * (x * z - w * y)],
+        [2.0 * (x * y - w * z), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z + w * x)],
+        [2.0 * (x * z + w * y), 2.0 * (y * z - w * x), 1.0 - 2.0 * (x * x + y * y)],
+    ])
+}
+
+fn axis_angle_matrix(axis: [f32; 3], angle: f32) -> M4 {
+    let l = (axis.iter().map(|v| v * v).sum::<f32>()).sqrt();
+    if l < 1e-12 {
+        return IDENTITY;
+    }
+    let (s, c) = (angle / 2.0).sin_cos();
+    quat_matrix([c, axis[0] / l * s, axis[1] / l * s, axis[2] / l * s])
+}
+
+/// Blender's Euler orders (rotmode 1 XYZ, 2 XZY, 3 YXZ, 4 YZX, 5 ZXY,
+/// 6 ZYX): the first axis is applied first.
+fn euler_matrix(r: [f32; 3], mode: i64) -> M4 {
+    let order: [usize; 3] = match mode {
+        2 => [0, 2, 1],
+        3 => [1, 0, 2],
+        4 => [1, 2, 0],
+        5 => [2, 0, 1],
+        6 => [2, 1, 0],
+        _ => [0, 1, 2],
+    };
+    let axis = |a: usize| -> M4 {
+        let (s, c) = r[a].sin_cos();
+        match a {
+            0 => rot3([[1.0, 0.0, 0.0], [0.0, c, s], [0.0, -s, c]]),
+            1 => rot3([[c, 0.0, -s], [0.0, 1.0, 0.0], [s, 0.0, c]]),
+            _ => rot3([[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]]),
+        }
+    };
+    mul(&axis(order[2]), &mul(&axis(order[1]), &axis(order[0])))
+}
+
+/// Add a mesh's triangles, moved by `m` and turned from Z-up to Y-up.
+fn append(out: &mut Mesh, pos: &[[f32; 3]], tris: &[[u32; 3]], m: &M4) {
+    let base = out.positions.len() as u32;
+    for p in pos {
+        let w: [f32; 3] = std::array::from_fn(|row| m[0][row] * p[0] + m[1][row] * p[1] + m[2][row] * p[2] + m[3][row]);
+        out.positions.push([w[0], w[2], -w[1]]);
+    }
+    out.triangles.extend(tris.iter().map(|t| t.map(|v| v + base)));
+}
+
+/// A Blender file's world-space vertices (Z up, as Blender shows them),
+/// for the tests against what Blender itself reports.
+#[cfg(test)]
+pub(crate) fn world_z_up(m: &Mesh) -> Vec<[f32; 3]> {
+    m.positions.iter().map(|p| [p[0], -p[2], p[1]]).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names() {
+        assert_eq!(parse_name("*mvert"), ("mvert".into(), true, 1));
+        assert_eq!(parse_name("obmat[4][4]"), ("obmat".into(), false, 16));
+        assert_eq!(parse_name("(*free)()"), ("free".into(), true, 1));
+        assert_eq!(parse_name("**mat"), ("mat".into(), true, 1));
+    }
+
+    #[test]
+    fn rotations_match_blender() {
+        // Euler XYZ (0.3, 0.2, 0.1) turns +X to Blender's matrix_world column
+        let m = euler_matrix([0.3, 0.2, 0.1], 1);
+        let x = [m[0][0], m[0][1], m[0][2]];
+        let want = [0.9751703, 0.0978434, -0.1986693];
+        for i in 0..3 {
+            assert!((x[i] - want[i]).abs() < 1e-5, "{x:?}");
+        }
+        // 45° about Z as a quaternion
+        let q = quat_matrix([0.9238795, 0.0, 0.0, 0.3826834]);
+        assert!((q[0][1] - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-5);
+    }
+
+    /// Files saved by Blender, with what Blender reported about them
+    /// (`expected.json`: per object its vertex and triangle counts and its
+    /// first and last vertex in world space), in the folder named by
+    /// FLAMINGO_BLEND_SAMPLES; skipped without it.
+    #[test]
+    fn reads_files_blender_saved() {
+        let Some(dir) = std::env::var_os("FLAMINGO_BLEND_SAMPLES").map(std::path::PathBuf::from) else { return };
+        let exp: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("expected.json")).unwrap()).unwrap();
+        let objs = exp.as_object().unwrap();
+        let tris: u64 = objs.values().map(|o| o["tris"].as_u64().unwrap()).sum();
+        for name in ["t-zstd.blend", "t-plain.blend"] {
+            let m = Blend::open(&dir.join(name)).unwrap().mesh().unwrap();
+            assert_eq!(m.triangles.len() as u64, tris, "{name}");
+            let world = world_z_up(&m);
+            for o in objs.values() {
+                for key in ["first", "last"] {
+                    let want: Vec<f32> = o[key].as_array().unwrap().iter().map(|v| v.as_f64().unwrap() as f32).collect();
+                    assert!(
+                        world.iter().any(|p| (0..3).all(|i| (p[i] - want[i]).abs() < 1e-3)),
+                        "{name}: no vertex at {want:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn rejects_other_files() {
+        assert!(Blend::parse(b"not blender at all".to_vec()).is_err());
+        assert!(Blend::parse(b"BLENDER-v305".to_vec()).is_err());
+    }
+}
