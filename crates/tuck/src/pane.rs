@@ -466,7 +466,9 @@ impl Pane {
     }
 
     pub fn go_up(&self) {
-        if let Some(parent) = self.location().parent() {
+        // (from an archive opened as a folder: to the folder it is in)
+        let from_archive = self.location().path().and_then(|p| crate::archives_ui::parent_of(&p)).map(gio::File::for_path);
+        if let Some(parent) = from_archive.or_else(|| self.location().parent()) {
             self.remember_child_of(&parent);
             self.navigate(parent);
         }
@@ -531,6 +533,14 @@ impl Pane {
             .await;
             let Some(pane) = Pane::from_weak(&weak) else { return };
             pane.0.loading.set(false);
+            // The Network page: also the servers found by asking the
+            // network (as Dolphin does), next to GVfs's
+            let network = file.uri_scheme().as_deref() == Some("network");
+            if network {
+                pane.add_discovered(&file);
+            }
+            // (GVfs without its network backend: an empty page, not an error)
+            let result = if network { result.or(Ok(())) } else { result };
             match result {
                 Ok(()) => {
                     pane.start_monitor(&file);
@@ -553,6 +563,53 @@ impl Pane {
             pane.emit(PaneEvent::Location);
         });
         *self.0.load_task.borrow_mut() = Some(task);
+    }
+
+    /// Servers that answer DNS-SD (`_smb._tcp`) or WS-Discovery, added to
+    /// the Network page unless GVfs already lists them (by address or
+    /// name). Each opens as `smb://address/`.
+    fn add_discovered(&self, loc: &gio::File) {
+        let weak = self.downgrade();
+        let loc = loc.clone();
+        glib::MainContext::default().spawn_local(async move {
+            let found = gio::spawn_blocking(|| tuck_core::netdiscover::discover(std::time::Duration::from_millis(2500))).await.unwrap_or_default();
+            let Some(p) = Pane::from_weak(&weak) else { return };
+            if !p.location().equal(&loc) || found.is_empty() {
+                return;
+            }
+            let store = p.store();
+            let mut known: Vec<String> = Vec::new();
+            for i in 0..store.n_items() {
+                let Some(item) = store.item(i).and_downcast::<FileItem>() else { continue };
+                known.push(item.name().to_lowercase());
+                let uri = item.target().uri().to_string();
+                if let Some(host) = uri.split("://").nth(1).and_then(|r| r.split('/').next()) {
+                    let host = host.rsplit('@').next().unwrap_or(host).to_lowercase();
+                    known.push(host.split(':').next().unwrap_or(&host).trim_end_matches(".local").to_string());
+                    known.push(host);
+                }
+            }
+            let items: Vec<FileItem> = found
+                .into_iter()
+                .filter(|s| !known.contains(&s.address.to_string()) && !known.contains(&s.name.to_lowercase()))
+                .map(|s| {
+                    let info = gio::FileInfo::new();
+                    info.set_name(format!("flamingo-found-{}", s.address));
+                    info.set_display_name(&s.name);
+                    info.set_file_type(gio::FileType::Directory);
+                    info.set_content_type("inode/directory");
+                    info.set_icon(&gio::ThemedIcon::new("network-server"));
+                    info.set_symbolic_icon(&gio::ThemedIcon::new("network-server-symbolic"));
+                    info.set_attribute_string("standard::target-uri", &s.uri());
+                    FileItem::from_child(&loc, info)
+                })
+                .collect();
+            if !items.is_empty() {
+                p.add_batch(items);
+                p.show_view();
+                p.update_subtitle();
+            }
+        });
     }
 
     /// A quick fade-in when a folder's contents arrive.
@@ -1472,6 +1529,7 @@ impl Pane {
                     count: sel.len(),
                     has_archive: sel.iter().any(|i| !i.is_dir() && crate::ops_ui::looks_like_archive(i)),
                     has_installable: sel.iter().any(|i| !i.is_dir() && i.path().is_some_and(|p| tuck_core::install::is_installable(&p))),
+                    is_script: sel.len() == 1 && !sel[0].is_dir() && sel[0].path().is_some_and(|p| crate::ops_ui::is_script(&p)),
                     has_dir: sel.iter().any(|i| i.is_dir()),
                     has_file: sel.iter().any(|i| !i.is_dir()),
                     in_trash: self.in_trash(),

@@ -16,6 +16,7 @@
 //! - setuid/setgid bits are dropped; extracted items are always writable by
 //!   their owner so they can be deleted.
 
+pub mod folder;
 mod list;
 mod read;
 mod write;
@@ -689,13 +690,18 @@ fn remove_tree(p: &Path) -> io::Result<()> {
 
 /// Should a double-click extract this file? True when the content is an
 /// archive and the name doesn't say it's a document that merely uses ZIP
-/// inside (.docx, .odt, .epub, .jar, .apk …).
+/// inside (.docx, .odt, .epub, .jar, .apk …). A single compressed stream
+/// counts only when its name ends in a compression suffix: Blender saves
+/// .blend files compressed with Zstandard, and they open in Blender.
 pub fn is_extractable(path: &Path, format: Option<Format>) -> bool {
     let Some(f) = format else { return false };
+    let ext = crate::entry::extension_of(&path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+    if matches!(f, Format::Gz | Format::Bz2 | Format::Xz | Format::Zst) {
+        return ["gz", "gzip", "z", "bz2", "bz", "bzip2", "xz", "lzma", "zst", "zstd"].contains(&ext.as_str());
+    }
     if f != Format::Zip {
         return true;
     }
-    let ext = crate::entry::extension_of(&path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
     const ZIP_DOCUMENTS: &[&str] = &[
         "docx", "xlsx", "pptx", "docm", "xlsm", "pptm", "odt", "ods", "odp", "odg", "odf", "ott", "ots", "otp",
         "epub", "jar", "war", "ear", "apk", "aab", "xpi", "crx", "ipa", "appx", "msix", "vsix", "nupkg", "kmz",

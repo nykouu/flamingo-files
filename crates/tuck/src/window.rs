@@ -45,6 +45,10 @@ impl Tab {
 }
 
 pub struct Inner {
+    /// The breakpoint that hides the sidebar, and the width the files'
+    /// side needs beside it
+    narrow: adw::Breakpoint,
+    content_need: Rc<Cell<i32>>,
     window: adw::ApplicationWindow,
     toasts: adw::ToastOverlay,
     outer: adw::OverlaySplitView,
@@ -149,7 +153,7 @@ impl Window {
             .tooltip_text("List View")
             .dropdown_tooltip("View Options")
             .action_name("win.view-toggle")
-            .menu_model(&view_menu())
+            .popover(&view_popover())
             .valign(gtk::Align::Center)
             .build();
         let split_button = gtk::ToggleButton::builder()
@@ -329,15 +333,6 @@ impl Window {
         toasts.set_child(Some(&outer));
         window.set_content(Some(&toasts));
 
-        // Collapse panels on narrow windows.
-        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
-            adw::BreakpointConditionLengthType::MaxWidth,
-            720.0,
-            adw::LengthUnit::Sp,
-        ));
-        narrow.add_setter(&outer, "collapsed", Some(&true.to_value()));
-        narrow.add_setter(&info_split, "collapsed", Some(&true.to_value()));
-        window.add_breakpoint(narrow);
         let medium = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
             adw::BreakpointConditionLengthType::MaxWidth,
             1000.0,
@@ -346,23 +341,46 @@ impl Window {
         medium.add_setter(&info_split, "collapsed", Some(&true.to_value()));
         medium.add_setter(&info_split, "show-sidebar", Some(&false.to_value()));
         window.add_breakpoint(medium);
+        // (a window applies one breakpoint: the last added that matches, so
+        // the narrower one comes last, and does the medium one's work too)
+        // Narrow windows hide the sidebar, as Nautilus's (its button then
+        // brings it back over the files). Where: once the sidebar and the
+        // header's buttons no longer fit side by side (`update_narrow`).
+        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+            adw::BreakpointConditionLengthType::MaxWidth,
+            720.0,
+            adw::LengthUnit::Sp,
+        ));
+        narrow.add_setter(&outer, "collapsed", Some(&true.to_value()));
+        narrow.add_setter(&outer, "show-sidebar", Some(&false.to_value()));
+        narrow.add_setter(&info_split, "collapsed", Some(&true.to_value()));
+        narrow.add_setter(&info_split, "show-sidebar", Some(&false.to_value()));
+        window.add_breakpoint(narrow.clone());
 
         // The narrowest the window may get: the header's buttons all fit,
         // also those shown only while the sidebar is hidden (counted as
         // the info button's width each), so none is ever cut off. The
         // path bar keeps room for a folder's name.
         middle.set_width_request(160);
+        let content_need = Rc::new(Cell::new(0));
         {
-            let (header, alts, info_b) = (header.clone(), [search_alt.clone().upcast::<gtk::Widget>(), menu_alt.clone().upcast(), sidebar_toggle.clone().upcast()], info_button.clone());
+            let (header, alts, info_b, need_cell) = (header.clone(), [search_alt.clone().upcast::<gtk::Widget>(), menu_alt.clone().upcast(), sidebar_toggle.clone().upcast()], info_button.clone(), content_need.clone());
             window.connect_map(move |w| {
                 let hidden = alts.iter().filter(|a| !a.is_visible()).count() as i32;
                 let each = info_b.measure(gtk::Orientation::Horizontal, -1).0 + 6;
                 let need = header.measure(gtk::Orientation::Horizontal, -1).0 + hidden * each;
                 w.set_width_request(need.max(360));
+                // (the header beside the sidebar has those buttons hidden)
+                need_cell.set(need - alts.len() as i32 * each);
+                if let Some(win) = WINDOWS.with(|l| l.borrow().iter().find(|x| x.0.window.upcast_ref::<gtk::Window>() == w.upcast_ref::<gtk::Window>()).cloned()) {
+                    win.update_narrow();
+                }
             });
         }
 
         let win = Window(Rc::new(Inner {
+            narrow,
+            content_need,
             window,
             toasts,
             outer,
@@ -487,6 +505,20 @@ impl Window {
         let w = width.clamp(SIDEBAR_MIN, self.sidebar_max()).round();
         self.0.outer.set_min_sidebar_width(w);
         self.0.outer.set_max_sidebar_width(w);
+        self.update_narrow();
+    }
+
+    /// The sidebar hides once the window is narrower than it and the
+    /// header beside it (with room to spare), at least where Nautilus's
+    /// does (682 sp).
+    fn update_narrow(&self) {
+        let need = self.0.content_need.get();
+        if need <= 0 {
+            return;
+        }
+        let sp = self.0.window.settings().gtk_xft_dpi().max(1) as f64 / 1024.0 / 96.0;
+        let px = (self.0.outer.max_sidebar_width() + f64::from(need) + 24.0).max(682.0 * sp);
+        self.0.narrow.set_condition(Some(&adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, px, adw::LengthUnit::Px)));
     }
 
     /// The widest the information panel may get: room for the file view
@@ -1534,6 +1566,8 @@ impl Window {
                 });
                 return glib::Propagation::Stop;
             }
+            // An archive opened as a folder keeps what was changed in it
+            crate::archives_ui::save_now();
             // A picker answers "cancelled" and leaves the session alone.
             let picker = w.picker();
             match picker {
@@ -1548,15 +1582,24 @@ impl Window {
 
     // ------------------------------------------------------------ session
 
-    pub fn restore_session(&self, session: &Session) -> bool {
-        if session.tabs.is_empty() {
-            return false;
-        }
+    /// The last window's size and panels, and with `folders` its tabs
+    /// (Preferences › General › Restore Directory on Launch). False when no
+    /// tab was restored.
+    pub fn restore_session(&self, session: &Session, folders: bool) -> bool {
         if session.width > 0 && session.height > 0 {
             self.0.window.set_default_size(session.width, session.height);
         }
         if session.maximized {
             self.0.window.maximize();
+        }
+        if let Some(v) = session.sidebar_visible {
+            self.0.outer.set_show_sidebar(v);
+        }
+        if let Some(v) = session.info_visible {
+            self.0.info_split.set_show_sidebar(v);
+        }
+        if !folders || session.tabs.is_empty() {
+            return false;
         }
         for t in &session.tabs {
             self.restore_tab(t, false);
@@ -1564,12 +1607,6 @@ impl Window {
         let active = session.active.min(self.0.tabs.borrow().len().saturating_sub(1));
         let page = self.0.tabs.borrow()[active].page.clone();
         self.0.tab_view.set_selected_page(&page);
-        if let Some(v) = session.sidebar_visible {
-            self.0.outer.set_show_sidebar(v);
-        }
-        if let Some(v) = session.info_visible {
-            self.0.info_split.set_show_sidebar(v);
-        }
         self.sync();
         true
     }
@@ -1695,8 +1732,19 @@ fn sort_target(s: &tuck_core::sort::SortOptions) -> String {
 
 /// Nautilus's view options (nautilus-view-controls.ui,
 /// nautilus-toolbar-view-menu.ui): the sort orders
+/// The view button's menu, as Nautilus's: Icon Size (zoom buttons), Sort,
+/// Show Hidden Files.
 fn view_menu() -> gio::Menu {
     let menu = gio::Menu::new();
+    let zoom = gio::Menu::new();
+    for id in ["zoom-out", "zoom-in"] {
+        let item = gio::MenuItem::new(None, None);
+        item.set_attribute_value("custom", Some(&id.to_variant()));
+        zoom.append_item(&item);
+    }
+    let section = gio::MenuItem::new_section(Some("Icon Size"), &zoom);
+    section.set_attribute_value("display-hint", Some(&"inline-buttons".to_variant()));
+    menu.append_item(&section);
     let sort = gio::Menu::new();
     for (label, target) in [
         ("_A-Z", "name:false"),
@@ -1709,7 +1757,21 @@ fn view_menu() -> gio::Menu {
         sort.append(Some(label), Some(&format!("win.sort::{target}")));
     }
     menu.append_section(Some("Sort"), &sort);
+    let hidden = gio::Menu::new();
+    hidden.append(Some("Show _Hidden Files"), Some("win.show-hidden"));
+    menu.append_section(None, &hidden);
     menu
+}
+
+/// The view menu's popover, with its zoom buttons.
+fn view_popover() -> gtk::PopoverMenu {
+    let pop = gtk::PopoverMenu::from_model(Some(&view_menu()));
+    for (id, icon, tip, action) in [("zoom-out", "zoom-out-symbolic", "Zoom Out", "win.zoom-out"), ("zoom-in", "zoom-in-symbolic", "Zoom In", "win.zoom-in")] {
+        let b = gtk::Button::builder().icon_name(icon).tooltip_text(tip).action_name(action).css_classes(["flat"]).build();
+        b.update_property(&[gtk::accessible::Property::Label(tip)]);
+        pop.add_child(&b, id);
+    }
+    pop
 }
 
 fn main_menu() -> gio::Menu {
@@ -1726,11 +1788,8 @@ fn main_menu() -> gio::Menu {
     s2.append(Some("Invert Selection"), Some("win.invert-selection"));
     menu.append_section(None, &s2);
     let s3 = gio::Menu::new();
-    s3.append(Some("Show Hidden Files"), Some("win.show-hidden"));
+    // (zoom and hidden files are in the view menu, as Nautilus's)
     s3.append(Some("Use This View for All Folders"), Some("win.apply-view-to-all"));
-    s3.append(Some("Zoom In"), Some("win.zoom-in"));
-    s3.append(Some("Zoom Out"), Some("win.zoom-out"));
-    s3.append(Some("Reset Zoom"), Some("win.zoom-reset"));
     menu.append_section(None, &s3);
     let places = gio::Menu::new();
     places.append(Some("Add to Bookmarks"), Some("win.add-to-places"));

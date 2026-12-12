@@ -231,8 +231,17 @@ pub struct AppSettings {
     pub sidebar_width: f64,
     /// Information panel width in pixels, set by dragging its edge.
     pub info_width: f64,
+    /// The information panel's preview height in pixels, set by dragging
+    /// the bar under it.
+    pub info_preview_height: f64,
     /// Desktop, Documents… have been added to the bookmarks once.
     pub bookmarks_seeded: bool,
+    /// Opening an archive extracts it next to itself; off (the default), it
+    /// opens like a folder (changes made in it are saved back into it).
+    pub extract_opened_archives: bool,
+    /// Start in the folders (tabs) open when the app last closed; off (the
+    /// default), it starts in Home.
+    pub restore_directory: bool,
     /// Sidebar sections folded away (by id: "favourites", "drives", …).
     pub sidebar_collapsed: Vec<String>,
     /// Addon switches by id (see `addons`); missing = the addon's default.
@@ -253,7 +262,10 @@ impl Default for AppSettings {
             last_update_check: 0,
             sidebar_width: 240.0,
             info_width: 280.0,
+            info_preview_height: 240.0,
             bookmarks_seeded: false,
+            extract_opened_archives: false,
+            restore_directory: false,
             sidebar_collapsed: Vec::new(),
             addons: Default::default(),
         }

@@ -2,7 +2,7 @@
 # Fedora and openSUSE. Builds offline from the source tarball plus a
 # vendored-crates tarball; packaging/rpm/make-sources.sh creates both.
 Name:           flamingo-files
-Version:        0.1.5
+Version:        0.2.0
 Release:        1%{?dist}
 Summary:        Fast, friendly file manager
 # Flamingo Files is GPL-3.0-or-later; bundled icons are MIT (Tabler) and Apache-2.0
@@ -72,6 +72,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.nykouu.Flam
 %{_datadir}/icons/hicolor/*/apps/io.github.nykouu.FlamingoFiles.*
 
 %changelog
+* Sat Dec 12 2026 nykouu <nykouu@users.noreply.github.com> - 0.2.0-1
+- First Flamingo Files release: Nautilus's look, archives that open like folders, previews in the information panel, textured 3D models including Blender files, network servers found as Dolphin finds them, and a Nautilus-style file picker
+
 * Sun Nov 08 2026 anuzdhk <95576641+anuzdhk@users.noreply.github.com> - 0.1.5-1
 - Pick files with Tuck in other apps, Audio Converter addon, update notifications, drag-and-drop fixes
 

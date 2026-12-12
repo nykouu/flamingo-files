@@ -23,7 +23,7 @@ type Navigate = Rc<dyn Fn(i32) -> Option<FileItem>>;
 type OpenFn = Rc<dyn Fn(FileItem, bool)>;
 type ExtractFn = Rc<dyn Fn(PathBuf)>;
 /// (width, height, RGBA pixels, delay in ms)
-type GifFrame = (u32, u32, Vec<u8>, u32);
+type GifFrame = (gdk::Texture, u32);
 
 pub struct Inner {
     win: adw::Window,
@@ -322,7 +322,7 @@ impl QuickLook {
             self,
             move || model3d::load(&path).map(model3d::Prepared::new),
             |ql, res| match res {
-                Ok(p) => ql.0.content.set_child(Some(&model_view(p))),
+                Ok(p) => ql.0.content.set_child(Some(&model_view(p, false))),
                 Err(e) => {
                     if let Some(i) = ql.current() {
                         let page = placeholder(&i, true);
@@ -362,35 +362,9 @@ impl QuickLook {
     fn gif(&self, path: PathBuf) {
         background(
             self,
-            move || -> Option<Vec<GifFrame>> {
-                use image::AnimationDecoder;
-                let f = std::io::BufReader::new(std::fs::File::open(&path).ok()?);
-                let dec = image::codecs::gif::GifDecoder::new(f).ok()?;
-                let mut frames = Vec::new();
-                let mut bytes = 0usize;
-                for fr in dec.into_frames() {
-                    let fr = fr.ok()?;
-                    let (n, d) = fr.delay().numer_denom_ms();
-                    let delay = n.checked_div(d).map_or(100, |v| v.max(20));
-                    let buf = fr.into_buffer();
-                    bytes += buf.len();
-                    frames.push((buf.width(), buf.height(), buf.into_raw(), delay));
-                    // Huge animations: show what fits in memory.
-                    if frames.len() >= 500 || bytes > 300 * 1024 * 1024 {
-                        break;
-                    }
-                }
-                Some(frames)
-            },
+            move || gif_frames(&path),
             |ql, frames| {
-                let Some(frames) = frames.filter(|f| !f.is_empty()) else { return };
-                let textures: Vec<(gdk::Texture, u32)> = frames
-                    .into_iter()
-                    .map(|(w, h, px, d)| {
-                        let t: gdk::Texture = gdk::MemoryTexture::new(w as i32, h as i32, gdk::MemoryFormat::R8g8b8a8, &glib::Bytes::from_owned(px), (w * 4) as usize).upcast();
-                        (t, d)
-                    })
-                    .collect();
+                let Some(textures) = frames.filter(|f| !f.is_empty()) else { return };
                 let pic = picture(&textures[0].0);
                 ql.0.content.set_child(Some(&pic));
                 // Respect "reduce motion": show the first frame only.
@@ -496,7 +470,7 @@ impl QuickLook {
     // -------------------------------------------------------------- text
 
     fn text(&self, path: PathBuf, item: &FileItem) {
-        const MAX: usize = 2 * 1024 * 1024;
+        const MAX: usize = 1024 * 1024;
         let name = item.name();
         let ct = item.content_type();
         background(
@@ -504,32 +478,12 @@ impl QuickLook {
             move || preview::read_text(&path, MAX).ok(),
             move |ql, res| {
                 let Some((text, cut)) = res else { return };
-                let buffer = sourceview5::Buffer::new(None);
-                buffer.set_text(&text);
-                let lm = sourceview5::LanguageManager::default();
-                if let Some(lang) = lm.guess_language(Some(name.as_str()), Some(ct.as_str())) {
-                    buffer.set_language(Some(&lang));
-                    buffer.set_highlight_syntax(true);
-                }
-                let dark = adw::StyleManager::default().is_dark();
-                let schemes = sourceview5::StyleSchemeManager::default();
-                if let Some(s) = schemes.scheme(if dark { "Adwaita-dark" } else { "Adwaita" }) {
-                    buffer.set_style_scheme(Some(&s));
-                }
-                let view = sourceview5::View::with_buffer(&buffer);
-                view.set_editable(false);
-                view.set_cursor_visible(false);
-                view.set_monospace(true);
-                view.set_show_line_numbers(true);
-                view.set_top_margin(12);
-                view.set_bottom_margin(12);
-                view.set_left_margin(8);
-                view.upcast_ref::<gtk::Widget>().update_property(&[gtk::accessible::Property::Label(&format!("Contents of {name}"))]);
+                let view = text_view(&text, &name, &ct, false);
                 let scroll = gtk::ScrolledWindow::builder().child(&view).vexpand(true).build();
                 let b = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
                 b.append(&scroll);
                 if cut {
-                    b.append(&note("Showing the first 2 MB. Open the file to see all of it."));
+                    b.append(&note("Showing the first 1 MB. Open the file to see all of it."));
                 }
                 ql.0.content.set_child(Some(&b));
             },
@@ -637,6 +591,31 @@ impl QuickLook {
     }
 }
 
+/// A GIF's frames as pictures, with their delays in ms (made on the worker
+/// thread that decodes them: hundreds of frames were a pause on the UI's).
+fn gif_frames(path: &std::path::Path) -> Option<Vec<GifFrame>> {
+    use image::AnimationDecoder;
+    let f = std::io::BufReader::new(std::fs::File::open(path).ok()?);
+    let dec = image::codecs::gif::GifDecoder::new(f).ok()?;
+    let mut frames = Vec::new();
+    let mut bytes = 0usize;
+    for fr in dec.into_frames() {
+        let fr = fr.ok()?;
+        let (n, d) = fr.delay().numer_denom_ms();
+        let delay = n.checked_div(d).map_or(100, |v| v.max(20));
+        let buf = fr.into_buffer();
+        bytes += buf.len();
+        let (w, h) = (buf.width(), buf.height());
+        let t: gdk::Texture = gdk::MemoryTexture::new(w as i32, h as i32, gdk::MemoryFormat::R8g8b8a8, &glib::Bytes::from_owned(buf.into_raw()), (w * 4) as usize).upcast();
+        frames.push((t, delay));
+        // Huge animations: show what fits in memory.
+        if frames.len() >= 500 || bytes > 300 * 1024 * 1024 {
+            break;
+        }
+    }
+    Some(frames)
+}
+
 fn animate(ql: &QuickLook, pic: gtk::Picture, frames: Rc<Vec<(gdk::Texture, u32)>>, i: usize) {
     let delay = frames[i].1;
     let weak = Rc::downgrade(&ql.0);
@@ -653,55 +632,136 @@ fn animate(ql: &QuickLook, pic: gtk::Picture, frames: Rc<Vec<(gdk::Texture, u32)
 
 /// A model you can turn by dragging (double-click resets the view). Each
 /// frame is drawn on a worker thread; while dragging, smaller and without
-/// smoothing so it keeps up, then once more in full when you let go.
-fn model_view(model: tuck_core::model3d::Prepared) -> gtk::Widget {
+/// smoothing so it keeps up, then once more in full when you let go. Left
+/// alone, it turns slowly by itself.
+fn model_view(model: tuck_core::model3d::Prepared, compact: bool) -> gtk::Widget {
     use std::cell::Cell;
     use std::sync::Arc;
     use tuck_core::model3d::View;
+    /// How finely a frame is drawn: quick while dragging, full size while
+    /// spinning, full size with smooth edges when still
+    #[derive(Clone, Copy, PartialEq, PartialOrd)]
+    enum Detail {
+        Quick,
+        Spin,
+        Fine,
+    }
+    /// A slow turn, about 18 s a revolution, that waits this long after the
+    /// last drag or double-click
+    const SPIN: f32 = 0.35;
+    const RESUME_US: i64 = 3_000_000;
     struct State {
         view: Cell<View>,
         start: Cell<View>,
         busy: Cell<bool>,
-        again: Cell<Option<bool>>,
+        again: Cell<Option<Detail>>,
+        dragging: Cell<bool>,
+        /// Frame-clock time of the last touch (0: never touched)
+        touched: Cell<i64>,
+        /// When the spin (re)started and the turn it started from (time 0:
+        /// not spinning): each frame's turn comes from the clock, so the
+        /// speed stays even whatever a frame takes
+        spin_from: Cell<(i64, f32)>,
+        /// A spin frame's size: smaller while frames take too long
+        spin_px: Cell<u32>,
     }
     let tris = model.triangles();
     let model = Arc::new(model);
     let pic = gtk::Picture::builder().can_shrink(true).content_fit(gtk::ContentFit::Contain).hexpand(true).vexpand(true).css_classes(["ql-model"]).build();
     pic.set_cursor_from_name(Some("grab"));
     pic.update_property(&[gtk::accessible::Property::Label("3D model preview. Drag to turn it.")]);
-    let st = Rc::new(State { view: Cell::new(View::default()), start: Cell::new(View::default()), busy: Cell::new(false), again: Cell::new(None) });
-    // `fine`: full size with smooth edges (when still), else a quick frame.
-    fn draw(pic: &gtk::Picture, model: &Arc<tuck_core::model3d::Prepared>, st: &Rc<State>, fine: bool) {
+    let st = Rc::new(State {
+        view: Cell::new(View::default()),
+        start: Cell::new(View::default()),
+        busy: Cell::new(false),
+        again: Cell::new(None),
+        dragging: Cell::new(false),
+        touched: Cell::new(0),
+        spin_from: Cell::new((0, 0.0)),
+        spin_px: Cell::new(720),
+    });
+    fn draw(pic: &gtk::Picture, model: &Arc<tuck_core::model3d::Prepared>, st: &Rc<State>, detail: Detail) {
         if st.busy.get() {
-            // Remember the newest request; a fine one wins.
-            st.again.set(Some(fine || st.again.get().unwrap_or(false)));
+            // Remember the newest request; the finest one wins.
+            let want = st.again.get().map_or(detail, |d| if d > detail { d } else { detail });
+            st.again.set(Some(want));
             return;
         }
         st.busy.set(true);
         let (m, view) = (model.clone(), st.view.get());
-        let px = (if fine { 720 } else { 420 }) * pic.scale_factor().max(1) as u32;
+        let size = match detail {
+            Detail::Quick => 420,
+            Detail::Spin => st.spin_px.get(),
+            Detail::Fine => 720,
+        };
+        let px = size * pic.scale_factor().max(1) as u32;
+        let aa = if detail == Detail::Fine { 2 } else { 1 };
         let (tx, rx) = async_channel::bounded(1);
+        let started = std::time::Instant::now();
         std::thread::spawn(move || {
-            let _ = tx.send_blocking(m.render(view, px, px, if fine { 2 } else { 1 }));
+            let _ = tx.send_blocking(m.render(view, px, px, aa));
         });
         let (pic, model, st) = (pic.downgrade(), model.clone(), st.clone());
         glib::MainContext::default().spawn_local(async move {
             let Ok(rgba) = rx.recv().await else { return };
             st.busy.set(false);
+            // (a spin frame slower than two screen frames: the next smaller,
+            // one well inside one: larger again)
+            if detail == Detail::Spin {
+                let ms = started.elapsed().as_millis();
+                let s = st.spin_px.get();
+                st.spin_px.set(if ms > 30 { (s * 6 / 7).max(320) } else if ms < 12 { (s * 8 / 7).min(720) } else { s });
+            }
             let Some(pic) = pic.upgrade() else { return };
             let tex = gdk::MemoryTexture::new(px as i32, px as i32, gdk::MemoryFormat::R8g8b8a8, &glib::Bytes::from_owned(rgba), px as usize * 4);
             pic.set_paintable(Some(&tex));
-            if let Some(fine) = st.again.take() {
-                draw(&pic, &model, &st, fine);
+            if let Some(d) = st.again.take() {
+                draw(&pic, &model, &st, d);
             }
         });
     }
-    draw(&pic, &model, &st, true);
+    draw(&pic, &model, &st, Detail::Fine);
+    // The spin: a step each frame while shown, unless held, touched in the
+    // last few seconds, or motion is reduced (a frame still being drawn
+    // makes the next step wait, so a heavy model turns in larger steps)
+    {
+        let (st, m) = (st.clone(), model.clone());
+        pic.add_tick_callback(move |p, clock| {
+            let now = clock.frame_time();
+            let animations = gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations());
+            let resting = st.touched.get() != 0 && now - st.touched.get() < RESUME_US;
+            if st.dragging.get() || resting || !animations {
+                if st.spin_from.get().0 != 0 {
+                    st.spin_from.set((0, 0.0));
+                    // the still frame, smooth again
+                    if !st.dragging.get() {
+                        draw(p, &m, &st, Detail::Fine);
+                    }
+                }
+                return glib::ControlFlow::Continue;
+            }
+            if st.busy.get() {
+                return glib::ControlFlow::Continue;
+            }
+            let v = st.view.get();
+            if st.spin_from.get().0 == 0 {
+                st.spin_from.set((now, v.yaw));
+            }
+            let (t0, yaw0) = st.spin_from.get();
+            st.view.set(View { yaw: yaw0 + SPIN * (now - t0) as f32 / 1e6, ..v });
+            draw(p, &m, &st, Detail::Spin);
+            glib::ControlFlow::Continue
+        });
+    }
+    let touch = |st: &State, p: &gtk::Picture| {
+        st.touched.set(p.frame_clock().map_or(glib::monotonic_time(), |c| c.frame_time()).max(1));
+    };
     let drag = gtk::GestureDrag::new();
     {
         let st = st.clone();
         let p = pic.clone();
         drag.connect_drag_begin(move |_, _, _| {
+            st.dragging.set(true);
             st.start.set(st.view.get());
             p.set_cursor_from_name(Some("grabbing"));
         });
@@ -711,14 +771,16 @@ fn model_view(model: tuck_core::model3d::Prepared) -> gtk::Widget {
         drag.connect_drag_update(move |_, dx, dy| {
             let s = st.start.get();
             st.view.set(View { yaw: s.yaw + dx as f32 * 0.01, pitch: (s.pitch + dy as f32 * 0.01).clamp(-1.55, 1.55) });
-            draw(&p, &m, &st, false);
+            draw(&p, &m, &st, Detail::Quick);
         });
     }
     {
         let (st, p, m) = (st.clone(), pic.clone(), model.clone());
         drag.connect_drag_end(move |_, _, _| {
+            st.dragging.set(false);
+            touch(&st, &p);
             p.set_cursor_from_name(Some("grab"));
-            draw(&p, &m, &st, true);
+            draw(&p, &m, &st, Detail::Fine);
         });
     }
     pic.add_controller(drag);
@@ -728,16 +790,179 @@ fn model_view(model: tuck_core::model3d::Prepared) -> gtk::Widget {
         click.connect_pressed(move |_, n, _, _| {
             if n == 2 {
                 st.view.set(View::default());
-                draw(&p, &m, &st, true);
+                touch(&st, &p);
+                draw(&p, &m, &st, Detail::Fine);
             }
         });
     }
     pic.add_controller(click);
+    if compact {
+        return pic.upcast();
+    }
     let b = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).margin_top(12).margin_bottom(12).margin_start(12).margin_end(12).build();
     b.append(&pic);
     let tris = if tris == 1 { "1 triangle".to_string() } else { format!("{} triangles", tris) };
     b.append(&note(&format!("Drag to turn · double-click to reset · {tris}")));
     b.upcast()
+}
+
+/// A read-only view of `text`, highlighted as its kind, in Flamingo's
+/// style (`textstyle`). `compact`: the information panel's (no line
+/// numbers, smaller margins).
+fn text_view(text: &str, name: &str, content_type: &str, compact: bool) -> sourceview5::View {
+    let buffer = sourceview5::Buffer::new(None);
+    buffer.set_text(text);
+    // (highlighting a big file, or one long line, as minified code has,
+    // holds the window up: those show plain)
+    let light = text.len() <= 512 * 1024 && text.lines().all(|l| l.len() <= 4000);
+    let lm = sourceview5::LanguageManager::default();
+    if light && let Some(lang) = lm.guess_language(Some(name), Some(content_type)) {
+        buffer.set_language(Some(&lang));
+        buffer.set_highlight_syntax(true);
+    }
+    if let Some(s) = crate::textstyle::scheme() {
+        buffer.set_style_scheme(Some(&s));
+    }
+    let view = sourceview5::View::with_buffer(&buffer);
+    view.set_editable(false);
+    view.set_cursor_visible(false);
+    view.set_monospace(true);
+    view.set_show_line_numbers(!compact);
+    let m = if compact { 8 } else { 12 };
+    view.set_top_margin(m);
+    view.set_bottom_margin(m);
+    view.set_left_margin(8);
+    view.set_right_margin(if compact { 8 } else { 0 });
+    if compact {
+        view.add_css_class("info-text");
+    }
+    view.upcast_ref::<gtk::Widget>().update_property(&[gtk::accessible::Property::Label(&format!("Contents of {name}"))]);
+    view
+}
+
+// ------------------------------------------------- the information panel
+
+/// What the information panel shows in place of the icon: Quick Look's
+/// preview, sized for the panel, for the kinds it draws as a picture
+/// (images, GIFs, PDFs' first page, 3D models, video, audio, and the
+/// start of a text file). False for
+/// other kinds, which keep their icon. `ready` gets the preview once it is
+/// loaded (with the media stream to pause when it goes), on the UI thread.
+pub fn panel_preview(item: &FileItem, ready: impl FnOnce(gtk::Widget, Option<gtk::MediaStream>) + 'static) -> bool {
+    let Some(path) = item.path().filter(|_| !item.is_dir()) else { return false };
+    let kind = preview::classify(&path, &item.content_type(), false);
+    let later = |work: Box<dyn FnOnce() -> Option<PanelLoad> + Send>, ready: Box<dyn FnOnce(gtk::Widget, Option<gtk::MediaStream>)>| {
+        let (tx, rx) = async_channel::bounded(1);
+        std::thread::spawn(move || {
+            let _ = tx.send_blocking(work());
+        });
+        glib::MainContext::default().spawn_local(async move {
+            if let Ok(Some(load)) = rx.recv().await {
+                ready(load.widget(), None);
+            }
+        });
+    };
+    match kind {
+        Kind::Image | Kind::Svg => later(Box::new(move || gdk::Texture::from_filename(&path).ok().map(PanelLoad::Texture)), Box::new(ready)),
+        Kind::Pdf => later(
+            Box::new(move || crate::pdf::render(&path, 0, 600).map(|p| PanelLoad::Page(p.texture()))),
+            Box::new(ready),
+        ),
+        Kind::Gif => later(Box::new(move || gif_frames(&path).filter(|f| !f.is_empty()).map(PanelLoad::Frames)), Box::new(ready)),
+        Kind::Model if crate::addons_ui::enabled(tuck_core::addons::MODEL_VIEWER) => later(
+            Box::new(move || tuck_core::model3d::load(&path).ok().map(|m| PanelLoad::Model(tuck_core::model3d::Prepared::new(m)))),
+            Box::new(ready),
+        ),
+        Kind::Video => {
+            // (a moving picture: muted and looping; its controls unmute it)
+            let media = gtk::MediaFile::for_file(&item.target());
+            media.set_loop(true);
+            media.set_muted(true);
+            let stream: gtk::MediaStream = media.upcast();
+            // ("panel-fill": takes the preview's whole height, which the
+            // panel sets; pictures take only what their shape needs)
+            let v = gtk::Video::builder().media_stream(&stream).hexpand(true).css_classes(["panel-fill"]).build();
+            if gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations()) {
+                stream.play();
+            }
+            ready(v.upcast(), Some(stream));
+        }
+        Kind::Text | Kind::Markdown => {
+            let (name, ct) = (item.name(), item.content_type());
+            let (tx, rx) = async_channel::bounded(1);
+            std::thread::spawn(move || {
+                let _ = tx.send_blocking(preview::read_text(&path, 64 * 1024).ok());
+            });
+            glib::MainContext::default().spawn_local(async move {
+                if let Ok(Some((text, _))) = rx.recv().await {
+                    let view = text_view(&text, &name, &ct, true);
+                    // ("panel-fill": the preview's whole height, scrolled)
+                    let scroll = gtk::ScrolledWindow::builder().child(&view).hscrollbar_policy(gtk::PolicyType::Automatic).css_classes(["panel-fill", "info-text-frame"]).build();
+                    ready(scroll.upcast(), None);
+                }
+            });
+        }
+        Kind::Audio => {
+            // (plays only when asked)
+            let stream: gtk::MediaStream = gtk::MediaFile::for_file(&item.target()).upcast();
+            let b = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).build();
+            b.append(&gtk::Image::builder().gicon(&item.icon()).pixel_size(128).css_classes(["info-icon"]).build());
+            b.append(&gtk::MediaControls::new(Some(&stream)));
+            ready(b.upcast(), Some(stream));
+        }
+        _ => return false,
+    }
+    true
+}
+
+
+enum PanelLoad {
+    Texture(gdk::Texture),
+    Page(gdk::Texture),
+    Frames(Vec<GifFrame>),
+    Model(tuck_core::model3d::Prepared),
+}
+
+impl PanelLoad {
+    fn widget(self) -> gtk::Widget {
+        let pic = |t: &gdk::Texture| {
+            let p = gtk::Picture::for_paintable(t);
+            p.set_can_shrink(true);
+            p.set_content_fit(gtk::ContentFit::Contain);
+            p
+        };
+        match self {
+            PanelLoad::Texture(t) => pic(&t).upcast(),
+            PanelLoad::Page(t) => {
+                let p = pic(&t);
+                p.add_css_class("pdf-page");
+                p.upcast()
+            }
+            PanelLoad::Frames(textures) => {
+                let p = pic(&textures[0].0);
+                if textures.len() > 1 && gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations()) {
+                    play_frames(p.downgrade(), Rc::new(textures), 0);
+                }
+                p.upcast()
+            }
+            PanelLoad::Model(m) => {
+                let w = model_view(m, true);
+                w.set_vexpand(false);
+                w.add_css_class("panel-fill");
+                w
+            }
+        }
+    }
+}
+
+/// A GIF's frames, for as long as the picture lives.
+fn play_frames(pic: glib::WeakRef<gtk::Picture>, frames: Rc<Vec<(gdk::Texture, u32)>>, i: usize) {
+    glib::timeout_add_local_once(Duration::from_millis(frames[i].1 as u64), move || {
+        let Some(p) = pic.upgrade() else { return };
+        let next = (i + 1) % frames.len();
+        p.set_paintable(Some(&frames[next].0));
+        play_frames(pic, frames, next);
+    });
 }
 
 fn picture(t: &gdk::Texture) -> gtk::Widget {

@@ -79,9 +79,12 @@ impl Breadcrumb {
         let completion_cell = gtk::CellRendererText::builder().xpad(6).build();
         #[allow(deprecated)]
         {
-            completion.pack_start(&completion_cell, false);
-            completion.add_attribute(&completion_cell, "text", 0);
+            // (set_text_column packs a text cell of its own: without
+            // clearing it, each path showed twice on its row)
             completion.set_text_column(0);
+            completion.clear();
+            completion.pack_start(&completion_cell, true);
+            completion.add_attribute(&completion_cell, "text", 0);
             entry.set_completion(Some(&completion));
         }
         let stack = gtk::Stack::builder()
@@ -193,9 +196,13 @@ impl Breadcrumb {
         }
         let home = paths::home();
         let segments: Vec<(String, gio::File)> = match file.path() {
-            Some(p) => paths::breadcrumbs(&p, &home)
+            // (an archive opened as a folder shows under its own path)
+            Some(p) => paths::breadcrumbs(&crate::archives_ui::shown_path(&p).unwrap_or(p), &home)
                 .into_iter()
-                .map(|c| (c.label, gio::File::for_path(c.path)))
+                .map(|c| {
+                    let real = crate::archives_ui::working_path(&c.path).unwrap_or(c.path);
+                    (c.label, gio::File::for_path(real))
+                })
                 .collect(),
             None => remote_segments(file),
         };
@@ -293,7 +300,7 @@ impl Breadcrumb {
             .borrow()
             .as_ref()
             .map(|f| match f.path() {
-                Some(p) => paths::display(&p, &paths::home()),
+                Some(p) => paths::display(&crate::archives_ui::shown_path(&p).unwrap_or(p), &paths::home()),
                 None => f.uri().to_string(),
             })
             .unwrap_or_default();
@@ -310,8 +317,11 @@ impl Breadcrumb {
         self.0.stack.set_visible_child_name("crumbs");
     }
 
+    /// The folder shown, as typed paths read it (inside an archive opened
+    /// as a folder: under the archive's path)
     fn cwd(&self) -> std::path::PathBuf {
-        self.0.current.borrow().as_ref().and_then(|f| f.path()).unwrap_or_else(paths::home)
+        let p = self.0.current.borrow().as_ref().and_then(|f| f.path()).unwrap_or_else(paths::home);
+        crate::archives_ui::shown_path(&p).unwrap_or(p)
     }
 
     fn submit(&self, text: &str) {
@@ -323,7 +333,8 @@ impl Breadcrumb {
         let file = if text.contains("://") && !text.starts_with("file://") {
             gio::File::for_uri(text)
         } else {
-            gio::File::for_path(paths::expand_input(text, &self.cwd(), &paths::home()))
+            let p = paths::expand_input(text, &self.cwd(), &paths::home());
+            gio::File::for_path(crate::archives_ui::working_path(&p).unwrap_or(p))
         };
         let is_local = file.path().is_some();
         if is_local {
@@ -370,6 +381,7 @@ impl Breadcrumb {
             None => ("", typed.as_str()),
         };
         let dir = if typed_dir.is_empty() { self.cwd() } else { paths::expand_input(typed_dir, &self.cwd(), &paths::home()) };
+        let dir = crate::archives_ui::working_path(&dir).unwrap_or(dir);
         let hidden = prefix.starts_with('.');
         let key = (dir.clone(), hidden);
         if self.0.completed.borrow().as_ref() != Some(&key) {
@@ -416,6 +428,7 @@ impl Breadcrumb {
         }
         let expanded = paths::expand_input(&typed, &self.cwd(), &paths::home());
         // expand_input normalizes away a trailing slash; keep the intent.
+        let expanded = crate::archives_ui::working_path(&expanded).unwrap_or(expanded);
         let expanded = if typed.ends_with('/') { expanded.join("") } else { expanded };
         if let Some(done) = paths::complete(&typed, Path::new(&expanded), false) {
             self.0.entry.set_text(&done);

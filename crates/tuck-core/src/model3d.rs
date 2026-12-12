@@ -3,13 +3,66 @@
 //! FBX or Blender (.blend, see `blend`) file and draw them with a small software renderer (flat shading,
 //! depth buffer, supersampled edges). No GPU or extra libraries needed, so
 //! it works the same for thumbnails on worker threads and in Quick Look.
+//! Surfaces show their base colour (albedo): a glTF material's base colour
+//! texture and factor, an OBJ's `.mtl` `map_Kd` and `Kd`; others are clay.
 
 use std::path::Path;
+
+use rayon::prelude::*;
 
 #[derive(Debug, Default, Clone)]
 pub struct Mesh {
     pub positions: Vec<[f32; 3]>,
     pub triangles: Vec<[u32; 3]>,
+    /// Each triangle's corners' texture coordinates (origin top left, as
+    /// images), beside `triangles`; empty when the model has none.
+    pub tri_uvs: Vec<[[f32; 2]; 3]>,
+    /// Each triangle's material, beside `triangles` (an index into
+    /// `materials`); empty: none.
+    pub tri_materials: Vec<u32>,
+    pub materials: Vec<Material>,
+}
+
+/// A surface's base colour: a colour (sRGB, 0–1), times a texture's.
+#[derive(Debug, Clone)]
+pub struct Material {
+    pub color: [f32; 3],
+    pub texture: Option<std::sync::Arc<Texture>>,
+}
+
+/// An RGBA picture, rows from the top.
+#[derive(Debug)]
+pub struct Texture {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+impl Texture {
+    /// Decoded from a file's bytes (PNG, JPEG…); big ones made smaller.
+    pub fn decode(bytes: &[u8]) -> Option<Texture> {
+        let img = image::load_from_memory(bytes).ok()?;
+        const MAX: u32 = 2048;
+        let img = if img.width() > MAX || img.height() > MAX { img.resize(MAX, MAX, image::imageops::FilterType::Triangle) } else { img };
+        let rgba = img.into_rgba8();
+        Some(Texture { width: rgba.width(), height: rgba.height(), rgba: rgba.into_raw() })
+    }
+
+    /// The colour at (u, v), repeating outside 0–1 (nearest texel).
+    fn sample(&self, u: f32, v: f32) -> [f32; 3] {
+        let x = ((u - u.floor()) * self.width as f32) as u32 % self.width.max(1);
+        let y = ((v - v.floor()) * self.height as f32) as u32 % self.height.max(1);
+        let i = (y as usize * self.width as usize + x as usize) * 4;
+        match self.rgba.get(i..i + 3) {
+            Some(p) => [f32::from(p[0]) / 255.0, f32::from(p[1]) / 255.0, f32::from(p[2]) / 255.0],
+            None => [1.0; 3],
+        }
+    }
+}
+
+/// glTF's base colour factor is linear; the textures and the screen, sRGB.
+pub(crate) fn to_srgb(c: f32) -> f32 {
+    if c <= 0.003_130_8 { c * 12.92 } else { 1.055 * c.max(0.0).powf(1.0 / 2.4) - 0.055 }
 }
 
 pub const EXTENSIONS: &[&str] = &["glb", "gltf", "obj", "stl", "fbx", "blend"];
@@ -33,7 +86,7 @@ pub fn load(path: &Path) -> Result<Mesh, String> {
     }
     let mesh = match ext_of(path).as_str() {
         "glb" | "gltf" => gltf_mesh(path)?,
-        "obj" => obj_mesh(&std::fs::read_to_string(path).map_err(|e| e.to_string())?),
+        "obj" => obj_mesh_in(&std::fs::read_to_string(path).map_err(|e| e.to_string())?, path.parent()),
         "stl" => stl_mesh(&std::fs::read(path).map_err(|e| e.to_string())?)?,
         "fbx" => fbx_mesh(&std::fs::read(path).map_err(|e| e.to_string())?)?,
         "blend" => crate::blend::Blend::open(path)?.mesh()?,
@@ -47,10 +100,23 @@ pub fn load(path: &Path) -> Result<Mesh, String> {
 
 // ------------------------------------------------------------------- OBJ
 
-/// Vertices and faces (polygons become fans); everything else is ignored.
+/// Vertices and faces (polygons become fans), without materials.
 pub fn obj_mesh(text: &str) -> Mesh {
+    obj_mesh_in(text, None)
+}
+
+/// An OBJ with its texture coordinates and, from the `.mtl` files beside it
+/// in `dir`, each material's `Kd` and `map_Kd`.
+pub fn obj_mesh_in(text: &str, dir: Option<&Path>) -> Mesh {
     let mut m = Mesh::default();
-    let mut face: Vec<u32> = Vec::new();
+    let mut uvs: Vec<[f32; 2]> = Vec::new();
+    let mut face: Vec<(u32, Option<u32>)> = Vec::new();
+    let mut libraries: Vec<String> = Vec::new();
+    let mut names: Vec<String> = Vec::new();
+    let mut current: Option<u32> = None;
+    let mut any_uv = false;
+    let mut corner_uvs: Vec<[[f32; 2]; 3]> = Vec::new();
+    let mut mats: Vec<u32> = Vec::new();
     for line in text.lines() {
         let mut it = line.split_whitespace();
         match it.next() {
@@ -60,26 +126,111 @@ pub fn obj_mesh(text: &str) -> Mesh {
                     m.positions.push([x, y, z]);
                 }
             }
+            Some("vt") => {
+                let v: Vec<f32> = it.take(2).filter_map(|s| s.parse().ok()).collect();
+                // (OBJ's v counts up from the bottom; pictures' rows down)
+                uvs.push(match v[..] {
+                    [u, v] => [u, 1.0 - v],
+                    [u] => [u, 1.0],
+                    _ => [0.0, 0.0],
+                });
+            }
+            Some("mtllib") => libraries.push(line.trim_start()["mtllib".len()..].trim().to_string()),
+            Some("usemtl") => {
+                let name = line.trim_start()["usemtl".len()..].trim().to_string();
+                current = Some(match names.iter().position(|n| *n == name) {
+                    Some(i) => i as u32,
+                    None => {
+                        names.push(name);
+                        names.len() as u32 - 1
+                    }
+                });
+            }
             Some("f") => {
                 face.clear();
-                let n = m.positions.len() as i64;
-                for tok in it {
-                    // "7", "7/1", "7//3", "-1/…": the first number, 1-based or relative.
-                    let Some(i) = tok.split('/').next().and_then(|s| s.parse::<i64>().ok()) else { continue };
+                let (n, nt) = (m.positions.len() as i64, uvs.len() as i64);
+                let index = |s: Option<&str>, n: i64| -> Option<u32> {
+                    let i = s?.parse::<i64>().ok()?;
                     let i = if i < 0 { n + i } else { i - 1 };
-                    if (0..n).contains(&i) {
-                        face.push(i as u32);
-                    }
+                    (0..n).contains(&i).then_some(i as u32)
+                };
+                for tok in it {
+                    // "7", "7/1", "7//3", "-1/…": 1-based or relative.
+                    let mut parts = tok.split('/');
+                    let Some(v) = index(parts.next(), n) else { continue };
+                    face.push((v, index(parts.next(), nt)));
                 }
                 for k in 1..face.len().saturating_sub(1) {
-                    m.triangles.push([face[0], face[k], face[k + 1]]);
+                    let corners = [face[0], face[k], face[k + 1]];
+                    m.triangles.push([corners[0].0, corners[1].0, corners[2].0]);
+                    let uv = |c: (u32, Option<u32>)| c.1.and_then(|i| uvs.get(i as usize).copied());
+                    let t = [uv(corners[0]), uv(corners[1]), uv(corners[2])];
+                    any_uv |= t.iter().all(Option::is_some);
+                    corner_uvs.push(t.map(|c| c.unwrap_or([0.0, 0.0])));
+                    mats.push(current.unwrap_or(u32::MAX));
                 }
             }
             _ => {}
         }
     }
+    if any_uv {
+        m.tri_uvs = corner_uvs;
+    }
+    // Materials: from the libraries beside the model (never elsewhere)
+    let (Some(dir), false) = (dir, names.is_empty()) else { return m };
+    let mut found: std::collections::HashMap<String, Material> = std::collections::HashMap::new();
+    for lib in &libraries {
+        let Some(text) = beside(dir, lib).and_then(|p| std::fs::read_to_string(p).ok()) else { continue };
+        let mut name = String::new();
+        for line in text.lines() {
+            let line = line.trim();
+            let mut it = line.split_whitespace();
+            match it.next() {
+                Some("newmtl") => {
+                    name = line["newmtl".len()..].trim().to_string();
+                    found.entry(name.clone()).or_insert(Material { color: [0.8; 3], texture: None });
+                }
+                Some("Kd") => {
+                    let c: Vec<f32> = it.take(3).filter_map(|s| s.parse().ok()).collect();
+                    if let (&[r, g, b], Some(mat)) = (c.as_slice(), found.get_mut(&name)) {
+                        mat.color = [r, g, b];
+                    }
+                }
+                Some("map_Kd") => {
+                    // (options first: "-s 1 1 1 file.png"; the file is last)
+                    let file = line["map_Kd".len()..].trim();
+                    let file = if file.starts_with('-') { file.split_whitespace().last().unwrap_or(file) } else { file };
+                    let tex = beside(dir, file).and_then(|p| std::fs::read(p).ok()).and_then(|b| Texture::decode(&b));
+                    if let (Some(t), Some(mat)) = (tex, found.get_mut(&name)) {
+                        mat.texture = Some(std::sync::Arc::new(t));
+                        // (a textured surface shows its texture as it is)
+                        mat.color = [1.0; 3];
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let clay = Material { color: CLAY, texture: None };
+    m.materials = names.iter().map(|n| found.get(n).cloned().unwrap_or_else(|| clay.clone())).collect();
+    m.materials.push(clay);
+    let none = m.materials.len() as u32 - 1;
+    m.tri_materials = mats.into_iter().map(|i| if i == u32::MAX { none } else { i }).collect();
     m
 }
+
+/// `name` in `dir` (with "\\" as "/"), if it stays inside it and exists.
+fn beside(dir: &Path, name: &str) -> Option<std::path::PathBuf> {
+    let name = name.replace('\\', "/");
+    if name.split('/').any(|c| c == "..") || name.starts_with('/') {
+        return None;
+    }
+    let p = dir.join(&name);
+    p.is_file().then_some(p)
+}
+
+/// The clay colour of a surface without a material (sRGB, 0–1).
+pub(crate) const CLAY: [f32; 3] = [205.0 / 255.0, 210.0 / 255.0, 222.0 / 255.0];
 
 // ------------------------------------------------------------------- STL
 
@@ -142,6 +293,45 @@ fn gltf_mesh(path: &Path) -> Result<Mesh, String> {
         buffers.push(data);
     }
     let mut m = Mesh::default();
+    // Materials: each one's base colour factor and texture (index + 1 into
+    // `materials`; 0 is the default material, clay)
+    let mut textures: std::collections::HashMap<usize, Option<std::sync::Arc<Texture>>> = std::collections::HashMap::new();
+    let mut texture = |t: gltf::Texture| -> Option<std::sync::Arc<Texture>> {
+        let img = t.source();
+        textures
+            .entry(img.index())
+            .or_insert_with(|| {
+                let bytes = match img.source() {
+                    gltf::image::Source::View { view, .. } => {
+                        let b = buffers.get(view.buffer().index())?;
+                        b.get(view.offset()..view.offset() + view.length())?.to_vec()
+                    }
+                    gltf::image::Source::Uri { uri, .. } => match uri.strip_prefix("data:") {
+                        Some(rest) => {
+                            use base64::Engine;
+                            base64::engine::general_purpose::STANDARD.decode(rest.split_once(";base64,")?.1).ok()?
+                        }
+                        None => std::fs::read(beside(dir, &percent_decode(uri))?).ok()?,
+                    },
+                };
+                Texture::decode(&bytes).map(std::sync::Arc::new)
+            })
+            .clone()
+    };
+    m.materials.push(Material { color: CLAY, texture: None });
+    let mut tex_coords_of: Vec<u32> = vec![0];
+    for mat in g.materials() {
+        let pbr = mat.pbr_metallic_roughness();
+        let f = pbr.base_color_factor();
+        let tex = pbr.base_color_texture();
+        let t = tex.as_ref().and_then(|t| texture(t.texture()));
+        let color = [to_srgb(f[0]), to_srgb(f[1]), to_srgb(f[2])];
+        // (plain white without a texture: clay, as a model with none)
+        let color = if t.is_none() && color.iter().all(|&c| c > 0.99) { CLAY } else { color };
+        m.materials.push(Material { color, texture: t });
+        tex_coords_of.push(tex.map_or(0, |t| t.tex_coord()));
+    }
+    let mut any_uv = false;
     let mut add = |mesh: gltf::Mesh, xf: &[[f32; 4]; 4]| {
         for p in mesh.primitives() {
             if p.mode() != gltf::mesh::Mode::Triangles {
@@ -152,12 +342,22 @@ fn gltf_mesh(path: &Path) -> Result<Mesh, String> {
             let base = m.positions.len() as u32;
             m.positions.extend(pos.map(|v| transform(xf, v)));
             let count = m.positions.len() as u32 - base;
+            let before = m.triangles.len();
             match reader.read_indices() {
                 Some(idx) => {
                     let idx: Vec<u32> = idx.into_u32().collect();
                     m.triangles.extend(idx.as_chunks::<3>().0.iter().filter(|t| t.iter().all(|&i| i < count)).map(|t| [base + t[0], base + t[1], base + t[2]]));
                 }
                 None => m.triangles.extend((0..count / 3).map(|i| [base + i * 3, base + i * 3 + 1, base + i * 3 + 2])),
+            }
+            let material = p.material().index().map_or(0, |i| i as u32 + 1);
+            let set = tex_coords_of.get(material as usize).copied().unwrap_or(0);
+            let uv: Vec<[f32; 2]> = reader.read_tex_coords(set).map(|t| t.into_f32().collect()).unwrap_or_default();
+            any_uv |= !uv.is_empty();
+            for t in &m.triangles[before..] {
+                let at = |i: u32| uv.get((i - base) as usize).copied().unwrap_or([0.0, 0.0]);
+                m.tri_uvs.push([at(t[0]), at(t[1]), at(t[2])]);
+                m.tri_materials.push(material);
             }
         }
     };
@@ -184,6 +384,9 @@ fn gltf_mesh(path: &Path) -> Result<Mesh, String> {
                 add(mesh, &IDENTITY);
             }
         }
+    }
+    if !any_uv {
+        m.tri_uvs.clear();
     }
     Ok(m)
 }
@@ -362,6 +565,9 @@ impl Default for View {
 pub struct Prepared {
     pos: Vec<[f32; 3]>,
     tris: Vec<[u32; 3]>,
+    tri_uvs: Vec<[[f32; 2]; 3]>,
+    tri_materials: Vec<u32>,
+    materials: Vec<Material>,
 }
 
 impl Prepared {
@@ -378,7 +584,11 @@ impl Prepared {
         let r = mesh.positions.iter().filter(|p| p.iter().all(|c| c.is_finite())).map(|p| (0..3).map(|k| (p[k] - c[k]).powi(2)).sum::<f32>()).fold(0.0f32, f32::max).sqrt();
         let s = if r > 0.0 && r.is_finite() { 1.0 / r } else { 1.0 };
         let pos = mesh.positions.iter().map(|p| [(p[0] - c[0]) * s, (p[1] - c[1]) * s, (p[2] - c[2]) * s]).collect();
-        Prepared { pos, tris: mesh.triangles }
+        // (the per-triangle lists only when they match the triangles)
+        let n = mesh.triangles.len();
+        let tri_uvs = if mesh.tri_uvs.len() == n { mesh.tri_uvs } else { Vec::new() };
+        let tri_materials = if mesh.tri_materials.len() == n && !mesh.materials.is_empty() { mesh.tri_materials } else { Vec::new() };
+        Prepared { pos, tris: mesh.triangles, tri_uvs, tri_materials, materials: mesh.materials }
     }
 
     pub fn triangles(&self) -> usize {
@@ -388,6 +598,10 @@ impl Prepared {
     /// RGBA pixels (straight alpha, transparent background). `ssaa` 2 draws
     /// at twice the size and averages, for smooth edges.
     pub fn render(&self, view: View, width: u32, height: u32, ssaa: u32) -> Vec<u8> {
+        render_pool().install(|| self.render_now(view, width, height, ssaa))
+    }
+
+    fn render_now(&self, view: View, width: u32, height: u32, ssaa: u32) -> Vec<u8> {
         let ssaa = ssaa.clamp(1, 3);
         let (w, h) = ((width * ssaa) as usize, (height * ssaa) as usize);
         let (sy, cy) = view.yaw.sin_cos();
@@ -397,7 +611,7 @@ impl Prepared {
         // Rotate, then project orthographically: x right, y down, z toward the viewer.
         let screen: Vec<[f32; 3]> = self
             .pos
-            .iter()
+            .par_iter()
             .map(|p| {
                 let x = p[0] * cy + p[2] * sy;
                 let z = -p[0] * sy + p[2] * cy;
@@ -407,62 +621,93 @@ impl Prepared {
                 [ox + x * scale, oy - y2 * scale, z2 * scale]
             })
             .collect();
-        let mut depth = vec![f32::NEG_INFINITY; w * h];
-        let mut shade = vec![0u8; w * h];
+        // Each triangle's corners, shade and area, once; then the picture in
+        // horizontal bands, one per worker, each drawing the triangles that
+        // cross it (the same pixels as one pass, several times as fast)
         let light = normalize([-0.35, 0.55, 0.75]);
-        for t in &self.tris {
-            let (Some(a), Some(b), Some(c)) = (screen.get(t[0] as usize), screen.get(t[1] as usize), screen.get(t[2] as usize)) else { continue };
-            // Face normal in view space (screen y points down, so flip it).
-            let u = [b[0] - a[0], -(b[1] - a[1]), b[2] - a[2]];
-            let v = [c[0] - a[0], -(c[1] - a[1]), c[2] - a[2]];
-            let n = normalize([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]);
-            // Both sides lit: many models have flipped or open faces.
-            let diffuse = (n[0] * light[0] + n[1] * light[1] + n[2] * light[2]).abs();
-            let facing = n[2].abs();
-            let lum = (0.28 + 0.62 * diffuse + 0.10 * facing).min(1.0);
-            let lum = (lum * 254.0) as u8 + 1; // 0 means empty
-            let area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-            if area.abs() < 1e-12 || !area.is_finite() {
-                continue;
-            }
-            let minx = a[0].min(b[0]).min(c[0]).floor().max(0.0) as usize;
-            let maxx = (a[0].max(b[0]).max(c[0]).ceil() as isize).min(w as isize - 1);
-            let miny = a[1].min(b[1]).min(c[1]).floor().max(0.0) as usize;
-            let maxy = (a[1].max(b[1]).max(c[1]).ceil() as isize).min(h as isize - 1);
-            if maxx < 0 || maxy < 0 {
-                continue;
-            }
-            for py in miny..=maxy as usize {
-                let fy = py as f32 + 0.5;
-                for px in minx..=maxx as usize {
-                    let fx = px as f32 + 0.5;
-                    let w0 = ((b[0] - fx) * (c[1] - fy) - (b[1] - fy) * (c[0] - fx)) / area;
-                    let w1 = ((c[0] - fx) * (a[1] - fy) - (c[1] - fy) * (a[0] - fx)) / area;
-                    let w2 = 1.0 - w0 - w1;
-                    if w0 < 0.0 || w1 < 0.0 || w2 < 0.0 {
-                        continue;
-                    }
-                    let z = w0 * a[2] + w1 * b[2] + w2 * c[2];
-                    let i = py * w + px;
-                    if z > depth[i] {
-                        depth[i] = z;
-                        shade[i] = lum;
+        let tris: Vec<ScreenTri> = self
+            .tris
+            .par_iter()
+            .enumerate()
+            .filter_map(|(k, t)| {
+                let (a, b, c) = (*screen.get(t[0] as usize)?, *screen.get(t[1] as usize)?, *screen.get(t[2] as usize)?);
+                // Face normal in view space (screen y points down, so flip it).
+                let u = [b[0] - a[0], -(b[1] - a[1]), b[2] - a[2]];
+                let v = [c[0] - a[0], -(c[1] - a[1]), c[2] - a[2]];
+                let n = normalize([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]);
+                // Both sides lit: many models have flipped or open faces.
+                let diffuse = (n[0] * light[0] + n[1] * light[1] + n[2] * light[2]).abs();
+                let facing = n[2].abs();
+                let lum = (0.28 + 0.62 * diffuse + 0.10 * facing).min(1.0);
+                let lum = (lum * 254.0) as u8 + 1; // 0 means empty
+                let area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+                (area.abs() >= 1e-12 && area.is_finite()).then_some((a, b, c, lum, area, k as u32))
+            })
+            .collect();
+        let mut depth = vec![f32::NEG_INFINITY; w * h];
+        // each sample's lit colour, 0xRRGGBB with the top byte set (0: empty)
+        let mut shade = vec![0u32; w * h];
+        let rows = h.div_ceil(rayon::current_num_threads().max(1) * 4).max(1);
+        depth.par_chunks_mut(rows * w).zip(shade.par_chunks_mut(rows * w)).enumerate().for_each(|(band, (depth, shade))| {
+            let (top, bottom) = (band * rows, band * rows + depth.len() / w);
+            for &(a, b, c, lum, area, k) in &tris {
+                let light = f32::from(lum - 1) / 254.0;
+                let material = self.tri_materials.get(k as usize).and_then(|&i| self.materials.get(i as usize));
+                let uv = self.tri_uvs.get(k as usize);
+                let base = material.map_or(CLAY, |m| m.color);
+                let texture = material.and_then(|m| m.texture.as_deref()).filter(|_| uv.is_some());
+                let byte = |v: f32| ((v * light).clamp(0.0, 1.0) * 255.0) as u32;
+                let pack = |c: [f32; 3]| 0xFF00_0000 | byte(c[0]) << 16 | byte(c[1]) << 8 | byte(c[2]);
+                let flat = pack(base);
+                let miny = (a[1].min(b[1]).min(c[1]).floor().max(0.0) as usize).max(top);
+                let maxy = ((a[1].max(b[1]).max(c[1]).ceil() as isize).min(bottom as isize - 1)).min(h as isize - 1);
+                if maxy < miny as isize {
+                    continue;
+                }
+                let minx = a[0].min(b[0]).min(c[0]).floor().max(0.0) as usize;
+                let maxx = (a[0].max(b[0]).max(c[0]).ceil() as isize).min(w as isize - 1);
+                if maxx < 0 {
+                    continue;
+                }
+                for py in miny..=maxy as usize {
+                    let fy = py as f32 + 0.5;
+                    for px in minx..=maxx as usize {
+                        let fx = px as f32 + 0.5;
+                        let w0 = ((b[0] - fx) * (c[1] - fy) - (b[1] - fy) * (c[0] - fx)) / area;
+                        let w1 = ((c[0] - fx) * (a[1] - fy) - (c[1] - fy) * (a[0] - fx)) / area;
+                        let w2 = 1.0 - w0 - w1;
+                        if w0 < 0.0 || w1 < 0.0 || w2 < 0.0 {
+                            continue;
+                        }
+                        let z = w0 * a[2] + w1 * b[2] + w2 * c[2];
+                        let i = (py - top) * w + px;
+                        if z > depth[i] {
+                            depth[i] = z;
+                            shade[i] = match (texture, uv) {
+                                (Some(t), Some(uv)) => {
+                                    let s = t.sample(w0 * uv[0][0] + w1 * uv[1][0] + w2 * uv[2][0], w0 * uv[0][1] + w1 * uv[1][1] + w2 * uv[2][1]);
+                                    pack([s[0] * base[0], s[1] * base[1], s[2] * base[2]])
+                                }
+                                _ => flat,
+                            };
+                        }
                     }
                 }
             }
-        }
-        // Clay colour, then average the supersamples.
-        const BASE: [f32; 3] = [205.0, 210.0, 222.0];
+        });
+        // Average the supersamples.
         let mut out = vec![0u8; (width * height * 4) as usize];
         let s = ssaa as usize;
-        for y in 0..height as usize {
+        out.par_chunks_mut(width as usize * 4).enumerate().for_each(|(y, line)| {
             for x in 0..width as usize {
-                let (mut sum, mut covered) = (0.0f32, 0usize);
+                let (mut sum, mut covered) = ([0u32; 3], 0u32);
                 for dy in 0..s {
                     for dx in 0..s {
-                        let l = shade[(y * s + dy) * w + x * s + dx];
-                        if l > 0 {
-                            sum += f32::from(l - 1) / 254.0;
+                        let c = shade[(y * s + dy) * w + x * s + dx];
+                        if c != 0 {
+                            sum[0] += (c >> 16) & 0xFF;
+                            sum[1] += (c >> 8) & 0xFF;
+                            sum[2] += c & 0xFF;
                             covered += 1;
                         }
                     }
@@ -470,17 +715,35 @@ impl Prepared {
                 if covered == 0 {
                     continue;
                 }
-                let l = sum / covered as f32;
-                let o = (y * width as usize + x) * 4;
+                let o = x * 4;
                 for k in 0..3 {
-                    out[o + k] = (BASE[k] * l) as u8;
+                    line[o + k] = (sum[k] / covered) as u8;
                 }
-                out[o + 3] = (255 * covered / (s * s)) as u8;
+                line[o + 3] = (255 * covered / (s * s) as u32) as u8;
             }
-        }
+        });
         out
     }
 }
+
+/// The threads frames are drawn on: all the processor's cores but one,
+/// so a heavy model turning (or many thumbnails) never takes the one the
+/// window needs to keep answering.
+fn render_pool() -> &'static rayon::ThreadPool {
+    static POOL: std::sync::OnceLock<rayon::ThreadPool> = std::sync::OnceLock::new();
+    POOL.get_or_init(|| {
+        let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(cores.saturating_sub(1).max(1))
+            .thread_name(|i| format!("flamingo-3d-{i}"))
+            .build()
+            .unwrap_or_else(|_| rayon::ThreadPoolBuilder::new().num_threads(1).build().expect("one thread"))
+    })
+}
+
+/// A triangle on screen: its corners (x, y, depth), shade, twice its
+/// signed area, and which of the model's triangles it is.
+type ScreenTri = ([f32; 3], [f32; 3], [f32; 3], u8, f32, u32);
 
 fn normalize(v: [f32; 3]) -> [f32; 3] {
     let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
@@ -626,5 +889,24 @@ mod tests {
         shades.sort();
         shades.dedup();
         assert!(shades.len() >= 3);
+    }
+
+    #[test]
+    fn obj_texture_shows() {
+        // A square facing the viewer, its .mtl giving it a red picture
+        let t = tempfile::tempdir().unwrap();
+        image::RgbaImage::from_pixel(4, 4, image::Rgba([220, 20, 20, 255])).save(t.path().join("red.png")).unwrap();
+        std::fs::write(t.path().join("sq.mtl"), "newmtl paint\nKd 1 1 1\nmap_Kd red.png\n").unwrap();
+        let obj = "mtllib sq.mtl\nv -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nusemtl paint\nf 1/1 2/2 3/3 4/4\n";
+        let m = obj_mesh_in(obj, Some(t.path()));
+        assert_eq!((m.triangles.len(), m.tri_uvs.len(), m.tri_materials.len()), (2, 2, 2));
+        assert!(m.materials[0].texture.is_some());
+        let px = Prepared::new(m).render(View { yaw: 0.0, pitch: 0.0 }, 32, 32, 1);
+        let c = &px[(16 * 32 + 16) * 4..][..4];
+        assert!(c[0] > 100 && c[1] < 40 && c[2] < 40 && c[3] == 255, "{c:?}");
+        // without the library: clay, as before
+        let plain = Prepared::new(obj_mesh(obj)).render(View { yaw: 0.0, pitch: 0.0 }, 32, 32, 1);
+        let c = &plain[(16 * 32 + 16) * 4..][..4];
+        assert!(c[2] > c[0], "{c:?}");
     }
 }

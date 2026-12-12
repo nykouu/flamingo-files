@@ -51,6 +51,11 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.0" date="2026-12-12">
+      <description>
+        <p>First Flamingo Files release: Nautilus's look, archives that open like folders, previews in the information panel, textured 3D models including Blender files, network servers found as Dolphin finds them, and a Nautilus-style file picker</p>
+      </description>
+    </release>
     <release version="0.1.5" date="2026-11-08">
       <description>
         <p>Pick files with Flamingo Files in other apps, Audio Converter addon, update notifications, drag-and-drop fixes</p>

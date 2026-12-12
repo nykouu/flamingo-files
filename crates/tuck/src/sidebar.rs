@@ -52,6 +52,10 @@ pub struct Inner {
     sections: RefCell<Vec<(String, gtk::ListBoxRow)>>,
     /// The "New bookmark" row, shown while a folder is dragged over.
     new_bookmark: RefCell<Option<gtk::ListBoxRow>>,
+    /// The bookmark being dragged to a new place, and the row marked where
+    /// it would go
+    dragged: RefCell<Option<String>>,
+    drop_mark: RefCell<Option<gtk::ListBoxRow>>,
     building: RefCell<String>,
 }
 
@@ -118,6 +122,8 @@ impl Sidebar {
             sections: RefCell::default(),
             building: RefCell::default(),
             new_bookmark: RefCell::new(None),
+            dragged: RefCell::new(None),
+            drop_mark: RefCell::new(None),
             current: RefCell::new(None),
         }));
         let weak = Rc::downgrade(&sb.0);
@@ -354,6 +360,42 @@ impl Sidebar {
             }
         });
         self.0.list.add_controller(drop);
+        // A bookmark dragged within the list moves there (its drag carries
+        // only its URI, which nothing else here takes)
+        let reorder = gtk::DropTarget::new(glib::Type::STRING, gtk::gdk::DragAction::MOVE);
+        let weak = Rc::downgrade(&self.0);
+        reorder.connect_motion(move |_, _, y| {
+            let Some(i) = weak.upgrade() else { return gtk::gdk::DragAction::empty() };
+            let sb = Sidebar(i);
+            if sb.0.dragged.borrow().is_none() {
+                return gtk::gdk::DragAction::empty();
+            }
+            sb.mark_drop(y);
+            gtk::gdk::DragAction::MOVE
+        });
+        let weak = Rc::downgrade(&self.0);
+        reorder.connect_leave(move |_| {
+            if let Some(i) = weak.upgrade() {
+                Sidebar(i).clear_drop_mark();
+            }
+        });
+        let weak = Rc::downgrade(&self.0);
+        reorder.connect_drop(move |_, _, _, y| {
+            let Some(i) = weak.upgrade() else { return false };
+            let sb = Sidebar(i);
+            sb.clear_drop_mark();
+            let Some(uri) = sb.0.dragged.borrow().clone() else { return false };
+            let Some(to) = sb.drop_index(y).map(|(to, _)| to) else { return false };
+            let from = sb.0.bookmark_rows.borrow().iter().position(|(_, u)| *u == uri);
+            let Some(from) = from else { return false };
+            // (an index counted before the bookmark leaves its place)
+            let to = if to > from { to - 1 } else { to };
+            if to != from {
+                sb.edit_bookmarks(|l| tuck_core::bookmarks::move_to(l, &uri, to));
+            }
+            true
+        });
+        self.0.list.add_controller(reorder);
         // Other apps edit the same bookmarks file.
         if let Ok(m) = gio::File::for_path(tuck_core::bookmarks::file()).monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE) {
             let weak = Rc::downgrade(&self.0);
@@ -376,6 +418,67 @@ impl Sidebar {
             }
             glib::ControlFlow::Continue
         });
+    }
+
+    /// Where a bookmark dropped at `y` goes, as an index into the
+    /// bookmarks, and the row to mark with whether the line goes after it
+    fn drop_index(&self, y: f64) -> Option<(usize, (gtk::ListBoxRow, bool))> {
+        let rows = self.0.bookmark_rows.borrow();
+        let (first, last) = (rows.first()?.0.clone(), rows.last()?.0.clone());
+        let row = self.0.list.row_at_y(y as i32);
+        if let Some(row) = &row
+            && let Some(i) = rows.iter().position(|(r, _)| r == row)
+        {
+            let a = row.compute_bounds(&self.0.list)?;
+            let after = y > (a.y() + a.height() / 2.0) as f64;
+            return Some((if after { i + 1 } else { i }, (row.clone(), after)));
+        }
+        // above the bookmarks: the first place; below: the last
+        if first.compute_bounds(&self.0.list).is_some_and(|a| y < a.y() as f64) || row.as_ref().is_some_and(|r| r.index() < first.index()) {
+            Some((0, (first, false)))
+        } else {
+            Some((rows.len(), (last, true)))
+        }
+    }
+
+    fn mark_drop(&self, y: f64) {
+        let Some((_, (row, after))) = self.drop_index(y) else { return };
+        self.clear_drop_mark();
+        row.add_css_class(if after { "drop-after" } else { "drop-before" });
+        *self.0.drop_mark.borrow_mut() = Some(row);
+    }
+
+    fn clear_drop_mark(&self) {
+        if let Some(r) = self.0.drop_mark.borrow_mut().take() {
+            r.remove_css_class("drop-before");
+            r.remove_css_class("drop-after");
+        }
+    }
+
+    /// A bookmark's row can be dragged to another place among them.
+    fn bookmark_drag(&self, row: &gtk::ListBoxRow, uri: &str) {
+        let src = gtk::DragSource::builder().actions(gtk::gdk::DragAction::MOVE).build();
+        let weak = Rc::downgrade(&self.0);
+        let uri = uri.to_string();
+        src.connect_prepare(move |_, _, _| {
+            let i = weak.upgrade()?;
+            *i.dragged.borrow_mut() = Some(uri.clone());
+            Some(gtk::gdk::ContentProvider::for_value(&uri.to_value()))
+        });
+        let r = row.downgrade();
+        src.connect_drag_begin(move |s, _| {
+            if let Some(r) = r.upgrade() {
+                s.set_icon(Some(&gtk::WidgetPaintable::new(Some(&r))), 0, 0);
+            }
+        });
+        let weak = Rc::downgrade(&self.0);
+        src.connect_drag_end(move |_, _, _| {
+            if let Some(i) = weak.upgrade() {
+                i.dragged.borrow_mut().take();
+                Sidebar(i).clear_drop_mark();
+            }
+        });
+        row.add_controller(src);
     }
 
     pub fn rebuild_public(&self) {
@@ -411,6 +514,7 @@ impl Sidebar {
             };
             self.place(&mut rows, &label, icon, Target::File(file), None);
             if let Some((row, _)) = rows.last() {
+                self.bookmark_drag(row, &b.uri);
                 bookmark_rows.push((row.clone(), b.uri.clone()));
             }
         }

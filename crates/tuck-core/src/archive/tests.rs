@@ -370,6 +370,13 @@ fn documents_that_are_zips_open_instead_of_extracting() {
     assert!(is_extractable(Path::new("disguised.txt"), Some(Format::Zip)));
     assert!(is_extractable(Path::new("x.tar.gz"), Some(Format::TarGz)));
     assert!(!is_extractable(Path::new("x.zip"), None));
+    // A compressed stream is an archive only by name: .blend files are
+    // Zstandard inside and open in Blender.
+    assert!(!is_extractable(Path::new("scene.blend"), Some(Format::Zst)));
+    assert!(!is_extractable(Path::new("drawing.svgz"), Some(Format::Gz)));
+    assert!(is_extractable(Path::new("notes.txt.gz"), Some(Format::Gz)));
+    assert!(is_extractable(Path::new("dump.sql.zst"), Some(Format::Zst)));
+    assert!(is_extractable(Path::new("x.tar.xz"), Some(Format::TarXz)));
     assert_eq!(folder_name_for(Path::new("/a/Backup.tar.gz")), "Backup");
     assert_eq!(folder_name_for(Path::new("/a/README")), "README contents");
 }

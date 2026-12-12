@@ -40,6 +40,8 @@ mod imp {
         pub content_type: RefCell<String>,
         pub icon: RefCell<Option<gio::Icon>>,
         pub icon_gen: Cell<u32>,
+        /// The icon GIO gave, kept as it is (places on the Network page)
+        pub own_icon: RefCell<Option<gio::Icon>>,
         pub is_symlink: Cell<bool>,
         pub link_target: RefCell<Option<String>>,
         pub created: Cell<Option<i64>>,
@@ -76,7 +78,7 @@ impl FileItem {
         imp.parent.set(parent.clone()).expect("set once");
         let mut meta = e.meta;
         let ct = guess_content_type(&meta.name, meta.kind == EntryKind::Directory);
-        meta.type_name = describe(&ct);
+        meta.type_name = describe_named(&meta.name, &ct);
         imp.hidden.set(meta.is_hidden());
         imp.is_symlink.set(e.is_symlink);
         *imp.link_target.borrow_mut() = e.link_target.map(|p| p.to_string_lossy().into_owned());
@@ -118,7 +120,7 @@ impl FileItem {
             kind,
             info.size().max(0) as u64,
             info.modification_date_time().map(|d| d.to_unix()).unwrap_or(0),
-            describe(&ct),
+            describe_named(&info.display_name(), &ct),
         );
         imp.hidden.set(info.is_hidden() || info.is_backup() || meta.is_hidden());
         imp.is_symlink.set(info.is_symlink());
@@ -132,6 +134,10 @@ impl FileItem {
         }
         *imp.target_uri.borrow_mut() = attr(info, "standard::target-uri").filter(|s| !s.is_empty());
         *imp.icon.borrow_mut() = info.icon();
+        // (a place on the Network page shows what it is, a server or a
+        // share, as GVfs or discovery says, not a folder)
+        let network = imp.file.get().is_some_and(|f| f.uri_scheme().as_deref() == Some("network"));
+        *imp.own_icon.borrow_mut() = if network { info.icon() } else { None };
         *imp.trash_orig.borrow_mut() = attr_bytes_path(info, "trash::orig-path");
         *imp.trash_deleted.borrow_mut() = attr(info, "trash::deletion-date");
         *imp.raw_name.borrow_mut() = info.name().into_os_string();
@@ -218,6 +224,9 @@ impl FileItem {
     /// Icon in the current icon style (recomputed after style changes).
     pub fn icon(&self) -> gio::Icon {
         let imp = self.imp();
+        if let Some(i) = imp.own_icon.borrow().as_ref() {
+            return i.clone();
+        }
         let generation = crate::theme_ui::icon_generation();
         if imp.icon_gen.get() == generation
             && let Some(i) = imp.icon.borrow().as_ref() {
@@ -309,6 +318,16 @@ fn guess_content_type(name: &str, is_dir: bool) -> String {
         Some(s) => TYPE_BY_SUFFIX.with(|m| m.borrow_mut().entry(s).or_insert_with(guess).clone()),
         None => guess(),
     }
+}
+
+/// The type's description, where the name says better than the system's
+/// guess: shared-mime-info calls every .obj Windows object code, and here
+/// .obj is the 3D viewer's Wavefront model.
+fn describe_named(name: &str, content_type: &str) -> String {
+    if name.to_lowercase().ends_with(".obj") {
+        return "Wavefront .OBJ file".into();
+    }
+    describe(content_type)
 }
 
 fn describe(content_type: &str) -> String {

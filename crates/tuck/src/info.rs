@@ -6,11 +6,15 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use gtk::prelude::*;
+use adw::prelude::*;
 use gtk::{gio, glib};
 use tuck_core::{format, git, meta, paths};
 
 use crate::item::{ATTRS, FileItem};
+
+/// The preview's height range (dragged), in pixels.
+const PREVIEW_MIN: i32 = 120;
+const PREVIEW_MAX: i32 = 800;
 
 pub struct Inner {
     root: gtk::ScrolledWindow,
@@ -22,6 +26,18 @@ pub struct Inner {
     meta_box: gtk::Box,
     git_task: RefCell<Option<glib::JoinHandle<()>>>,
     task: RefCell<Option<glib::JoinHandle<()>>>,
+    /// Quick Look's preview, in place of the icon for the kinds it draws
+    /// (see `quicklook::panel_preview`): the slot, the file it shows, its
+    /// media to pause, and a count so a late preview of another file is
+    /// dropped
+    preview: adw::Bin,
+    /// Holds the preview to the chosen height; the bar under it sets that
+    clamp: adw::Clamp,
+    handle: gtk::Box,
+    preview_h: std::cell::Cell<i32>,
+    previewing: RefCell<Option<PathBuf>>,
+    media: RefCell<Option<gtk::MediaStream>>,
+    preview_gen: std::cell::Cell<u64>,
 }
 
 #[derive(Clone)]
@@ -45,7 +61,17 @@ impl InfoPanel {
             .spacing(6)
             .css_classes(["info-panel"])
             .build();
+        let preview = adw::Bin::builder().visible(false).css_classes(["info-preview"]).build();
+        // (a picture asks for its full size: no taller than the height
+        // chosen by dragging the bar under it)
+        let clamp = adw::Clamp::builder().orientation(gtk::Orientation::Vertical).build();
+        preview.set_child(Some(&clamp));
+        let handle = gtk::Box::builder().visible(false).css_classes(["info-preview-handle"]).tooltip_text("Drag to resize the preview").build();
+        handle.append(&gtk::Box::builder().halign(gtk::Align::Center).valign(gtk::Align::Center).hexpand(true).css_classes(["grip"]).build());
+        handle.set_cursor_from_name(Some("row-resize"));
         b.append(&image);
+        b.append(&preview);
+        b.append(&handle);
         b.append(&name);
         b.append(&kind);
         b.append(&gtk::Separator::builder().margin_top(16).margin_bottom(12).build());
@@ -59,7 +85,26 @@ impl InfoPanel {
             .width_request(260)
             .build();
         root.update_property(&[gtk::accessible::Property::Label("Information")]);
-        InfoPanel(Rc::new(Inner { root, image, name, kind, grid, meta_box, git_task: RefCell::new(None), task: RefCell::new(None) }))
+        let panel = InfoPanel(Rc::new(Inner {
+            root,
+            image,
+            name,
+            kind,
+            grid,
+            meta_box,
+            git_task: RefCell::new(None),
+            task: RefCell::new(None),
+            preview,
+            clamp,
+            handle,
+            preview_h: std::cell::Cell::new(crate::theme_ui::settings().info_preview_height.round() as i32),
+            previewing: RefCell::new(None),
+            media: RefCell::new(None),
+            preview_gen: std::cell::Cell::new(0),
+        }));
+        panel.set_preview_height(panel.0.preview_h.get());
+        panel.wire_handle();
+        panel
     }
 
     pub fn widget(&self) -> gtk::Widget {
@@ -113,6 +158,10 @@ impl InfoPanel {
             [one] => self.show_item(one),
             many => self.show_many(many),
         }
+        self.show_preview(match selection {
+            [one] => Some(one),
+            _ => None,
+        });
         let single = match selection {
             [] => folder.path(),
             [one] => one.file().path(),
@@ -122,6 +171,108 @@ impl InfoPanel {
             self.show_meta(p.clone());
             self.show_git(p);
         }
+    }
+
+    /// The preview's height (models and videos take all of it, pictures
+    /// as much as their shape needs).
+    fn set_preview_height(&self, h: i32) {
+        let h = h.clamp(PREVIEW_MIN, PREVIEW_MAX);
+        self.0.preview_h.set(h);
+        self.0.clamp.set_maximum_size(h);
+        self.0.clamp.set_tightening_threshold(h);
+        if let Some(c) = self.0.clamp.child().filter(|c| c.has_css_class("panel-fill")) {
+            c.set_height_request(h);
+        }
+    }
+
+    /// Dragging the bar under the preview resizes it; the height is kept.
+    /// (The bar moves as the preview grows, so the pointer is measured
+    /// against the panel, which stays put; against the bar, each step
+    /// undid the last and the preview shook.)
+    fn wire_handle(&self) {
+        let drag = gtk::GestureDrag::new();
+        let start: Rc<std::cell::Cell<(i32, f64)>> = Rc::new(std::cell::Cell::new((0, 0.0)));
+        let in_panel = |i: &Inner, x: f64, y: f64| -> Option<f64> {
+            i.handle.compute_point(&i.root, &gtk::graphene::Point::new(x as f32, y as f32)).map(|p| f64::from(p.y()))
+        };
+        let weak = Rc::downgrade(&self.0);
+        let s = start.clone();
+        drag.connect_drag_begin(move |_, x, y| {
+            if let Some(i) = weak.upgrade() {
+                s.set((i.preview_h.get(), in_panel(&i, x, y).unwrap_or(0.0)));
+            }
+        });
+        let weak = Rc::downgrade(&self.0);
+        drag.connect_drag_update(move |g, dx, dy| {
+            let (Some(i), Some((sx, sy))) = (weak.upgrade(), g.start_point()) else { return };
+            let Some(now) = in_panel(&i, sx + dx, sy + dy) else { return };
+            let (h, y0) = start.get();
+            InfoPanel(i).set_preview_height(h + (now - y0).round() as i32);
+        });
+        let weak = Rc::downgrade(&self.0);
+        drag.connect_drag_end(move |_, _, _| {
+            if let Some(i) = weak.upgrade() {
+                let h = f64::from(i.preview_h.get());
+                crate::theme_ui::update_quiet(move |s| s.info_preview_height = h);
+            }
+        });
+        self.0.handle.add_controller(drag);
+    }
+
+    /// The file's preview in place of the icon, where Quick Look draws one
+    /// (kept as it is while the same file stays shown).
+    fn show_preview(&self, item: Option<&FileItem>) {
+        let path = item.and_then(|i| i.path());
+        // (the same file again, shown or still loading: left alone; the
+        // panel is refreshed often, and a restart would never finish)
+        if path.is_some() && *self.0.previewing.borrow() == path {
+            if self.0.clamp.child().is_some() {
+                self.0.image.set_visible(false);
+            }
+            return;
+        }
+        // the last one goes (and stops playing)
+        if let Some(m) = self.0.media.borrow_mut().take() {
+            m.pause();
+        }
+        self.0.clamp.set_child(None::<&gtk::Widget>);
+        self.0.preview.set_visible(false);
+        self.0.handle.set_visible(false);
+        self.0.image.set_visible(true);
+        *self.0.previewing.borrow_mut() = path.clone();
+        let n = self.0.preview_gen.get() + 1;
+        self.0.preview_gen.set(n);
+        let Some(item) = item.cloned() else { return };
+        // (a moment's wait first: going through files with the arrow keys
+        // starts no heavy load for each one passed)
+        let weak = Rc::downgrade(&self.0);
+        glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || {
+            let Some(inner) = weak.upgrade() else { return };
+            if inner.preview_gen.get() == n {
+                InfoPanel(inner).load_preview(&item, n);
+            }
+        });
+    }
+
+    fn load_preview(&self, item: &FileItem, n: u64) {
+        let weak = Rc::downgrade(&self.0);
+        crate::quicklook::panel_preview(item, move |w, media| {
+            let Some(inner) = weak.upgrade() else { return };
+            if inner.preview_gen.get() != n {
+                if let Some(m) = media {
+                    m.pause();
+                }
+                return;
+            }
+            inner.image.set_visible(false);
+            inner.clamp.set_child(Some(&w));
+            inner.preview.set_visible(true);
+            inner.handle.set_visible(true);
+            let panel = InfoPanel(inner);
+            panel.set_preview_height(panel.0.preview_h.get());
+            let inner = panel.0;
+            *inner.media.borrow_mut() = media;
+        });
     }
 
     // ------------------------------------------- tags, rating, comment
@@ -397,7 +548,8 @@ impl InfoPanel {
 
 fn where_text(dir: &gio::File) -> String {
     match dir.path() {
-        Some(p) => paths::display(&p, &paths::home()),
+        // (inside an archive opened as a folder: the archive's path)
+        Some(p) => paths::display(&crate::archives_ui::shown_path(&p).unwrap_or(p), &paths::home()),
         None => dir.uri().to_string(),
     }
 }

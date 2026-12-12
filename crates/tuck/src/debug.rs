@@ -6,7 +6,10 @@
 //!     an action name (win.x / app.x, with ::target), "sleep",
 //!     "select:a|b" (select names in the active pane),
 //!     "type:text" (set the focused text field), "respond:id" (answer the
-//!     open dialog), "go:/path" (navigate the active pane)
+//!     open dialog), "go:/path" (navigate the active pane),
+//!     "extract-archives:off" (Preferences › General, for this run's
+//!     settings: dev/look.sh runs on a copy), "reduce-motion:on" (still
+//!     pictures of what animates)
 //! TUCK_SCREENSHOT=/path/out.png                          capture, then quit
 //! TUCK_STEP_MS=500                                       delay between steps
 //! TUCK_DEBUG_TIMING=1                                    print listing timings
@@ -37,7 +40,17 @@ pub fn run_script(app: &adw::Application) {
             // The main window, even if Quick Look is the active one.
             let main = app.windows().into_iter().find(|w| crate::window::Window::find(w).is_some());
             if let Some(w) = main {
-                match capture(&w, &path) {
+                // (something animating, as a spinning 3D preview, leaves the
+                // window waiting for its next frame: try between frames)
+                let mut result = capture(&w, &path);
+                for _ in 0..30 {
+                    if result.is_ok() {
+                        break;
+                    }
+                    glib::timeout_future(std::time::Duration::from_millis(7)).await;
+                    result = capture(&w, &path);
+                }
+                match result {
                     Ok(()) => eprintln!("screenshot: {path}"),
                     Err(e) => eprintln!("screenshot failed: {e}"),
                 }
@@ -232,6 +245,18 @@ fn step_once(app: &adw::Application, s: &str) {
         // Switch theme at runtime, the same path Preferences uses.
         let id = id.to_string();
         crate::theme_ui::update(|st| st.theme = id);
+        return;
+    }
+    if let Some(v) = s.strip_prefix("reduce-motion:") {
+        // (still pictures of what animates: the test screenshot can't
+        // catch a window that keeps redrawing)
+        let on = v != "off";
+        crate::theme_ui::update(move |st| st.reduce_motion = on);
+        return;
+    }
+    if let Some(v) = s.strip_prefix("extract-archives:") {
+        let on = v != "off";
+        crate::theme_ui::update_quiet(move |st| st.extract_opened_archives = on);
         return;
     }
     if let Some(page) = s.strip_prefix("prefs:") {

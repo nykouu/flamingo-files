@@ -51,7 +51,9 @@ fn with<R>(f: impl FnOnce(&mut Service) -> R) -> R {
 
 fn start() -> Service {
     let queue = Arc::new(Queue { jobs: Mutex::new(VecDeque::new()), ready: Condvar::new() });
-    let (tx, rx) = async_channel::unbounded::<(Key, Option<PathBuf>)>();
+    // (the picture decoded here too, not on the UI thread: a folder of a
+    // thousand thumbnails was a thousand decodes there)
+    let (tx, rx) = async_channel::unbounded::<(Key, Option<gdk::Texture>)>();
     for i in 0..WORKERS {
         let q = queue.clone();
         let tx = tx.clone();
@@ -82,7 +84,8 @@ fn start() -> Service {
                             .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok()),
                         _ => None,
                     };
-                    if tx.send_blocking((key, out)).is_err() {
+                    let texture = out.and_then(|p: PathBuf| gdk::Texture::from_filename(&p).ok());
+                    if tx.send_blocking((key, texture)).is_err() {
                         return;
                     }
                 }
@@ -90,8 +93,7 @@ fn start() -> Service {
             .expect("spawn thumbnail worker");
     }
     glib::MainContext::default().spawn_local(async move {
-        while let Ok((key, path)) = rx.recv().await {
-            let texture = path.and_then(|p| gdk::Texture::from_filename(&p).ok());
+        while let Ok((key, texture)) = rx.recv().await {
             let cbs = with(|s| {
                 let cbs = s.waiting.remove(&key).unwrap_or_default();
                 if texture.is_none() {

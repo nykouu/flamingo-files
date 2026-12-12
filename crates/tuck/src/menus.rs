@@ -9,6 +9,8 @@ pub struct Selection {
     pub count: usize,
     pub has_archive: bool,
     pub has_installable: bool,
+    /// One script is selected: Run comes first
+    pub is_script: bool,
     pub has_dir: bool,
     pub has_file: bool,
     pub in_trash: bool,
@@ -49,7 +51,12 @@ pub fn item_menu(sel: &Selection) -> gio::Menu {
     if sel.has_installable && sel.count == 1 {
         open.append(Some("_Install…"), Some("win.install"));
     }
-    open.append(Some("_Open"), Some("win.open"));
+    // (a script's Open is Run: Open With edits it)
+    if sel.is_script && sel.count == 1 {
+        open.append(Some("_Run"), Some("win.run"));
+    } else {
+        open.append(Some("_Open"), Some("win.open"));
+    }
     if sel.has_dir {
         open.append(Some("Open in New _Tab"), Some("win.open-new-tab"));
     }

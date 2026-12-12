@@ -146,6 +146,113 @@ pub fn on_path_or_abs(bin: &str) -> bool {
     on_path(bin)
 }
 
+// ------------------------------------------------------------ scripts
+
+/// How a terminal is told to run a command: after a flag (or `--`) as
+/// separate words, as the words alone, or as one string after a flag.
+enum Exec {
+    Words(&'static str),
+    Bare,
+    Line(&'static str),
+}
+
+fn exec_style(bin: &str) -> Exec {
+    match bin {
+        "ptyxis" | "kgx" | "gnome-terminal" | "wezterm" => Exec::Words("--"),
+        "xfce4-terminal" | "mate-terminal" | "terminator" => Exec::Words("-x"),
+        "kitty" | "foot" => Exec::Bare,
+        "lxterminal" | "qterminal" | "tilix" => Exec::Line("-e"),
+        _ => Exec::Words("-e"),
+    }
+}
+
+/// `terminal` (from `command_for`) running `argv` in its folder.
+pub fn with_command(terminal: Command, argv: &[String]) -> Command {
+    let bin = Path::new(&terminal.program).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut c = terminal;
+    match exec_style(&bin) {
+        Exec::Words(flag) => {
+            c.args.push(flag.into());
+            c.args.extend(argv.iter().cloned());
+        }
+        Exec::Bare => c.args.extend(argv.iter().cloned()),
+        Exec::Line(flag) => {
+            c.args.push(flag.into());
+            c.args.push(argv.iter().map(|a| quote(a)).collect::<Vec<_>>().join(" "));
+        }
+    }
+    c
+}
+
+/// A word as the shell reads it back: plain when safe, else in single
+/// quotes.
+pub fn quote(s: &str) -> String {
+    if !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_./+=:@%,".contains(c)) {
+        s.to_string()
+    } else {
+        format!("'{}'", s.replace('\'', r"'\''"))
+    }
+}
+
+/// Programs for scripts that name none (or aren't executable), by suffix.
+const INTERPRETERS: &[(&str, &str)] = &[
+    ("sh", "bash"),
+    ("bash", "bash"),
+    ("zsh", "zsh"),
+    ("fish", "fish"),
+    ("py", "python3"),
+    ("pl", "perl"),
+    ("rb", "ruby"),
+    ("lua", "lua"),
+];
+
+/// A file to run rather than to read: a known script suffix, or text that
+/// starts with `#!`. `head` is the file's first bytes.
+pub fn is_script(name: &str, head: &[u8]) -> bool {
+    let ext = crate::entry::extension_of(name);
+    INTERPRETERS.iter().any(|(e, _)| *e == ext) || head.starts_with(b"#!")
+}
+
+/// The command that runs a script from its own folder, as typed: `./name`
+/// when it is executable and says its interpreter (`#!`), else that
+/// interpreter (from `#!`, then the suffix) with `./name`.
+pub fn script_command(name: &str, executable: bool, head: &[u8]) -> String {
+    let file = quote(&format!("./{name}"));
+    let shebang = head.strip_prefix(b"#!").map(|l| {
+        let l = &l[..l.iter().position(|&b| b == b'\n').unwrap_or(l.len())];
+        String::from_utf8_lossy(l).trim().to_string()
+    });
+    if executable && shebang.is_some() {
+        return file;
+    }
+    // "#!/usr/bin/env python3" → python3, "#!/bin/bash -e" → bash
+    let from_bang = shebang.and_then(|l| {
+        let mut words = l.split_whitespace();
+        let first = words.next()?;
+        let prog = if first.ends_with("/env") { words.find(|w| !w.starts_with('-'))? } else { first };
+        Some(Path::new(prog).file_name()?.to_string_lossy().into_owned())
+    });
+    let ext = crate::entry::extension_of(name);
+    let prog = from_bang.or_else(|| INTERPRETERS.iter().find(|(e, _)| *e == ext).map(|(_, p)| p.to_string()));
+    match prog {
+        Some(p) => format!("{p} {file}"),
+        None => file,
+    }
+}
+
+/// What the terminal runs to offer `line` ready to edit: bash's line
+/// editor starts with it typed in, Enter runs it, and the user's own shell
+/// takes over afterwards (in the same folder).
+pub fn prefilled(line: &str) -> Vec<String> {
+    vec![
+        "bash".into(),
+        "-c".into(),
+        r#"read -e -r -p "$ " -i "$1" cmd && history -s "$cmd" && eval "$cmd"; exec "${SHELL:-bash}""#.into(),
+        "flamingo-files".into(),
+        line.into(),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -174,5 +281,27 @@ mod tests {
         let c = command_for(dir, None, &["missing".into(), "kitty".into()], Some("KDE"), &|b| b != "missing").unwrap();
         assert_eq!((c.program.as_str(), c.args[0].as_str()), ("kitty", "--directory"));
         assert_eq!(list_ids("# x\nkitty.desktop\n\n-foot.desktop\norg.gnome.Ptyxis.desktop:new-window\n"), ["kitty.desktop", "org.gnome.Ptyxis.desktop"]);
+    }
+
+    #[test]
+    fn scripts() {
+        assert!(is_script("build.sh", b"echo hi"));
+        assert!(is_script("tool", b"#!/usr/bin/env python3\n"));
+        assert!(!is_script("notes.txt", b"hello"));
+        assert!(!is_script("app", b"\x7fELF"));
+        assert_eq!(script_command("build.sh", true, b"#!/bin/bash\n"), "./build.sh");
+        assert_eq!(script_command("build.sh", false, b"#!/bin/bash -e\n"), "bash ./build.sh");
+        assert_eq!(script_command("t.py", false, b"#!/usr/bin/env -S python3 -u\n"), "python3 ./t.py");
+        assert_eq!(script_command("my tool.py", true, b"import x"), "python3 './my tool.py'");
+        assert_eq!(script_command("odd", false, b"#!"), "./odd");
+        assert_eq!(quote("it's"), r"'it'\''s'");
+        let t = Command { program: "/usr/bin/alacritty".into(), args: vec!["--working-directory".into(), "/d".into()] };
+        let c = with_command(t, &["bash".into(), "-c".into(), "x y".into()]);
+        assert_eq!(c.args, ["--working-directory", "/d", "-e", "bash", "-c", "x y"]);
+        let c = with_command(Command { program: "kitty".into(), args: vec![] }, &["ls".into()]);
+        assert_eq!(c.args, ["ls"]);
+        let c = with_command(Command { program: "tilix".into(), args: vec![] }, &["echo".into(), "a b".into()]);
+        assert_eq!(c.args, ["-e", "echo 'a b'"]);
+        assert_eq!(prefilled("./x.sh")[4], "./x.sh");
     }
 }

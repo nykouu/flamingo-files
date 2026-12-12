@@ -3,6 +3,7 @@
 
 mod addons_ui;
 mod appearance_ui;
+mod archives_ui;
 mod breadcrumb;
 mod cleaner_ui;
 mod columns_ui;
@@ -21,6 +22,7 @@ mod searchbar;
 mod services_ui;
 mod storage_ui;
 mod terminal_ui;
+mod textstyle;
 mod theme_ui;
 mod update_ui;
 mod thumbs_ui;
@@ -155,6 +157,8 @@ fn main() -> glib::ExitCode {
         if removed > 0 {
             eprintln!("Removed {removed} unfinished partial file(s) from an earlier session.");
         }
+        // Archives opened as folders in an earlier run
+        archives_ui::clean_old();
         apply_shortcuts(app);
         let quit = gio::SimpleAction::new("quit", None);
         let a = app.clone();
@@ -203,7 +207,7 @@ fn main() -> glib::ExitCode {
         }
         let w = window::Window::new(app, fv.clone());
         let session: Session = load_json(&session_file());
-        if !w.restore_session(&session) {
+        if !w.restore_session(&session, theme_ui::settings().restore_directory) {
             w.open_tab(gio::File::for_path(paths::home()), true);
         }
         w.present();

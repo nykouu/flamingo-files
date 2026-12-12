@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Preferences: Appearance (see `appearance_ui`), Keyboard and Updates.
+//! Preferences: General, Appearance (see `appearance_ui`), Keyboard,
+//! Storage and Updates.
 //! Every change applies at once.
 
 use adw::prelude::*;
@@ -11,9 +12,41 @@ pub fn show(parent: Option<&gtk::Window>) {
     show_page(parent, None);
 }
 
-/// Open Preferences on a given page ("appearance" or "keyboard").
+/// General: how files behave when opened.
+fn general_page() -> adw::PreferencesPage {
+    let s = theme_ui::settings();
+    let page = adw::PreferencesPage::builder().title("General").name("general").icon_name("emblem-system-symbolic").build();
+    let opening = adw::PreferencesGroup::builder().title("Opening Files").build();
+    page.add(&opening);
+    let extract = adw::SwitchRow::builder()
+        .title("Extract Opened Archives")
+        .subtitle("Opening an archive unpacks it beside itself. When off, archives open like folders: copy files out of them, or add files to them")
+        .active(s.extract_opened_archives)
+        .build();
+    extract.connect_active_notify(|r| {
+        let on = r.is_active();
+        theme_ui::update_quiet(move |s| s.extract_opened_archives = on);
+    });
+    opening.add(&extract);
+    let start = adw::PreferencesGroup::builder().title("Starting").build();
+    page.add(&start);
+    let restore = adw::SwitchRow::builder()
+        .title("Restore Directory on Launch")
+        .subtitle("Open the folders that were open when Flamingo Files last closed. When off, it opens in your Home folder")
+        .active(s.restore_directory)
+        .build();
+    restore.connect_active_notify(|r| {
+        let on = r.is_active();
+        theme_ui::update_quiet(move |s| s.restore_directory = on);
+    });
+    start.add(&restore);
+    page
+}
+
+/// Open Preferences on a given page ("general", "appearance", "keyboard"…).
 pub fn show_page(parent: Option<&gtk::Window>, page_name: Option<&str>) {
     let dialog = adw::PreferencesDialog::builder().title("Preferences").search_enabled(false).content_width(820).content_height(720).build();
+    dialog.add(&general_page());
     let page = crate::appearance_ui::page(&dialog);
     dialog.add(&page);
 
@@ -24,8 +57,8 @@ pub fn show_page(parent: Option<&gtk::Window>, page_name: Option<&str>) {
         dialog.set_visible_page_name(n);
     }
     dialog.present(parent);
-    // Start at the top, on the current theme.
-    if page_name.is_none_or(|n| n == "appearance") {
+    // (Appearance: start at the top, on the current theme)
+    if page_name == Some("appearance") {
         crate::appearance_ui::focus_current(&page);
     }
 }

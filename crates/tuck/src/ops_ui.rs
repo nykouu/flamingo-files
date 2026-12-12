@@ -99,6 +99,11 @@ impl Window {
                 w.op_terminal(&dir);
             }
         });
+        add("run", |w| {
+            if let Some(p) = w.selection().into_iter().find(|i| !i.is_dir()).and_then(|i| i.path()) {
+                w.run_script(&p);
+            }
+        });
         add("open-terminal-here", |w| {
             if let Some(dir) = w.selection().into_iter().find(|i| i.is_dir()).and_then(|i| i.path()) {
                 w.op_terminal(&dir);
@@ -234,7 +239,8 @@ impl Window {
     }
 
     /// Open files with their default app (or ask which app). Archives are
-    /// extracted instead, like a double-click on macOS.
+    /// extracted instead, like a double-click on macOS, or open like
+    /// folders when extracting is turned off; scripts run.
     pub(crate) fn open_files(&self, files: Vec<FileItem>, choose_app: bool) {
         // In a file picker, opening a file picks it.
         if let Some(pk) = self.picker() {
@@ -257,9 +263,23 @@ impl Window {
                     continue;
                 }
             }
+            // A script runs (in the terminal, ready to confirm) rather than
+            // opening in an editor; Open With still edits it
+            if !choose_app
+                && let Some(p) = item.path()
+                && is_script(&p)
+            {
+                self.run_script(&p);
+                continue;
+            }
             if !choose_app && looks_like_archive(&item)
                 && let Some(p) = item.path() {
-                    self.extract_archive(p, None);
+                    // (Preferences › General › Extract Opened Archives)
+                    if crate::theme_ui::settings().extract_opened_archives {
+                        self.extract_archive(p, None);
+                    } else {
+                        crate::archives_ui::open(self, p, None);
+                    }
                     continue;
                 }
             let launcher = gtk::FileLauncher::new(Some(&item.target()));
@@ -280,6 +300,36 @@ impl Window {
     }
 
     fn op_terminal(&self, dir: &Path) {
+        if let Some(cmd) = self.terminal_command(dir) {
+            self.spawn_in(dir, &cmd);
+        }
+    }
+
+    /// Run a script: the default terminal opens in its folder with the
+    /// command typed in (`./build.sh`, `python3 ./tool.py`), for Enter.
+    pub(crate) fn run_script(&self, path: &Path) {
+        use std::os::unix::fs::PermissionsExt;
+        let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else { return };
+        let executable = std::fs::metadata(path).is_ok_and(|m| m.permissions().mode() & 0o111 != 0);
+        let line = tuck_core::terminal::script_command(&name.to_string_lossy(), executable, &file_head(path));
+        if let Some(cmd) = self.terminal_command(dir) {
+            let cmd = tuck_core::terminal::with_command(cmd, &tuck_core::terminal::prefilled(&line));
+            self.spawn_in(dir, &cmd);
+        }
+    }
+
+    fn spawn_in(&self, dir: &Path, cmd: &tuck_core::terminal::Command) {
+        let launcher = gio::SubprocessLauncher::new(gio::SubprocessFlags::NONE);
+        launcher.set_cwd(dir);
+        let mut argv: Vec<&std::ffi::OsStr> = vec![cmd.program.as_ref()];
+        argv.extend(cmd.args.iter().map(|a| std::ffi::OsStr::new(a.as_str())));
+        if let Err(e) = launcher.spawn(&argv) {
+            self.toast(&format!("Couldn't start {}: {}", cmd.program, e.message()));
+        }
+    }
+
+    /// The default terminal, opening in `dir` (a toast when there is none).
+    fn terminal_command(&self, dir: &Path) -> Option<tuck_core::terminal::Command> {
         let desktop = std::env::var("XDG_CURRENT_DESKTOP").ok();
         let env_term = std::env::var("TERMINAL").ok();
         // the default terminal (xdg-terminals.list, which Flamingo's
@@ -294,17 +344,11 @@ impl Window {
             // folder: those fall through to the next)
             .filter(|e| !e.is_empty() && !e.ends_with("flatpak"))
             .collect();
-        let Some(cmd) = tuck_core::terminal::command_for(dir, env_term.as_deref(), &chosen, desktop.as_deref(), &tuck_core::terminal::on_path) else {
+        let cmd = tuck_core::terminal::command_for(dir, env_term.as_deref(), &chosen, desktop.as_deref(), &tuck_core::terminal::on_path);
+        if cmd.is_none() {
             self.toast("No terminal app was found. Install one (for example GNOME Console or Konsole).");
-            return;
-        };
-        let launcher = gio::SubprocessLauncher::new(gio::SubprocessFlags::NONE);
-        launcher.set_cwd(dir);
-        let mut argv: Vec<&std::ffi::OsStr> = vec![cmd.program.as_ref()];
-        argv.extend(cmd.args.iter().map(|a| std::ffi::OsStr::new(a.as_str())));
-        if let Err(e) = launcher.spawn(&argv) {
-            self.toast(&format!("Couldn't start {}: {}", cmd.program, e.message()));
         }
+        cmd
     }
 
     // ---------------------------------------------------------- clipboard
@@ -1003,6 +1047,21 @@ async fn read_mime(cb: &gdk::Clipboard, mime: &str) -> Option<String> {
 
 /// Is this item an archive that a double-click should extract? Decided by
 /// content (magic bytes), so renamed archives work and .docx files don't.
+/// A file's first bytes (for `#!`).
+fn file_head(p: &Path) -> Vec<u8> {
+    use std::io::Read;
+    let mut buf = vec![0; 256];
+    let n = std::fs::File::open(p).and_then(|mut f| f.read(&mut buf)).unwrap_or(0);
+    buf.truncate(n);
+    buf
+}
+
+/// A script to run (see `tuck_core::terminal::is_script`).
+pub fn is_script(p: &Path) -> bool {
+    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    p.is_file() && tuck_core::terminal::is_script(&name, &file_head(p))
+}
+
 pub fn looks_like_archive(item: &FileItem) -> bool {
     use tuck_core::archive;
     let Some(p) = item.path() else { return false };

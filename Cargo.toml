@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/tuck-core", "crates/tuck"]
 
 [workspace.package]
-version = "0.1.5"
+version = "0.2.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 authors = ["nykouu", "anuzdhk (Tuck)"]
@@ -22,4 +22,9 @@ codegen-units = 4
 # so thumbnails and previews run at a usable speed; only the app's own crates
 # are rebuilt after a change
 [profile.dev.package."*"]
+opt-level = 2
+
+# (the core too: its 3D renderer, thumbnails and archive code are the slow
+# parts unoptimized; it rebuilds only when it changes)
+[profile.dev.package.tuck-core]
 opt-level = 2
