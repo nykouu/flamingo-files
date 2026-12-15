@@ -6,6 +6,11 @@
 //!
 //! Like Dolphin, files in the user's own folder must be executable before
 //! they are trusted; system folders are trusted as installed.
+//!
+//! An action can be hidden as in Dolphin's Context Menu settings: `id=false`
+//! under `[Show]` in `kservicemenurc` (Dolphin's own, so what Dolphin hides
+//! is hidden here too) or in Flamingo Files' `service-menus.conf` (only
+//! here). `id` is the action's name in its file (`[Desktop Action id]`).
 
 use std::collections::HashMap;
 use std::os::unix::fs::PermissionsExt;
@@ -13,6 +18,8 @@ use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ServiceAction {
+    /// Its id in the file (`[Desktop Action id]`)
+    pub id: String,
     pub name: String,
     pub icon: Option<String>,
     pub exec: String,
@@ -99,7 +106,7 @@ pub fn parse(text: &str, file: &Path, on_path: &dyn Fn(&str) -> bool) -> Option<
         {
             continue;
         }
-        actions.push(ServiceAction { name: name.clone(), icon: a.get("Icon").cloned(), exec: exec.clone() });
+        actions.push(ServiceAction { id: id.clone(), name: name.clone(), icon: a.get("Icon").cloned(), exec: exec.clone() });
     }
     if actions.is_empty() {
         return None;
@@ -156,9 +163,36 @@ fn dirs() -> Vec<(PathBuf, bool)> {
     out
 }
 
+/// The action ids set to `false` under `[Show]` in `text`
+pub fn hidden_in(text: &str) -> Vec<String> {
+    parse_ini(text)
+        .get("Show")
+        .map(|g| g.iter().filter(|(_, v)| v.trim() == "false").map(|(k, _)| k.clone()).collect())
+        .unwrap_or_default()
+}
+
+/// The actions hidden by Dolphin's settings or Flamingo Files' own
+fn hidden() -> std::collections::HashSet<String> {
+    [crate::paths::config_home().join("kservicemenurc"), crate::paths::config_dir().join("service-menus.conf")]
+        .iter()
+        .filter_map(|f| std::fs::read_to_string(f).ok())
+        .flat_map(|t| hidden_in(&t))
+        .collect()
+}
+
 /// Every installed service menu. A user file hides a system one of the
-/// same name.
+/// same name; hidden actions are left out.
 pub fn load(on_path: &dyn Fn(&str) -> bool) -> Vec<ServiceMenu> {
+    let hide = hidden();
+    let mut menus = load_all(on_path);
+    for m in &mut menus {
+        m.actions.retain(|a| !hide.contains(&a.id));
+    }
+    menus.retain(|m| !m.actions.is_empty());
+    menus
+}
+
+fn load_all(on_path: &dyn Fn(&str) -> bool) -> Vec<ServiceMenu> {
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
     for (dir, user) in dirs() {
@@ -280,6 +314,12 @@ mod tests {
         text.mimes = vec!["text/plain".into()];
         let rust = Picked { mime: "text/x-rust", is_dir: false, scheme: "file" };
         assert!(text.applies(&[rust], &|a, b| a == "text/x-rust" && b == "text/plain"));
+    }
+
+    #[test]
+    fn hidden_actions() {
+        let t = "[Show]\nopenInClaudeCode=false\nfilelight=true\n\n[Other]\nx=false\n";
+        assert_eq!(hidden_in(t), vec!["openInClaudeCode".to_string()]);
     }
 
     #[test]

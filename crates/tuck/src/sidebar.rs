@@ -45,6 +45,9 @@ pub struct Inner {
     on_drop: RefCell<Option<OnDrop>>,
     /// Rows that are user bookmarks, with their URI.
     bookmark_rows: RefCell<Vec<(gtk::ListBoxRow, String)>>,
+    /// Rows that are drives, with their block device (/dev/…) and name:
+    /// their menu opens them in Disks or renames them.
+    drive_rows: RefCell<Vec<(gtk::ListBoxRow, String, String)>>,
     bookmarks_monitor: RefCell<Option<gio::FileMonitor>>,
     tags: RefCell<Vec<String>>,
     current: RefCell<Option<gio::File>>,
@@ -117,6 +120,7 @@ impl Sidebar {
             on_tag: RefCell::new(None),
             on_drop: RefCell::new(None),
             bookmark_rows: RefCell::new(Vec::new()),
+            drive_rows: RefCell::new(Vec::new()),
             bookmarks_monitor: RefCell::new(None),
             tags: RefCell::new(crate::search_ui::all_tags()),
             sections: RefCell::default(),
@@ -244,6 +248,94 @@ impl Sidebar {
         pop.popup();
     }
 
+    /// A drive's menu: open it in Disks (GNOME Disks, when installed) and
+    /// rename it (its file system's label, through UDisks, as Disks does)
+    fn drive_menu(&self, row: &gtk::ListBoxRow, device: String, name: String) -> gtk::Popover {
+        let pop = gtk::Popover::builder().has_arrow(true).build();
+        let b = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).build();
+        let disks = glib::find_program_in_path("gnome-disks");
+        let open = gtk::Button::builder().label("Open in Disks").css_classes(["flat"]).visible(disks.is_some()).build();
+        let rename = gtk::Button::builder().label("Rename…").css_classes(["flat"]).build();
+        for w in [&open, &rename] {
+            w.child().and_downcast::<gtk::Label>().inspect(|l| l.set_xalign(0.0));
+            b.append(w);
+        }
+        pop.set_child(Some(&b));
+        pop.set_parent(row);
+        let weak = Rc::downgrade(&self.0);
+        let (p2, d2) = (pop.clone(), device.clone());
+        open.connect_clicked(move |_| {
+            p2.popdown();
+            let Some(prog) = disks.clone() else { return };
+            if let Err(e) = std::process::Command::new(prog).arg("--block-device").arg(&d2).spawn()
+                && let Some(i) = weak.upgrade()
+            {
+                Sidebar(i).message(format!("Could not open Disks: {e}"));
+            }
+        });
+        let weak = Rc::downgrade(&self.0);
+        let p2 = pop.clone();
+        let row2 = row.clone();
+        rename.connect_clicked(move |_| {
+            p2.popdown();
+            let Some(i) = weak.upgrade() else { return };
+            let sb = Sidebar(i);
+            let (device, name, row) = (device.clone(), name.clone(), row2.clone());
+            glib::MainContext::default().spawn_local(async move {
+                let object = udisks_block(&device).await;
+                let label = match &object {
+                    Ok(o) => udisks_label(o).await.filter(|l| !l.is_empty()).unwrap_or_else(|| name.clone()),
+                    Err(_) => name.clone(),
+                };
+                let entry = gtk::Entry::builder().text(&label).activates_default(true).build();
+                let dialog = adw::AlertDialog::builder()
+                    .heading("Rename Drive")
+                    .body(format!("A new name for {device}"))
+                    .extra_child(&entry)
+                    .default_response("rename")
+                    .close_response("cancel")
+                    .build();
+                dialog.add_responses(&[("cancel", "Cancel"), ("rename", "Rename")]);
+                dialog.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
+                let sb2 = sb.clone();
+                dialog.connect_response(None, move |_, r| {
+                    if r != "rename" {
+                        return;
+                    }
+                    let new = entry.text().trim().to_string();
+                    let (sb, object) = (sb2.clone(), object.clone());
+                    glib::MainContext::default().spawn_local(async move {
+                        let result = match object {
+                            Ok(o) => udisks_set_label(&o, &new).await,
+                            Err(e) => Err(e),
+                        };
+                        match result {
+                            Ok(()) => {
+                                // (GIO's volumes take the new name a moment later)
+                                let sb2 = sb.clone();
+                                glib::timeout_add_local_once(std::time::Duration::from_millis(600), move || sb2.rebuild());
+                            }
+                            Err(e) => sb.message(format!("Could not rename the drive: {e}")),
+                        }
+                    });
+                });
+                dialog.present(Some(&row));
+            });
+        });
+        pop.connect_closed(|p| {
+            let p = p.clone();
+            glib::idle_add_local_once(move || p.unparent());
+        });
+        pop.popup();
+        pop
+    }
+
+    /// Opens the menu of the drive called `name` (test steps)
+    pub fn open_drive_menu(&self, name: &str) -> Option<gtk::Popover> {
+        let found = self.0.drive_rows.borrow().iter().find(|(_, _, n)| n == name).cloned();
+        found.map(|(row, device, name)| self.drive_menu(&row, device, name))
+    }
+
     pub fn connect_tag(&self, f: impl Fn(String) + 'static) {
         *self.0.on_tag.borrow_mut() = Some(Rc::new(f));
     }
@@ -299,7 +391,8 @@ impl Sidebar {
         self.0.monitor.connect_volume_added(move |_, _| r());
         let r = refresh;
         self.0.monitor.connect_volume_removed(move |_, _| r());
-        // Right-click a bookmark to rename or remove it.
+        // Right-click a bookmark to rename or remove it, a drive to open it
+        // in Disks or rename it.
         let click = gtk::GestureClick::builder().button(3).build();
         let weak = Rc::downgrade(&self.0);
         click.connect_pressed(move |_, _, _, y| {
@@ -308,6 +401,11 @@ impl Sidebar {
             let uri = i.bookmark_rows.borrow().iter().find(|(r, _)| *r == row).map(|(_, u)| u.clone());
             if let Some(u) = uri {
                 Sidebar(i).bookmark_menu(&row, u);
+                return;
+            }
+            let drive = i.drive_rows.borrow().iter().find(|(r, _, _)| *r == row).map(|(_, d, n)| (d.clone(), n.clone()));
+            if let Some((device, name)) = drive {
+                Sidebar(i).drive_menu(&row, device, name);
             }
         });
         self.0.list.add_controller(click);
@@ -328,18 +426,53 @@ impl Sidebar {
             show_new(weak.clone(), true);
             gtk::gdk::DragAction::COPY
         });
+        // (between two bookmarks, or on "New bookmark": a line where the
+        // bookmark would go)
         let weak = Rc::downgrade(&self.0);
-        drop.connect_leave(move |_| show_new(weak.clone(), false));
+        drop.connect_motion(move |t, _, y| {
+            let Some(i) = weak.upgrade() else { return gtk::gdk::DragAction::empty() };
+            let sb = Sidebar(i);
+            sb.clear_drop_mark();
+            match sb.bookmark_gap(y) {
+                Some((_, (row, after))) => {
+                    if sb.0.new_bookmark.borrow().as_ref() != Some(&row) {
+                        row.add_css_class(if after { "drop-after" } else { "drop-before" });
+                        *sb.0.drop_mark.borrow_mut() = Some(row);
+                    }
+                    gtk::gdk::DragAction::COPY
+                }
+                None => {
+                    let offered = t.current_drop().map(|d| d.actions()).unwrap_or(gtk::gdk::DragAction::COPY);
+                    if offered.contains(gtk::gdk::DragAction::MOVE) && !offered.contains(gtk::gdk::DragAction::COPY) {
+                        gtk::gdk::DragAction::MOVE
+                    } else {
+                        gtk::gdk::DragAction::COPY
+                    }
+                }
+            }
+        });
+        let weak = Rc::downgrade(&self.0);
+        drop.connect_leave(move |_| {
+            if let Some(i) = weak.upgrade() {
+                Sidebar(i.clone()).clear_drop_mark();
+            }
+            show_new(weak.clone(), false)
+        });
         let weak = Rc::downgrade(&self.0);
         drop.connect_drop(move |t, value, _, y| {
             let Some(i) = weak.upgrade() else { return false };
             let Ok(list) = value.get::<gtk::gdk::FileList>() else { return false };
             let files = list.files();
+            let gap = Sidebar(i.clone()).bookmark_gap(y).map(|(at, _)| at);
             let target = i.list.row_at_y(y as i32).and_then(|row| i.rows.borrow().iter().find(|(r, _)| *r == row).and_then(|(_, t)| t.clone()));
             if let Some(r) = i.new_bookmark.borrow().as_ref() {
                 r.set_visible(false);
             }
             let sb = Sidebar(i);
+            sb.clear_drop_mark();
+            if let Some(at) = gap {
+                return sb.add_bookmarks_at(&files, at);
+            }
             match target {
                 Some(Target::File(dest)) if dest.uri_scheme().as_deref() != Some("recent") => {
                     let action = t.current_drop().map(|d| d.actions()).unwrap_or(gtk::gdk::DragAction::COPY);
@@ -363,6 +496,11 @@ impl Sidebar {
         // A bookmark dragged within the list moves there (its drag carries
         // only its URI, which nothing else here takes)
         let reorder = gtk::DropTarget::new(glib::Type::STRING, gtk::gdk::DragAction::MOVE);
+        // (only for a bookmark's own drag: files dragged from a view offer
+        // text too, and taken here they never reached the drop that
+        // bookmarks them, 2026-12-14)
+        let weak = Rc::downgrade(&self.0);
+        reorder.connect_accept(move |_, _| weak.upgrade().is_some_and(|i| i.dragged.borrow().is_some()));
         let weak = Rc::downgrade(&self.0);
         reorder.connect_motion(move |_, _, y| {
             let Some(i) = weak.upgrade() else { return gtk::gdk::DragAction::empty() };
@@ -441,6 +579,63 @@ impl Sidebar {
         }
     }
 
+    /// Where dragged folders would be bookmarked: the place between two
+    /// bookmarks the pointer is at (a bookmark's top or bottom quarter, as
+    /// Nautilus), or the "New bookmark" row (the end). Elsewhere on a
+    /// bookmark, a drop goes into its folder.
+    fn bookmark_gap(&self, y: f64) -> Option<(usize, (gtk::ListBoxRow, bool))> {
+        let row = self.0.list.row_at_y(y as i32)?;
+        if self.0.new_bookmark.borrow().as_ref() == Some(&row) {
+            let n = self.0.bookmark_rows.borrow().len();
+            return Some((n, (row, false)));
+        }
+        let i = self.0.bookmark_rows.borrow().iter().position(|(r, _)| *r == row)?;
+        let a = row.compute_bounds(&self.0.list)?;
+        let at = (y - a.y() as f64) / (a.height() as f64).max(1.0);
+        if at < 0.25 {
+            Some((i, (row, false)))
+        } else if at > 0.75 {
+            Some((i + 1, (row, true)))
+        } else {
+            None
+        }
+    }
+
+    /// Bookmarks the folders among `files` at `index` among the bookmarks
+    /// (those bookmarked already stay where they are)
+    fn add_bookmarks_at(&self, files: &[gio::File], index: usize) -> bool {
+        let dirs: Vec<_> = files
+            .iter()
+            .filter(|f| f.query_file_type(gio::FileQueryInfoFlags::NONE, gio::Cancellable::NONE) == gio::FileType::Directory)
+            .collect();
+        if dirs.is_empty() {
+            return false;
+        }
+        let mut list = tuck_core::bookmarks::load();
+        let mut at = index.min(list.len());
+        let mut added = Vec::new();
+        for d in &dirs {
+            let uri = d.uri().to_string();
+            if list.iter().any(|b| b.uri == uri) {
+                continue;
+            }
+            list.insert(at, tuck_core::bookmarks::Bookmark { uri, label: None });
+            at += 1;
+            added.push(crate::pane::folder_title(d));
+        }
+        if added.is_empty() {
+            self.message("That folder is already bookmarked".into());
+            return true;
+        }
+        match tuck_core::bookmarks::save(&list) {
+            Ok(()) if added.len() == 1 => self.message(format!("Added “{}” to Bookmarks", added[0])),
+            Ok(()) => self.message(format!("Added {} folders to Bookmarks", added.len())),
+            Err(e) => self.message(format!("Couldn't save places: {e}")),
+        }
+        self.rebuild();
+        true
+    }
+
     fn mark_drop(&self, y: f64) {
         let Some((_, (row, after))) = self.drop_index(y) else { return };
         self.clear_drop_mark();
@@ -512,7 +707,17 @@ impl Sidebar {
                 Some(p) => dirs.identify(&p).map(user_dir_icon).unwrap_or("tuck-folder-symbolic"),
                 None => "tuck-drive-symbolic",
             };
+            // (a folder with a look of its own, Properties › Customization:
+            // its symbol, or its picture)
+            let own = file.path().and_then(|p| crate::foldericons_ui::sidebar_icon(&p));
+            let at = rows.len();
             self.place(&mut rows, &label, icon, Target::File(file), None);
+            if let (Some(own), Some((row, _))) = (own, rows.get(at))
+                && let Some(img) = row.child().and_then(|b| b.first_child()).and_downcast::<gtk::Image>()
+            {
+                img.set_from_gicon(&own);
+                img.set_pixel_size(16);
+            }
             if let Some((row, _)) = rows.last() {
                 self.bookmark_drag(row, &b.uri);
                 bookmark_rows.push((row.clone(), b.uri.clone()));
@@ -532,8 +737,15 @@ impl Sidebar {
         // /home, a data disk: GIO hides those), then GIO's local mounts and
         // drives that aren't mounted yet, then the servers connected to.
         self.section("drives");
+        let mut drive_rows = Vec::new();
+        let note_drive = |rows: &Vec<(gtk::ListBoxRow, Option<Target>)>, drive_rows: &mut Vec<(gtk::ListBoxRow, String, String)>, device: Option<String>, name: &str| {
+            if let (Some((row, _)), Some(d)) = (rows.last(), device.filter(|d| d.starts_with("/dev/"))) {
+                drive_rows.push((row.clone(), d, name.to_string()));
+            }
+        };
         let root = gio::File::for_path("/");
         self.place_drive(&mut rows, "Computer", "tuck-drive-symbolic", Target::File(root.clone()), None, Some(root), None);
+        note_drive(&rows, &mut drive_rows, device_of_mount(std::path::Path::new("/")), "Computer");
         let mut shown: Vec<std::path::PathBuf> = vec!["/".into()];
         for p in tuck_core::drives::list() {
             let name = if home.starts_with(&p.mount) {
@@ -543,6 +755,7 @@ impl Sidebar {
             };
             let f = gio::File::for_path(&p.mount);
             self.place_drive(&mut rows, &name, "tuck-drive-symbolic", Target::File(f.clone()), None, Some(f), None);
+            note_drive(&rows, &mut drive_rows, Some(p.device.clone()), &name);
             shown.push(p.mount);
         }
         let mut network: Vec<(String, String, gio::File, gio::Mount)> = Vec::new();
@@ -557,7 +770,10 @@ impl Sidebar {
                 Some(p) if shown.contains(&p) => continue,
                 Some(p) => {
                     let icon = icon_name(&m.symbolic_icon()).unwrap_or_else(|| "tuck-removable-symbolic".into());
+                    let device = m.volume().and_then(|v| v.identifier("unix-device")).map(|d| d.to_string())
+                        .or_else(|| device_of_mount(&p));
                     self.place_drive(&mut rows, &name, &icon, Target::File(root.clone()), Some(m), Some(root), None);
+                    note_drive(&rows, &mut drive_rows, device, &name);
                     shown.push(p);
                 }
                 None => {
@@ -572,7 +788,9 @@ impl Sidebar {
             }
             let icon = icon_name(&v.symbolic_icon()).unwrap_or_else(|| "tuck-drive-symbolic".into());
             self.place_drive(&mut rows, &v.name(), &icon, Target::Volume(v.clone()), None, None, Some("Not mounted"));
+            note_drive(&rows, &mut drive_rows, v.identifier("unix-device").map(|d| d.to_string()), &v.name());
         }
+        *self.0.drive_rows.borrow_mut() = drive_rows;
         for (name, icon, root, m) in network {
             let name = server_name(&root).unwrap_or(name);
             self.place(&mut rows, &name, &icon, Target::File(root), Some(m));
@@ -786,6 +1004,87 @@ fn fill_usage(file: gio::File, bar: gtk::LevelBar, detail: gtk::Label) {
         detail.set_label(&format!("{} free of {}", format::size(free), format::size(size)));
         bar.update_property(&[gtk::accessible::Property::Label(&format!("{:.0}% used", frac * 100.0))]);
     });
+}
+
+/// The device mounted at `mount` (/dev/nvme0n1p2 for /), from the kernel's
+/// mount table
+fn device_of_mount(mount: &std::path::Path) -> Option<String> {
+    let table = std::fs::read_to_string("/proc/self/mounts").ok()?;
+    // (spaces and the like written in octal: \040)
+    let unescape = |s: &str| {
+        let mut out = String::new();
+        let mut it = s.chars().peekable();
+        while let Some(c) = it.next() {
+            if c == '\\' {
+                let code: String = it.by_ref().take(3).collect();
+                match u8::from_str_radix(&code, 8) {
+                    Ok(b) => out.push(b as char),
+                    Err(_) => out.push_str(&code),
+                }
+            } else {
+                out.push(c);
+            }
+        }
+        out
+    };
+    table
+        .lines()
+        .filter_map(|l| {
+            let mut f = l.split(' ');
+            Some((f.next()?, f.next()?))
+        })
+        .filter(|(_, m)| std::path::Path::new(&unescape(m)) == mount)
+        .map(|(d, _)| unescape(d))
+        .last()
+        .filter(|d| d.starts_with("/dev/"))
+}
+
+const UDISKS: &str = "org.freedesktop.UDisks2";
+
+/// UDisks's object for a block device (Manager.ResolveDevice)
+async fn udisks_block(device: &str) -> Result<String, String> {
+    let bus = gio::bus_get_future(gio::BusType::System).await.map_err(|e| e.message().to_string())?;
+    let spec = glib::VariantDict::new(None);
+    spec.insert("path", device);
+    let params = glib::Variant::tuple_from_iter([spec.end(), glib::VariantDict::new(None).end()]);
+    let reply = bus
+        .call_future(Some(UDISKS), "/org/freedesktop/UDisks2/Manager", "org.freedesktop.UDisks2.Manager", "ResolveDevice",
+                     Some(&params), Some(glib::VariantTy::new("(ao)").unwrap()), gio::DBusCallFlags::NONE, 10_000)
+        .await
+        .map_err(|e| e.message().to_string())?;
+    let paths = reply.child_value(0);
+    if paths.n_children() == 0 {
+        return Err(format!("UDisks does not know {device}"));
+    }
+    paths.child_value(0).str().map(String::from).ok_or_else(|| "UDisks gave no object".into())
+}
+
+/// Its file system's label (Block.IdLabel)
+async fn udisks_label(object: &str) -> Option<String> {
+    let bus = gio::bus_get_future(gio::BusType::System).await.ok()?;
+    let reply = bus
+        .call_future(Some(UDISKS), object, "org.freedesktop.DBus.Properties", "Get",
+                     Some(&("org.freedesktop.UDisks2.Block", "IdLabel").to_variant()),
+                     Some(glib::VariantTy::new("(v)").unwrap()), gio::DBusCallFlags::NONE, 10_000)
+        .await
+        .ok()?;
+    reply.child_value(0).as_variant()?.str().map(String::from)
+}
+
+/// Sets its file system's label (Filesystem.SetLabel: polkit asks for a
+/// password when it needs one)
+async fn udisks_set_label(object: &str, label: &str) -> Result<(), String> {
+    let bus = gio::bus_get_future(gio::BusType::System).await.map_err(|e| e.message().to_string())?;
+    let params = glib::Variant::tuple_from_iter([label.to_variant(), glib::VariantDict::new(None).end()]);
+    bus.call_future(Some(UDISKS), object, "org.freedesktop.UDisks2.Filesystem", "SetLabel", Some(&params), None,
+                    gio::DBusCallFlags::ALLOW_INTERACTIVE_AUTHORIZATION, 120_000)
+        .await
+        .map(|_| ())
+        .map_err(|e| {
+            let m = e.message().to_string();
+            // (UDisks's own words, without its D-Bus prefix)
+            m.split_once(": ").filter(|(p, _)| p.starts_with("GDBus.Error")).map(|(_, r)| r.to_string()).unwrap_or(m)
+        })
 }
 
 fn user_dir_icon(d: UserDir) -> &'static str {

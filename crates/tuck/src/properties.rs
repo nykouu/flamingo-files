@@ -114,6 +114,14 @@ pub fn show(parent: &gtk::Widget, items: &[FileItem]) {
         });
     }
 
+    // Customization: a folder's symbol, drawn over its icon in every view
+    // and shown alone in the sidebar's bookmarks (one local folder)
+    if let ([item], [path]) = (items, paths.as_slice())
+        && item.is_dir()
+    {
+        page.add(&customization_group(&dialog, path.clone(), &icon, item));
+    }
+
     // Permissions: single local item only.
     if let ([item], [path]) = (items, paths.as_slice())
         && let Ok(m) = std::fs::symlink_metadata(path)
@@ -257,4 +265,113 @@ fn group_digits(n: u64) -> String {
         out.push(c);
     }
     out
+}
+
+/// Properties › Customization: a Symbol (one of the icon theme's
+/// symbolic icons, drawn on the folder) or an Image (a picture in place of
+/// the folder icon); choosing one replaces the other
+fn customization_group(dialog: &adw::PreferencesDialog, path: PathBuf, head: &gtk::Image, item: &FileItem) -> adw::PreferencesGroup {
+    let g = adw::PreferencesGroup::builder()
+        .title("Customization")
+        .description("Also shown in the sidebar when the folder is bookmarked")
+        .build();
+    let suffixes = |r: &adw::ActionRow, what: &str| {
+        let preview = gtk::Image::builder().pixel_size(16).valign(gtk::Align::Center).build();
+        let clear = gtk::Button::builder()
+            .icon_name("edit-clear-symbolic")
+            .tooltip_text(format!("Remove {what}"))
+            .valign(gtk::Align::Center)
+            .css_classes(["flat"])
+            .build();
+        clear.update_property(&[gtk::accessible::Property::Label(&format!("Remove {what}"))]);
+        r.add_suffix(&preview);
+        r.add_suffix(&clear);
+        r.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+        (preview, clear)
+    };
+    let sym_row = adw::ActionRow::builder().title("Symbol").subtitle("An icon drawn on the folder").activatable(true).build();
+    let img_row = adw::ActionRow::builder().title("Image").subtitle("A picture in place of the folder icon").activatable(true).build();
+    let (sym_prev, sym_clear) = suffixes(&sym_row, "Symbol");
+    let (img_prev, img_clear) = suffixes(&img_row, "Image");
+    img_prev.set_pixel_size(24);
+
+    // (the header's own icon: the folder with its symbol on it)
+    let head_sym = crate::foldericons_ui::symbol_image(96);
+    if let Some(parent) = head.parent().and_downcast::<gtk::Box>() {
+        let overlay = gtk::Overlay::builder().halign(gtk::Align::Center).build();
+        parent.insert_child_after(&overlay, Some(head));
+        parent.remove(head);
+        overlay.set_child(Some(head));
+        overlay.add_overlay(&head_sym);
+    }
+
+    // Shows what the folder carries now, in both rows and the header
+    let show = {
+        let (path, item, head, head_sym) = (path.clone(), item.clone(), head.clone(), head_sym.clone());
+        let (sym_prev, sym_clear, img_prev, img_clear) = (sym_prev.clone(), sym_clear.clone(), img_prev.clone(), img_clear.clone());
+        move || {
+            let sym = crate::foldericons_ui::get(&path);
+            sym_prev.set_icon_name(sym.as_deref());
+            sym_prev.set_visible(sym.is_some());
+            sym_clear.set_visible(sym.is_some());
+            let img = crate::foldericons_ui::image(&path);
+            match &img {
+                Some(p) => img_prev.set_from_gicon(&gio::FileIcon::new(&gio::File::for_path(p))),
+                None => img_prev.clear(),
+            }
+            img_prev.set_visible(img.is_some());
+            img_clear.set_visible(img.is_some());
+            head.set_from_gicon(&item.icon());
+            crate::foldericons_ui::bind_symbol(&head_sym, &item, 96);
+        }
+    };
+    show();
+    let report = {
+        let d = dialog.clone();
+        move |r: std::io::Result<()>| {
+            if let Err(e) = r {
+                d.add_toast(adw::Toast::new(&format!("Couldn't change the folder's look: {e}")));
+            }
+        }
+    };
+
+    {
+        let (d, path, show, report) = (dialog.clone(), path.clone(), show.clone(), report.clone());
+        sym_row.connect_activated(move |_| {
+            let (path, show, report) = (path.clone(), show.clone(), report.clone());
+            crate::foldericons_ui::choose(&d, move |name| {
+                report(crate::foldericons_ui::set(&path, Some(&name)));
+                show();
+            });
+        });
+    }
+    {
+        let (d, path, show, report) = (dialog.clone(), path.clone(), show.clone(), report.clone());
+        img_row.connect_activated(move |_| {
+            let filter = gtk::FileFilter::new();
+            filter.set_name(Some("Images"));
+            filter.add_pixbuf_formats();
+            filter.add_mime_type("image/svg+xml");
+            let filters = gio::ListStore::new::<gtk::FileFilter>();
+            filters.append(&filter);
+            let chooser = gtk::FileDialog::builder().title("Choose an Image").modal(true).filters(&filters).default_filter(&filter).build();
+            let window = d.root().and_downcast::<gtk::Window>();
+            let (path, show, report) = (path.clone(), show.clone(), report.clone());
+            chooser.open(window.as_ref(), gio::Cancellable::NONE, move |res| {
+                let Some(pic) = res.ok().and_then(|f| f.path()) else { return };
+                report(crate::foldericons_ui::set_image(&path, &pic));
+                show();
+            });
+        });
+    }
+    for clear in [&sym_clear, &img_clear] {
+        let (path, show, report) = (path.clone(), show.clone(), report.clone());
+        clear.connect_clicked(move |_| {
+            report(crate::foldericons_ui::set(&path, None));
+            show();
+        });
+    }
+    g.add(&sym_row);
+    g.add(&img_row);
+    g
 }

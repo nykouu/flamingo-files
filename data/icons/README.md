@@ -4,6 +4,10 @@
   (`LICENSES/tabler-icons-MIT.txt`). Unmodified.
 - `tabler-symbolic/`: the same icons with strokes converted to filled outlines
   so GTK can recolour them (`cargo run -p tuck-core --example convert_icons`).
+- `tabler-all.zst`: Tabler Icons' whole outline set (3.58.0, 5,579 icons), converted like
+  `tabler-symbolic/` and packed with their names, categories and tags
+  (`dev/pack-tabler.py`), MIT. The symbols a folder can carry (Properties ›
+  Customization); written out once into the cache as an icon theme folder.
 - `material/`: [Material Symbols](https://github.com/google/material-design-icons)
   Rounded, Apache-2.0 (`LICENSES/material-symbols-Apache-2.0.txt`). Unmodified.
 

@@ -293,6 +293,10 @@ impl Window {
         content_tv.add_bottom_bar(&picker_bar);
         let (network_bar, network_entry, network_connect) = network_address_bar();
         content_tv.add_bottom_bar(&network_bar);
+        // A narrow window's bottom bar (Nautilus's): back and forward, and
+        // the view's buttons, moved here from the header (`narrow` below)
+        let narrow_bar = gtk::ActionBar::builder().visible(false).css_classes(["narrow-bar"]).build();
+        content_tv.add_bottom_bar(&narrow_bar);
 
         // Drag the sidebar's right edge to resize it.
         let sidebar_box = gtk::Overlay::builder().child(&sidebar_tv).build();
@@ -355,6 +359,34 @@ impl Window {
         narrow.add_setter(&outer, "show-sidebar", Some(&false.to_value()));
         narrow.add_setter(&info_split, "collapsed", Some(&true.to_value()));
         narrow.add_setter(&info_split, "show-sidebar", Some(&false.to_value()));
+        narrow.add_setter(&narrow_bar, "visible", Some(&true.to_value()));
+        // (the buttons move between the header and the bottom bar: back and
+        // forward at its start, the view's at its end, as Nautilus's)
+        {
+            let (row, nav, sidebar_toggle, bar) = (row.clone(), nav.clone(), sidebar_toggle.clone(), narrow_bar.clone());
+            let jobs_w = jobs.widget();
+            let moved: Vec<gtk::Widget> = vec![view_button.clone().upcast(), split_button.clone().upcast(), info_button.clone().upcast()];
+            let m2 = moved.clone();
+            let (row2, nav2, bar2) = (row.clone(), nav.clone(), bar.clone());
+            narrow.connect_apply(move |_| {
+                row2.remove(&nav2);
+                bar2.pack_start(&nav2);
+                for w in m2.iter().rev() {
+                    row2.remove(w);
+                    bar2.pack_end(w);
+                }
+            });
+            narrow.connect_unapply(move |_| {
+                bar.remove(&nav);
+                row.insert_child_after(&nav, Some(&sidebar_toggle));
+                let mut after = jobs_w.clone();
+                for w in &moved {
+                    bar.remove(w);
+                    row.insert_child_after(w, Some(&after));
+                    after = w.clone();
+                }
+            });
+        }
         window.add_breakpoint(narrow.clone());
 
         // The narrowest the window may get: the header's buttons all fit,
@@ -511,6 +543,11 @@ impl Window {
     /// The sidebar hides once the window is narrower than it and the
     /// header beside it (with room to spare), at least where Nautilus's
     /// does (682 sp).
+    /// (tests: the narrow layout at any width)
+    pub fn force_narrow(&self) {
+        self.0.narrow.set_condition(Some(&adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, 100000.0, adw::LengthUnit::Px)));
+    }
+
     fn update_narrow(&self) {
         let need = self.0.content_need.get();
         if need <= 0 {
@@ -655,6 +692,27 @@ impl Window {
     }
 
     /// Rebuild file views so they pick up a new icon style or accent.
+    /// Every pane lists its folder again (a setting that changes what the
+    /// views show)
+    pub fn reload_all() {
+        let panes: Vec<Pane> = WINDOWS.with(|list| {
+            let mut out = Vec::new();
+            for w in list.borrow().iter() {
+                for t in w.0.tabs.borrow().iter() {
+                    out.push(t.left.clone());
+                    if let Some(r) = t.right.borrow().as_ref() {
+                        out.push(r.clone());
+                    }
+                }
+            }
+            out
+        });
+        for p in panes {
+            p.reload();
+        }
+        WINDOWS.with(|list| list.borrow().iter().for_each(|w| w.sync_info()));
+    }
+
     pub fn refresh_all_icons() {
         WINDOWS.with(|list| {
             for w in list.borrow().iter() {
@@ -934,11 +992,9 @@ impl Window {
         self.0.window.present();
     }
 
-    /// A toast with a button that runs `f`.
-    pub fn toast_with_button(&self, text: &str, label: &str, f: impl Fn() + 'static) {
-        let t = adw::Toast::builder().title(glib::markup_escape_text(text)).button_label(label).timeout(10).build();
-        t.connect_button_clicked(move |_| f());
-        self.0.toasts.add_toast(t);
+    /// The views remembered for folders (shared by every window)
+    pub fn folder_views(&self) -> Rc<RefCell<FolderViews>> {
+        self.0.folder_views.clone()
     }
 
     /// Any open window (for dialogs that outlive their parent).
@@ -976,6 +1032,11 @@ impl Window {
     pub(crate) fn set_picker_status(&self, text: Option<&str>) {
         self.0.picker_float.set_visible(text.is_some());
         self.0.picker_float.set_label(text.unwrap_or_default());
+    }
+
+    /// The places sidebar (test steps)
+    pub fn sidebar(&self) -> Sidebar {
+        self.0.sidebar.clone()
     }
 
     pub fn active_pane(&self) -> Option<Pane> {
@@ -1324,15 +1385,6 @@ impl Window {
             }
         }));
         add("toggle-info", Box::new(|w| w.0.info_split.set_show_sidebar(!w.0.info_split.shows_sidebar())));
-        add("apply-view-to-all", Box::new(|w| {
-            if let Some(p) = w.active_pane() {
-                let mut fv = w.0.folder_views.borrow_mut();
-                fv.apply_to_all(p.settings());
-                let _ = save_json(&crate::views_file(), &*fv);
-                drop(fv);
-                w.toast("This view is now the default for all folders.");
-            }
-        }));
         add("switch-pane", Box::new(|w| {
             if let Some(tab) = w.current_tab()
                 && tab.right.borrow().is_some() {
@@ -1789,7 +1841,6 @@ fn main_menu() -> gio::Menu {
     menu.append_section(None, &s2);
     let s3 = gio::Menu::new();
     // (zoom and hidden files are in the view menu, as Nautilus's)
-    s3.append(Some("Use This View for All Folders"), Some("win.apply-view-to-all"));
     menu.append_section(None, &s3);
     let places = gio::Menu::new();
     places.append(Some("Add to Bookmarks"), Some("win.add-to-places"));
@@ -1802,7 +1853,6 @@ fn main_menu() -> gio::Menu {
     menu.append_section(None, &panels);
     let s4 = gio::Menu::new();
     s4.append(Some("_Preferences"), Some("app.preferences"));
-    s4.append(Some("Installed Apps…"), Some("win.installed-apps"));
     s4.append(Some("Keyboard Shortcuts"), Some("app.shortcuts"));
     s4.append(Some("About Flamingo Files"), Some("win.about"));
     menu.append_section(None, &s4);

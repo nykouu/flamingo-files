@@ -129,6 +129,17 @@ if [ "$USER_INSTALL" = 1 ]; then
     esac
 fi
 
+# Downloaded AppImages (a browser's "Open") come to Flamingo Files, which
+# offers to install them: only when nothing else opens them yet.
+if [ -z "$DESTDIR" ] && command -v xdg-mime >/dev/null 2>&1; then
+    for t in application/vnd.appimage application/x-iso9660-appimage application/x-appimage; do
+        if [ -n "${SUDO_USER:-}" ]; then had=$(sudo -u "$SUDO_USER" -H xdg-mime query default "$t"); else had=$(xdg-mime query default "$t"); fi
+        if [ -z "$had" ]; then
+            if [ -n "${SUDO_USER:-}" ]; then sudo -u "$SUDO_USER" -H xdg-mime default "$APP_ID.desktop" "$t" || true; else xdg-mime default "$APP_ID.desktop" "$t" || true; fi
+        fi
+    done
+fi
+
 if [ "$SET_DEFAULT" = 1 ]; then
     if [ -n "$DESTDIR" ]; then
         say "Skipping --set-default for a staged (--destdir) install."

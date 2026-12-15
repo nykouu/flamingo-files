@@ -74,6 +74,11 @@ pub struct Inner {
     back: RefCell<Vec<gio::File>>,
     forward: RefCell<Vec<gio::File>>,
     load_task: RefCell<Option<glib::JoinHandle<()>>>,
+    /// A remote location this pane mounted to list (a share found on the
+    /// Network page): tried once, so a refused mount shows its error
+    mount_tried: RefCell<Option<String>>,
+    /// Who this pane is to the folder-size worker (foldersize::ask)
+    size_owner: u64,
     monitor: RefCell<Option<gio::FileMonitor>>,
     loading: Cell<bool>,
     typeahead: RefCell<typeahead::Buffer>,
@@ -326,6 +331,8 @@ impl Pane {
             back: RefCell::new(Vec::new()),
             forward: RefCell::new(Vec::new()),
             load_task: RefCell::new(None),
+            mount_tried: RefCell::new(None),
+            size_owner: crate::foldersize::new_owner(),
             monitor: RefCell::new(None),
             loading: Cell::new(false),
             typeahead: RefCell::new(typeahead::Buffer::default()),
@@ -493,6 +500,9 @@ impl Pane {
     }
 
     pub fn reload(&self) {
+        if let Some(p) = self.location().path() {
+            crate::foldersize::forget(&p);
+        }
         self.load(self.location());
     }
 
@@ -501,6 +511,8 @@ impl Pane {
             task.abort();
         }
         *self.0.monitor.borrow_mut() = None;
+        // (the folders of the one left are no longer measured)
+        crate::foldersize::drop_owner(self.0.size_owner);
         *self.0.location.borrow_mut() = file.clone();
         self.set_searching(false);
         if let Some(c) = self.cols() {
@@ -541,8 +553,21 @@ impl Pane {
             }
             // (GVfs without its network backend: an empty page, not an error)
             let result = if network { result.or(Ok(())) } else { result };
+            // (a server or share not mounted yet, as one found on the
+            // Network page: mounted, asking for a password if it needs one,
+            // then listed again; Nautilus's nautilus_file_mount)
+            if let Err(e) = &result
+                && e.matches(gio::IOErrorEnum::NotMounted)
+                && file.path().is_none()
+                && pane.0.mount_tried.borrow().as_deref() != Some(file.uri().as_str())
+            {
+                *pane.0.mount_tried.borrow_mut() = Some(file.uri().to_string());
+                pane.mount_and_reload(file.clone());
+                return;
+            }
             match result {
                 Ok(()) => {
+                    *pane.0.mount_tried.borrow_mut() = None;
                     pane.start_monitor(&file);
                     pane.refresh_git();
                     if std::env::var_os("TUCK_DEBUG_TIMING").is_some() {
@@ -563,6 +588,35 @@ impl Pane {
             pane.emit(PaneEvent::Location);
         });
         *self.0.load_task.borrow_mut() = Some(task);
+    }
+
+    /// Mounts the location `file` is in (a password asked in a dialog over
+    /// this window), then lists it again; its error page if that fails.
+    fn mount_and_reload(&self, file: gio::File) {
+        let parent = self.0.root.root().and_downcast::<gtk::Window>();
+        let op = gtk::MountOperation::new(parent.as_ref());
+        let weak = self.downgrade();
+        let f2 = file.clone();
+        file.mount_enclosing_volume(gio::MountMountFlags::NONE, Some(&op), gio::Cancellable::NONE, move |res| {
+            let Some(pane) = Pane::from_weak(&weak) else { return };
+            // (only if the pane is still there)
+            if !pane.location().equal(&f2) {
+                return;
+            }
+            match res {
+                Err(e) if !e.matches(gio::IOErrorEnum::AlreadyMounted) => {
+                    pane.0.loading.set(false);
+                    pane.show_error(&e);
+                    pane.show_view();
+                }
+                _ => pane.reload_location(f2),
+            }
+        });
+    }
+
+    /// Lists `file` again in place (no history step)
+    fn reload_location(&self, file: gio::File) {
+        self.load(file);
     }
 
     /// Servers that answer DNS-SD (`_smb._tcp`) or WS-Discovery, added to
@@ -1529,7 +1583,10 @@ impl Pane {
                     count: sel.len(),
                     has_archive: sel.iter().any(|i| !i.is_dir() && crate::ops_ui::looks_like_archive(i)),
                     has_installable: sel.iter().any(|i| !i.is_dir() && i.path().is_some_and(|p| tuck_core::install::is_installable(&p))),
+                    is_appimage: !sel.is_empty()
+                        && sel.iter().all(|i| !i.is_dir() && i.path().is_some_and(|p| tuck_core::install::file_type(&p) == tuck_core::install::FileType::AppImage)),
                     is_script: sel.len() == 1 && !sel[0].is_dir() && sel[0].path().is_some_and(|p| crate::ops_ui::is_script(&p)),
+                    is_disk_image: !sel.is_empty() && sel.iter().all(crate::ops_ui::is_disk_image),
                     has_dir: sel.iter().any(|i| i.is_dir()),
                     has_file: sel.iter().any(|i| !i.is_dir()),
                     in_trash: self.in_trash(),
@@ -1581,6 +1638,13 @@ impl Pane {
     /// The open context menu, if any (test hooks capture it).
     pub fn open_menu(&self) -> Option<gtk::PopoverMenu> {
         self.0.menu.borrow().clone().filter(|m| m.is_visible())
+    }
+
+    /// Right-click at (x, y) in the pane (test steps)
+    pub fn menu_at(&self, x: f64, y: f64) {
+        let item = item_at(self.0.root.upcast_ref(), x, y).map(|(i, _)| i);
+        eprintln!("menu-at: {}", item.as_ref().map(|i| i.meta().name.clone()).unwrap_or_else(|| "(no item)".into()));
+        self.show_context_menu(x, y, item);
     }
 
     /// Context menu for the selection, opened from the keyboard.
@@ -1894,6 +1958,8 @@ impl Pane {
                 .visible(false)
                 .build();
             let overlay = gtk::Overlay::builder().child(&image).halign(gtk::Align::Center).width_request(size).height_request(size).build();
+            // (a folder's symbol, Properties › Customization: next after the icon)
+            overlay.add_overlay(&crate::foldericons_ui::symbol_image(size));
             overlay.add_overlay(&git_badge(gtk::Align::Start, gtk::Align::End));
             overlay.add_overlay(&emblem);
             let label = gtk::Label::builder()
@@ -1939,12 +2005,15 @@ impl Pane {
             if previews && size >= 48 {
                 crate::thumbs_ui::apply(&image, &item, size as u32);
             }
+            if let Some(sym) = image.next_sibling().and_downcast::<gtk::Image>() {
+                crate::foldericons_ui::bind_symbol(&sym, &item, size);
+            }
             emblem.set_visible(item.is_symlink());
             if let Some(b) = emblem.prev_sibling() {
                 bind_git(&b, &item);
             }
-            label.set_label(&item.name());
-            tile.set_tooltip_text(Some(&item.name()));
+            label.set_label(&item.display_name());
+            tile.set_tooltip_text(Some(&item.display_name()));
         });
         self.0.icons.set_factory(Some(&f));
 
@@ -1963,7 +2032,7 @@ impl Pane {
                 .css_classes(["tile-name"])
                 .build();
             let row = gtk::Box::builder().spacing(8).css_classes(["tile", "compact-tile"]).build();
-            row.append(&image);
+            row.append(&crate::foldericons_ui::icon_overlay(&image, csize));
             row.append(&label);
             row.append(&git_badge(gtk::Align::Center, gtk::Align::Center));
             if let Some(p) = Pane::from_weak(&weak_compact) {
@@ -1975,19 +2044,23 @@ impl Pane {
             let li = obj.downcast_ref::<gtk::ListItem>().expect("ListItem");
             let Some(item) = li.item().and_downcast::<FileItem>() else { return };
             let Some(row) = li.child() else { return };
-            let image = row.first_child().and_downcast::<gtk::Image>().expect("image");
-            let label = image.next_sibling().and_downcast::<gtk::Label>().expect("label");
+            let overlay = row.first_child().and_downcast::<gtk::Overlay>().expect("overlay");
+            let image = overlay.child().and_downcast::<gtk::Image>().expect("image");
+            let label = overlay.next_sibling().and_downcast::<gtk::Label>().expect("label");
             bind_item(&row, &item);
             if let Some(b) = row.last_child() {
                 bind_git(&b, &item);
+            }
+            if let Some(sym) = overlay.last_child().and_downcast::<gtk::Image>() {
+                crate::foldericons_ui::bind_symbol(&sym, &item, csize);
             }
             image.set_from_gicon(&item.icon());
             crate::thumbs_ui::reset(&image);
             if previews && csize >= 32 {
                 crate::thumbs_ui::apply(&image, &item, csize as u32);
             }
-            label.set_label(&item.name());
-            row.set_tooltip_text(Some(&item.name()));
+            label.set_label(&item.display_name());
+            row.set_tooltip_text(Some(&item.display_name()));
         });
         self.0.compact.set_factory(Some(&f));
 
@@ -2008,9 +2081,7 @@ impl Pane {
             .factory(&name_column_factory(size.min(64), self.downgrade()))
             .sorter(&dummy_sorter())
             .build();
-        let size_col = text_column("Size", "size", true, 90, |item| {
-            if item.is_dir() { "—".into() } else { format::size(item.meta().size) }
-        });
+        let size_col = size_column(self.0.size_owner);
         let modified = text_column("Date Modified", "modified", false, 150, |item| {
             format::date_relative(item.meta().modified, chrono::Local::now())
         });
@@ -2096,15 +2167,38 @@ pub fn unwrap_item(obj: &glib::Object) -> Option<FileItem> {
 fn item_at(widget: &gtk::Widget, x: f64, y: f64) -> Option<(FileItem, gtk::Widget)> {
     let mut w = widget.pick(x, y, gtk::PickFlags::DEFAULT)?;
     loop {
-        // SAFETY: only ever set to WeakRef<FileItem> in bind_item.
-        if let Some(item) = unsafe { w.data::<glib::WeakRef<FileItem>>("tuck-item") } {
-            return unsafe { item.as_ref() }.upgrade().map(|i| (i, w.clone()));
+        if let Some(found) = tagged_item(&w) {
+            return Some(found);
+        }
+        // A row's empty part (the space between and after the Details
+        // view's columns, a cell's padding): the row's own item, as
+        // Nautilus does, so the whole width of a row is that row
+        if matches!(w.css_name().as_str(), "row" | "child") {
+            return tagged_within(&w);
         }
         if &w == widget {
             return None;
         }
         w = w.parent()?;
     }
+}
+
+fn tagged_item(w: &gtk::Widget) -> Option<(FileItem, gtk::Widget)> {
+    // SAFETY: only ever set to WeakRef<FileItem> in bind_item.
+    let item = unsafe { w.data::<glib::WeakRef<FileItem>>("tuck-item") }?;
+    unsafe { item.as_ref() }.upgrade().map(|i| (i, w.clone()))
+}
+
+/// The first tagged widget inside `w`
+fn tagged_within(w: &gtk::Widget) -> Option<(FileItem, gtk::Widget)> {
+    let mut child = w.first_child();
+    while let Some(c) = child {
+        if let Some(found) = tagged_item(&c).or_else(|| tagged_within(&c)) {
+            return Some(found);
+        }
+        child = c.next_sibling();
+    }
+    None
 }
 
 fn set_rubberband(view: &gtk::Widget, on: bool) {
@@ -2204,7 +2298,7 @@ fn name_column_factory(size: i32, pane: Weak<Inner>) -> gtk::SignalListItemFacto
             .hexpand(true)
             .build();
         let b = gtk::Box::builder().spacing(8).build();
-        b.append(&image);
+        b.append(&crate::foldericons_ui::icon_overlay(&image, size));
         b.append(&label);
         b.append(&git_badge(gtk::Align::Center, gtk::Align::Center));
         if let Some(p) = Pane::from_weak(&pane) {
@@ -2222,14 +2316,18 @@ fn name_column_factory(size: i32, pane: Weak<Inner>) -> gtk::SignalListItemFacto
         expander.set_indent_for_icon(row.is_some());
         expander.set_list_row(row.as_ref());
         let b = expander.child().expect("box");
-        let image = b.first_child().and_downcast::<gtk::Image>().expect("image");
-        let label = image.next_sibling().and_downcast::<gtk::Label>().expect("label");
+        let overlay = b.first_child().and_downcast::<gtk::Overlay>().expect("overlay");
+        let image = overlay.child().and_downcast::<gtk::Image>().expect("image");
+        let label = overlay.next_sibling().and_downcast::<gtk::Label>().expect("label");
         bind_item(&b, &item);
         if let Some(g) = b.last_child() {
             bind_git(&g, &item);
         }
+        if let Some(sym) = overlay.last_child().and_downcast::<gtk::Image>() {
+            crate::foldericons_ui::bind_symbol(&sym, &item, image.pixel_size());
+        }
         image.set_from_gicon(&item.icon());
-        label.set_label(&item.name());
+        label.set_label(&item.display_name());
     });
     f
 }
@@ -2263,6 +2361,61 @@ fn text_column(
         .id(id)
         .resizable(true)
         .fixed_width(width)
+        .factory(&f)
+        .sorter(&dummy_sorter())
+        .build()
+}
+
+/// The Details view's Size column: a folder's size is measured in the
+/// background when Preferences says so (foldersize), "—" otherwise
+fn size_column(owner: u64) -> gtk::ColumnViewColumn {
+    let f = gtk::SignalListItemFactory::new();
+    f.connect_setup(move |_, obj| {
+        let li = obj.downcast_ref::<gtk::ColumnViewCell>().expect("ColumnViewCell");
+        let label = gtk::Label::builder()
+            .xalign(1.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .css_classes(["dim-label", "numeric"])
+            .build();
+        li.set_child(Some(&label));
+    });
+    f.connect_bind(move |_, obj| {
+        let li = obj.downcast_ref::<gtk::ColumnViewCell>().expect("ColumnViewCell");
+        let Some(item) = li.item().and_then(|o| unwrap_item(&o)) else { return };
+        let Some(label) = li.child().and_downcast::<gtk::Label>() else { return };
+        // SAFETY: "tuck-size-for" is only ever a String
+        unsafe { label.set_data::<String>("tuck-size-for", String::new()) };
+        if !item.is_dir() {
+            label.set_label(&format::size(item.meta().size));
+            return;
+        }
+        let Some(path) = item.path() else {
+            label.set_label("—");
+            return;
+        };
+        let key = path.to_string_lossy().into_owned();
+        unsafe { label.set_data::<String>("tuck-size-for", key.clone()) };
+        let weak = label.downgrade();
+        let known = crate::foldersize::ask(owner, &path, move |b| {
+            let Some(l) = weak.upgrade() else { return };
+            // (only if the cell still shows that folder)
+            let same = unsafe { l.data::<String>("tuck-size-for") }.is_some_and(|k| unsafe { k.as_ref() } == &key);
+            if same {
+                l.set_label(&format::size(b));
+            }
+        });
+        let text = match known {
+            Some(b) => format::size(b),
+            None if crate::foldersize::wanted(&path) => "…".into(),
+            None => "—".into(),
+        };
+        label.set_label(&text);
+    });
+    gtk::ColumnViewColumn::builder()
+        .title("Size")
+        .id("size")
+        .resizable(true)
+        .fixed_width(90)
         .factory(&f)
         .sorter(&dummy_sorter())
         .build()

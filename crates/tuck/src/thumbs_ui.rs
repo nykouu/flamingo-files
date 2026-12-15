@@ -80,6 +80,9 @@ fn start() -> Service {
                         _ if mime == "application/pdf" => crate::pdf::first_page_rgba(&key.0, key.2.pixels())
                             .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok()),
                         // 3D models: drawn by the model viewer addon.
+                        // AppImages: their own icon (.DirIcon), read out
+                        _ if is_appimage(&mime) => appimage_icon(&key.0, key.2.pixels())
+                            .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok()),
                         _ if tuck_core::model3d::is_model(&key.0, &mime) => tuck_core::model3d::thumbnail(&key.0, key.2.pixels())
                             .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok()),
                         _ => None,
@@ -121,8 +124,28 @@ fn start() -> Service {
 }
 
 /// Can this type be thumbnailed at all? (Cached per MIME type.)
+/// An AppImage's own icon as RGBA, at most `px` across (a PNG or an SVG,
+/// read by gdk-pixbuf)
+fn appimage_icon(path: &std::path::Path, px: u32) -> Option<(u32, u32, Vec<u8>)> {
+    let bytes = tuck_core::install::appimage::icon_file(path)?;
+    let stream = gtk::gio::MemoryInputStream::from_bytes(&glib::Bytes::from_owned(bytes));
+    let pb = gtk::gdk_pixbuf::Pixbuf::from_stream_at_scale(&stream, px as i32, px as i32, true, gtk::gio::Cancellable::NONE).ok()?;
+    let pb = if pb.has_alpha() { pb } else { pb.add_alpha(false, 0, 0, 0).ok()? };
+    let (w, h, stride) = (pb.width() as usize, pb.height() as usize, pb.rowstride() as usize);
+    let data = pb.read_pixel_bytes();
+    let mut rgba = Vec::with_capacity(w * h * 4);
+    for y in 0..h {
+        rgba.extend_from_slice(&data[y * stride..y * stride + w * 4]);
+    }
+    Some((w as u32, h as u32, rgba))
+}
+
+fn is_appimage(mime: &str) -> bool {
+    matches!(mime, "application/vnd.appimage" | "application/x-appimage")
+}
+
 pub fn supported(mime: &str) -> bool {
-    if mime == "application/pdf" {
+    if mime == "application/pdf" || is_appimage(mime) {
         return true;
     }
     with(|s| {
@@ -165,7 +188,8 @@ pub fn request(path: PathBuf, mtime: i64, mime: &str, px: u32, done: impl FnOnce
 /// for another item by the time it arrives.
 pub fn apply(image: &gtk::Image, item: &crate::item::FileItem, px: u32) {
     let Some(path) = item.path() else { return };
-    if item.is_dir() {
+    // (a launcher shows its program's icon, not a picture of its text)
+    if item.is_dir() || item.is_launcher() {
         return;
     }
     let mtime = item.meta().modified;

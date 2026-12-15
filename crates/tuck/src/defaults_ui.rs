@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! What Flamingo Files opens for other apps: folders (the default file
+//! manager), downloaded AppImages (to install them) and Open and Save
+//! dialogs (the file picker portal). Its rows are in Preferences › General.
+//! (Preferences › Updates, checking GitHub for a newer Flamingo Files, was
+//! taken out: Flamingo's own updater keeps it up to date, 2026-12-14.)
+
+use adw::prelude::*;
+use gtk::glib;
+
+/// The kinds of file an AppImage is (shared-mime-info's, and older names)
+pub const APPIMAGE_TYPES: &[&str] = &["application/vnd.appimage", "application/x-iso9660-appimage", "application/x-appimage"];
+
+/// Opens downloaded AppImages (a browser's "Open", a double-click in
+/// another app) with Flamingo Files, to install them: set once, when
+/// nothing else opens them and Flamingo Files is installed. A choice
+/// already made is left alone.
+pub fn claim_appimages() {
+    if std::env::var_os("TUCK_ACTIONS").is_some() {
+        return;
+    }
+    let Some(app) = gtk::gio::AppInfo::all().into_iter().find(|a| a.id().is_some_and(|id| id == DESKTOP_ID)) else { return };
+    for t in APPIMAGE_TYPES {
+        if gtk::gio::AppInfo::default_for_type(t, false).is_none() {
+            let _ = app.set_as_default_for_type(t);
+        }
+    }
+}
+
+const DESKTOP_ID: &str = "io.github.nykouu.FlamingoFiles.desktop";
+
+/// Is Flamingo Files the app that opens folders?
+fn is_default_fm() -> bool {
+    gtk::gio::AppInfo::default_for_type("inode/directory", false).and_then(|a| a.id()).is_some_and(|id| id == DESKTOP_ID)
+}
+
+/// "Default File Manager": make Flamingo Files open folders everywhere (the same as
+/// `xdg-mime default io.github.nykouu.FlamingoFiles.desktop inode/directory`).
+pub fn default_fm_group() -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::builder().title("Default File Manager").build();
+    let row = adw::ActionRow::builder().title("Open Folders With Flamingo Files").build();
+    let button = gtk::Button::builder().label("Make Default").valign(gtk::Align::Center).build();
+    row.add_suffix(&button);
+    group.add(&row);
+    let installed = gtk::gio::AppInfo::all().into_iter().find(|a| a.id().is_some_and(|id| id == DESKTOP_ID));
+    let sync = {
+        let (row, button) = (row.clone(), button.clone());
+        let installed = installed.is_some();
+        move || {
+            if !installed {
+                row.set_subtitle("Install Flamingo Files first (a package, or ./install.sh) so other apps can find it");
+                button.set_sensitive(false);
+            } else if is_default_fm() {
+                row.set_subtitle("Flamingo Files opens folders from other apps, the desktop and downloads");
+                button.set_label("Default");
+                button.set_sensitive(false);
+            } else {
+                let current = gtk::gio::AppInfo::default_for_type("inode/directory", false).map(|a| a.display_name().to_string());
+                row.set_subtitle(&match current {
+                    Some(name) => format!("Folders currently open in {}", glib::markup_escape_text(&name)),
+                    None => "No app is set to open folders".to_string(),
+                });
+                button.set_label("Make Default");
+                button.set_sensitive(true);
+            }
+        }
+    };
+    sync();
+    button.connect_clicked(move |b| {
+        let Some(app) = &installed else { return };
+        let mut err = None;
+        for t in ["inode/directory", "application/x-gnome-saved-search"].iter().chain(APPIMAGE_TYPES) {
+            if let Err(e) = app.set_as_default_for_type(t) {
+                err.get_or_insert(e);
+            }
+        }
+        if let Some(e) = err
+            && let Some(d) = b.ancestor(adw::PreferencesDialog::static_type()).and_downcast::<adw::PreferencesDialog>()
+        {
+            d.add_toast(adw::Toast::new(&format!("Couldn't change the default: {}", e.message())));
+        }
+        sync();
+    });
+    group.add(&picker_row());
+    group
+}
+
+/// "Pick Files With Flamingo Files": other apps' Open and Save dialogs become Flamingo Files
+/// windows (the portal backend, see `crate::portal`).
+fn picker_row() -> adw::SwitchRow {
+    use tuck_core::portal;
+    let row = adw::SwitchRow::builder().title("Pick Files With Flamingo Files").subtitle_lines(0).build();
+    if !portal::installed() {
+        row.set_subtitle("Open and Save dialogs in other apps can be Flamingo Files windows. Needs Flamingo Files installed from a package (.deb, .rpm, Arch), not the AppImage.");
+        row.set_sensitive(false);
+        return row;
+    }
+    row.set_subtitle("Open and Save dialogs in other apps become Flamingo Files windows. Apps already open pick it up once restarted.");
+    row.set_active(portal::is_enabled());
+    row.connect_active_notify(|r| {
+        let on = r.is_active();
+        if on == portal::is_enabled() {
+            return;
+        }
+        match portal::set_enabled(on) {
+            // The portal reads its config at start: restart it (the desktop
+            // starts it again on the next request).
+            Ok(_) => {
+                let _ = gtk::gio::Subprocess::newv(&["systemctl".as_ref(), "--user".as_ref(), "try-restart".as_ref(), "xdg-desktop-portal.service".as_ref()], gtk::gio::SubprocessFlags::NONE);
+            }
+            Err(e) => {
+                if let Some(d) = r.ancestor(adw::PreferencesDialog::static_type()).and_downcast::<adw::PreferencesDialog>() {
+                    d.add_toast(adw::Toast::new(&format!("Couldn't change the file picker: {e}")));
+                }
+                r.set_active(!on);
+            }
+        }
+    });
+    row
+}

@@ -119,6 +119,27 @@ fn step_once(app: &adw::Application, s: &str) {
             return;
         }
     }
+    // drive-menu:Name opens that drive's menu in the sidebar (saved as the
+    // jobs popover is)
+    if let Some(name) = s.strip_prefix("drive-menu:") {
+        if let Some(w) = win.as_ref().and_then(crate::window::Window::find) {
+            match w.sidebar().open_drive_menu(name) {
+                Some(p) => unsafe { app.set_data("tuck-jobs-popover", p) },
+                None => eprintln!("drive-menu: no drive called {name:?}"),
+            }
+        }
+        return;
+    }
+    // menu-at:x,y right-clicks the active pane at x, y
+    if let Some(xy) = s.strip_prefix("menu-at:") {
+        let v: Vec<f64> = xy.split(',').filter_map(|n| n.trim().parse().ok()).collect();
+        if let (Some(w), [x, y]) = (win.as_ref().and_then(crate::window::Window::find), v.as_slice())
+            && let Some(p) = w.active_pane()
+        {
+            p.menu_at(*x, *y);
+        }
+        return;
+    }
     if s == "jobs" {
         if let Some(w) = win.as_ref().and_then(crate::window::Window::find)
             && let Some(p) = w.jobs().popup() {
@@ -257,6 +278,14 @@ fn step_once(app: &adw::Application, s: &str) {
     if let Some(v) = s.strip_prefix("extract-archives:") {
         let on = v != "off";
         crate::theme_ui::update_quiet(move |st| st.extract_opened_archives = on);
+        return;
+    }
+    // narrow: the narrow window's layout, whatever its size (a headless
+    // window manager keeps windows full size)
+    if s == "narrow" {
+        if let Some(w) = win.as_ref().and_then(crate::window::Window::find) {
+            w.force_narrow();
+        }
         return;
     }
     if let Some(page) = s.strip_prefix("prefs:") {

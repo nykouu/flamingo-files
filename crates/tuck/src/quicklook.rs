@@ -650,6 +650,9 @@ fn model_view(model: tuck_core::model3d::Prepared, compact: bool) -> gtk::Widget
     /// last drag or double-click
     const SPIN: f32 = 0.35;
     const RESUME_US: i64 = 3_000_000;
+    /// …and first goes back to the isometric view it opened with (its tilt,
+    /// and the nearest turn that looks the same), easing out over this long
+    const RETURN_US: i64 = 600_000;
     struct State {
         view: Cell<View>,
         start: Cell<View>,
@@ -664,6 +667,11 @@ fn model_view(model: tuck_core::model3d::Prepared, compact: bool) -> gtk::Widget
         spin_from: Cell<(i64, f32)>,
         /// A spin frame's size: smaller while frames take too long
         spin_px: Cell<u32>,
+        /// The way back to the isometric view after a touch: when it began,
+        /// from where and to where (time 0: not going back)
+        back: Cell<(i64, View, View)>,
+        /// Gone back since the last touch
+        back_done: Cell<bool>,
     }
     let tris = model.triangles();
     let model = Arc::new(model);
@@ -679,6 +687,8 @@ fn model_view(model: tuck_core::model3d::Prepared, compact: bool) -> gtk::Widget
         touched: Cell::new(0),
         spin_from: Cell::new((0, 0.0)),
         spin_px: Cell::new(720),
+        back: Cell::new((0, View::default(), View::default())),
+        back_done: Cell::new(true),
     });
     fn draw(pic: &gtk::Picture, model: &Arc<tuck_core::model3d::Prepared>, st: &Rc<State>, detail: Detail) {
         if st.busy.get() {
@@ -743,6 +753,26 @@ fn model_view(model: tuck_core::model3d::Prepared, compact: bool) -> gtk::Widget
             if st.busy.get() {
                 return glib::ControlFlow::Continue;
             }
+            // (after a touch: back to the isometric view first, then the spin)
+            if !st.back_done.get() {
+                let (t0, from, to) = st.back.get();
+                if t0 == 0 {
+                    let iso = View::default();
+                    let turn = std::f32::consts::TAU;
+                    let yaw = iso.yaw + ((from.yaw - iso.yaw) / turn).round() * turn;
+                    st.back.set((now, from, View { yaw, pitch: iso.pitch }));
+                    return glib::ControlFlow::Continue;
+                }
+                let t = ((now - t0) as f32 / RETURN_US as f32).clamp(0.0, 1.0);
+                let e = 1.0 - (1.0 - t).powi(3);
+                st.view.set(View { yaw: from.yaw + (to.yaw - from.yaw) * e, pitch: from.pitch + (to.pitch - from.pitch) * e });
+                if t >= 1.0 {
+                    st.back_done.set(true);
+                    st.back.set((0, to, to));
+                }
+                draw(p, &m, &st, Detail::Spin);
+                return glib::ControlFlow::Continue;
+            }
             let v = st.view.get();
             if st.spin_from.get().0 == 0 {
                 st.spin_from.set((now, v.yaw));
@@ -755,6 +785,9 @@ fn model_view(model: tuck_core::model3d::Prepared, compact: bool) -> gtk::Widget
     }
     let touch = |st: &State, p: &gtk::Picture| {
         st.touched.set(p.frame_clock().map_or(glib::monotonic_time(), |c| c.frame_time()).max(1));
+        // (it goes back to the isometric view once the pause is over)
+        st.back.set((0, st.view.get(), st.view.get()));
+        st.back_done.set(false);
     };
     let drag = gtk::GestureDrag::new();
     {
@@ -879,13 +912,40 @@ pub fn panel_preview(item: &FileItem, ready: impl FnOnce(gtk::Widget, Option<gtk
             media.set_loop(true);
             media.set_muted(true);
             let stream: gtk::MediaStream = media.upcast();
-            // ("panel-fill": takes the preview's whole height, which the
-            // panel sets; pictures take only what their shape needs)
-            let v = gtk::Video::builder().media_stream(&stream).hexpand(true).css_classes(["panel-fill"]).build();
+            // (as tall as its shape needs at the panel's width, as a
+            // picture is, up to the preview's height: no black bars over and
+            // under it. It took the preview's whole height before, and was
+            // letterboxed: 2026-12-13)
+            // Drawn as a picture is (a media stream is a paintable), so it
+            // is sized as one: the panel's whole width, as tall as its
+            // shape needs (it was a GtkVideo in a frame of its shape, which
+            // asked for less and left it small: 2026-12-14), with the
+            // controls over its foot while the pointer is on it
+            let pic = gtk::Picture::builder()
+                .paintable(&stream)
+                .can_shrink(true)
+                .content_fit(gtk::ContentFit::Contain)
+                .css_classes(["info-video"])
+                .build();
+            let controls = gtk::MediaControls::new(Some(&stream));
+            controls.add_css_class("osd");
+            let reveal = gtk::Revealer::builder()
+                .transition_type(gtk::RevealerTransitionType::Crossfade)
+                .valign(gtk::Align::End)
+                .child(&controls)
+                .build();
+            let frame = gtk::Overlay::builder().child(&pic).build();
+            frame.add_overlay(&reveal);
+            let motion = gtk::EventControllerMotion::new();
+            let r = reveal.clone();
+            motion.connect_enter(move |_, _, _| r.set_reveal_child(true));
+            let r = reveal.clone();
+            motion.connect_leave(move |_| r.set_reveal_child(false));
+            frame.add_controller(motion);
             if gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations()) {
                 stream.play();
             }
-            ready(v.upcast(), Some(stream));
+            ready(frame.upcast(), Some(stream));
         }
         Kind::Text | Kind::Markdown => {
             let (name, ct) = (item.name(), item.content_type());

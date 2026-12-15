@@ -145,17 +145,27 @@ impl ViewSettings {
 
 /// View settings remembered per folder, with a global default. Matches
 /// Dolphin's "Remember display style for each folder" option.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct FolderViews {
+    /// Remember each folder's view (Preferences › General). On unless
+    /// turned off: an older file's `per_folder` (never shown as an option)
+    /// is not read
+    #[serde(rename = "remember-per-folder")]
     pub per_folder: bool,
     pub default: ViewSettings,
     pub folders: HashMap<PathBuf, ViewSettings>,
 }
 
+impl Default for FolderViews {
+    fn default() -> Self {
+        Self { per_folder: true, default: ViewSettings::default(), folders: HashMap::new() }
+    }
+}
+
 impl FolderViews {
     pub fn new() -> Self {
-        Self { per_folder: true, ..Default::default() }
+        Self::default()
     }
 
     pub fn get(&self, folder: &Path) -> ViewSettings {
@@ -242,6 +252,12 @@ pub struct AppSettings {
     /// Start in the folders (tabs) open when the app last closed; off (the
     /// default), it starts in Home.
     pub restore_directory: bool,
+    /// The Details view and the information panel show how much a folder
+    /// holds (measured in the background)
+    pub folder_sizes: bool,
+    /// …folders on network shares too (slow: every file is asked for over
+    /// the network)
+    pub network_folder_sizes: bool,
     /// Sidebar sections folded away (by id: "favourites", "drives", …).
     pub sidebar_collapsed: Vec<String>,
     /// Addon switches by id (see `addons`); missing = the addon's default.
@@ -266,6 +282,8 @@ impl Default for AppSettings {
             bookmarks_seeded: false,
             extract_opened_archives: false,
             restore_directory: false,
+            folder_sizes: true,
+            network_folder_sizes: false,
             sidebar_collapsed: Vec::new(),
             addons: Default::default(),
         }

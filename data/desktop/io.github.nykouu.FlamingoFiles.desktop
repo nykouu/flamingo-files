@@ -10,7 +10,7 @@ StartupNotify=true
 StartupWMClass=io.github.nykouu.FlamingoFiles
 Categories=GTK;System;FileTools;FileManager;
 Keywords=folder;files;explorer;finder;browse;manager;archive;
-MimeType=inode/directory;application/x-gnome-saved-search;
+MimeType=inode/directory;application/x-gnome-saved-search;application/vnd.appimage;application/x-iso9660-appimage;application/x-appimage;
 Actions=new-window;
 
 [Desktop Action new-window]

@@ -19,6 +19,9 @@ const PREVIEW_MAX: i32 = 800;
 pub struct Inner {
     root: gtk::ScrolledWindow,
     image: gtk::Image,
+    /// The icon with a folder's symbol over it (Properties › Customization)
+    icon_box: gtk::Overlay,
+    symbol: gtk::Image,
     name: gtk::Label,
     kind: gtk::Label,
     grid: gtk::Grid,
@@ -38,6 +41,8 @@ pub struct Inner {
     previewing: RefCell<Option<PathBuf>>,
     media: RefCell<Option<gtk::MediaStream>>,
     preview_gen: std::cell::Cell<u64>,
+    /// Who this panel is to the folder-size worker
+    size_owner: u64,
 }
 
 #[derive(Clone)]
@@ -69,7 +74,10 @@ impl InfoPanel {
         let handle = gtk::Box::builder().visible(false).css_classes(["info-preview-handle"]).tooltip_text("Drag to resize the preview").build();
         handle.append(&gtk::Box::builder().halign(gtk::Align::Center).valign(gtk::Align::Center).hexpand(true).css_classes(["grip"]).build());
         handle.set_cursor_from_name(Some("row-resize"));
-        b.append(&image);
+        let icon_box = crate::foldericons_ui::icon_overlay(&image, 128);
+        let symbol = icon_box.last_child().and_downcast::<gtk::Image>().expect("symbol");
+        icon_box.set_halign(gtk::Align::Center);
+        b.append(&icon_box);
         b.append(&preview);
         b.append(&handle);
         b.append(&name);
@@ -88,6 +96,8 @@ impl InfoPanel {
         let panel = InfoPanel(Rc::new(Inner {
             root,
             image,
+            icon_box,
+            symbol,
             name,
             kind,
             grid,
@@ -101,6 +111,7 @@ impl InfoPanel {
             previewing: RefCell::new(None),
             media: RefCell::new(None),
             preview_gen: std::cell::Cell::new(0),
+            size_owner: crate::foldersize::new_owner(),
         }));
         panel.set_preview_height(panel.0.preview_h.get());
         panel.wire_handle();
@@ -118,6 +129,11 @@ impl InfoPanel {
     }
 
     fn row(&self, key: &str, value: &str) {
+        self.row_label(key, value);
+    }
+
+    /// A row, giving back its value's label (to fill in later)
+    fn row_label(&self, key: &str, value: &str) -> gtk::Label {
         let r = {
             let mut n = 0;
             let mut c = self.0.grid.first_child();
@@ -139,6 +155,7 @@ impl InfoPanel {
             .build();
         self.0.grid.attach(&k, 0, r, 1, 1);
         self.0.grid.attach(&v, 1, r, 1, 1);
+        v
     }
 
     /// Show the selection, or the folder itself when nothing is selected.
@@ -227,7 +244,7 @@ impl InfoPanel {
         // panel is refreshed often, and a restart would never finish)
         if path.is_some() && *self.0.previewing.borrow() == path {
             if self.0.clamp.child().is_some() {
-                self.0.image.set_visible(false);
+                self.0.icon_box.set_visible(false);
             }
             return;
         }
@@ -238,7 +255,7 @@ impl InfoPanel {
         self.0.clamp.set_child(None::<&gtk::Widget>);
         self.0.preview.set_visible(false);
         self.0.handle.set_visible(false);
-        self.0.image.set_visible(true);
+        self.0.icon_box.set_visible(true);
         *self.0.previewing.borrow_mut() = path.clone();
         let n = self.0.preview_gen.get() + 1;
         self.0.preview_gen.set(n);
@@ -264,7 +281,7 @@ impl InfoPanel {
                 }
                 return;
             }
-            inner.image.set_visible(false);
+            inner.icon_box.set_visible(false);
             inner.clamp.set_child(Some(&w));
             inner.preview.set_visible(true);
             inner.handle.set_visible(true);
@@ -455,11 +472,26 @@ impl InfoPanel {
         self.0.image.set_from_gicon(&item.icon());
         crate::thumbs_ui::reset(&self.0.image);
         crate::thumbs_ui::apply(&self.0.image, item, 256);
-        self.0.name.set_label(&meta.name);
+        crate::foldericons_ui::bind_symbol(&self.0.symbol, item, 128);
+        self.0.name.set_label(&item.display_name());
         self.0.kind.set_label(if meta.type_name.is_empty() { "Unknown" } else { &meta.type_name });
+        crate::foldersize::drop_owner(self.0.size_owner);
         if item.is_dir() {
             self.row("Contains", "Counting…");
             self.count_children(item.target());
+            // (Preferences › General › Folder Sizes)
+            if let Some(path) = item.path().filter(|p| crate::foldersize::wanted(p)) {
+                let label = self.row_label("Size", "Calculating…");
+                let weak = label.downgrade();
+                let known = crate::foldersize::ask(self.0.size_owner, &path, move |b| {
+                    if let Some(l) = weak.upgrade() {
+                        l.set_label(&format!("{} ({} bytes)", format::size(b), group_digits(b)));
+                    }
+                });
+                if let Some(b) = known {
+                    label.set_label(&format!("{} ({} bytes)", format::size(b), group_digits(b)));
+                }
+            }
         } else {
             self.row("Size", &format!("{} ({} bytes)", format::size(meta.size), group_digits(meta.size)));
         }
@@ -477,6 +509,7 @@ impl InfoPanel {
 
     fn show_many(&self, items: &[FileItem]) {
         self.0.image.set_from_gicon(&items[0].icon());
+        self.0.symbol.set_visible(false);
         self.0.name.set_label(&format!("{} items selected", items.len()));
         let dirs = items.iter().filter(|i| i.is_dir()).count();
         let files = items.len() - dirs;
@@ -495,7 +528,22 @@ impl InfoPanel {
     }
 
     fn show_folder(&self, folder: &gio::File) {
-        self.0.image.set_from_gicon(&crate::theme_ui::file_icon("folder", true, folder.path().as_deref()));
+        // (a folder with a look of its own: its picture, or its symbol)
+        let own_image = folder.path().as_deref().and_then(crate::foldericons_ui::image);
+        match &own_image {
+            Some(p) => self.0.image.set_from_gicon(&gio::FileIcon::new(&gio::File::for_path(p))),
+            None => {
+                let special = folder.path().filter(|p| crate::foldericons_ui::get(p).is_none());
+                self.0.image.set_from_gicon(&crate::theme_ui::file_icon("folder", true, special.as_deref()))
+            }
+        }
+        let sym = folder.path().as_deref().and_then(crate::foldericons_ui::get);
+        let plain = own_image.is_some() || sym.is_some();
+        if let Some(n) = &sym {
+            self.0.symbol.set_pixel_size(crate::foldericons_ui::symbol_px(n, 128));
+        }
+        self.0.symbol.set_icon_name(sym.as_deref());
+        self.0.symbol.set_visible(sym.is_some());
         self.0.name.set_label(&crate::pane::folder_title(folder));
         self.0.kind.set_label("Folder");
         let weak = Rc::downgrade(&self.0);
@@ -507,7 +555,7 @@ impl InfoPanel {
             let Some(inner) = weak.upgrade() else { return };
             let panel = InfoPanel(inner);
             if let Ok(info) = info {
-                if let Some(icon) = info.icon() {
+                if let Some(icon) = info.icon().filter(|_| !plain) {
                     panel.0.image.set_from_gicon(&icon);
                 }
                 if let Some(m) = info.modification_date_time() {

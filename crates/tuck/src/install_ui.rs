@@ -3,10 +3,8 @@
 //! error with Show Log. Double-clicking an installer, right-click › Install,
 //! and Quick Look's Install button all end up here.
 
-use std::cell::RefCell;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::glib;
@@ -29,9 +27,6 @@ fn rows(items: &[(&str, String)]) -> gtk::Grid {
     }
     g
 }
-
-/// Lets the Remove buttons rebuild the list they're in.
-type Refill = Rc<RefCell<Option<Box<dyn Fn()>>>>;
 
 enum Msg {
     Line(String),
@@ -202,93 +197,6 @@ impl Window {
                 }
             }
         });
-    }
-
-    /// AppImages installed by Flamingo Files or Teku, with Remove, plus recent history.
-    pub(crate) fn show_installed_apps(&self) {
-        let parent = self.gtk_window().upcast::<gtk::Widget>();
-        let page = adw::PreferencesPage::new();
-        let apps_group = adw::PreferencesGroup::builder()
-            .title("AppImages")
-            .description("Installed with Flamingo Files or Teku. Removing one moves it to the Trash and takes it out of your app menu.")
-            .build();
-        page.add(&apps_group);
-        let dialog = adw::PreferencesDialog::builder().title("Installed Apps").content_width(560).build();
-        let fill: Refill = Rc::new(RefCell::new(None));
-        let rows_holder: Rc<RefCell<Vec<adw::ActionRow>>> = Rc::new(RefCell::new(Vec::new()));
-        let f = {
-            let (apps_group, dialog, fill2, rows_holder) = (apps_group.clone(), dialog.clone(), fill.clone(), rows_holder.clone());
-            move || {
-                for r in rows_holder.borrow_mut().drain(..) {
-                    apps_group.remove(&r);
-                }
-                let dirs = appimage::Dirs::user();
-                let list = appimage::list(&dirs);
-                if list.is_empty() {
-                    let r = adw::ActionRow::builder().title("No AppImages installed yet").subtitle("Double-click an .AppImage file to install it.").build();
-                    apps_group.add(&r);
-                    rows_holder.borrow_mut().push(r);
-                }
-                for (app, name) in list {
-                    let title = if name.is_empty() { app.to_string_lossy().into_owned() } else { name.clone() };
-                    let r = adw::ActionRow::builder()
-                        .title(glib::markup_escape_text(&title))
-                        .subtitle(glib::markup_escape_text(&paths::display(&app, &paths::home())))
-                        .build();
-                    let rm = gtk::Button::builder().label("Remove").valign(gtk::Align::Center).css_classes(["destructive-action"]).build();
-                    rm.update_property(&[gtk::accessible::Property::Label(&format!("Remove {name}"))]);
-                    let (dialog, fill3) = (dialog.clone(), fill2.clone());
-                    rm.connect_clicked(move |_| {
-                        let dirs = appimage::Dirs::user();
-                        match appimage::uninstall(&dirs, &app, &Trash::for_user()) {
-                            Ok(()) => {
-                                install::history_add(&install::state_dir(), "removed", "appimage", &app);
-                                dialog.add_toast(adw::Toast::new("Removed. The AppImage is in the Trash if you need it back."));
-                            }
-                            Err(e) => dialog.add_toast(adw::Toast::new(&format!("{} {}", e.message, e.hint))),
-                        }
-                        if let Some(f) = fill3.borrow().as_ref() {
-                            f();
-                        }
-                    });
-                    r.add_suffix(&rm);
-                    apps_group.add(&r);
-                    rows_holder.borrow_mut().push(r);
-                }
-            }
-        };
-        f();
-        *fill.borrow_mut() = Some(Box::new(f));
-
-        let hist = adw::PreferencesGroup::builder().title("Recent Activity").build();
-        let entries = install::history(&install::state_dir());
-        if entries.is_empty() {
-            hist.add(&adw::ActionRow::builder().title("Nothing installed with Flamingo Files yet").build());
-        }
-        for e in entries.iter().take(30) {
-            let status = match e.status.as_str() {
-                "ok" => "Installed",
-                "failed" => "Failed",
-                "error" => "Not installable",
-                "removed" => "Removed",
-                other => other,
-            };
-            let when = e.when.replace('T', " ").chars().take(16).collect::<String>();
-            hist.add(&adw::ActionRow::builder().title(glib::markup_escape_text(&name_of(Path::new(&e.file)))).subtitle(format!("{status} · {when}")).build());
-        }
-        page.add(&hist);
-        let logs = adw::PreferencesGroup::new();
-        let last = install::state_dir().join("last.log");
-        if last.exists() {
-            let row = adw::ActionRow::builder().title("Last Install Log").activatable(true).build();
-            row.add_suffix(&gtk::Image::from_icon_name("tuck-forward-symbolic"));
-            let parent2 = parent.clone();
-            row.connect_activated(move |_| show_log(&parent2, &last));
-            logs.add(&row);
-            page.add(&logs);
-        }
-        dialog.add(&page);
-        dialog.present(Some(&parent));
     }
 }
 

@@ -11,6 +11,10 @@ pub struct Selection {
     pub has_installable: bool,
     /// One script is selected: Run comes first
     pub is_script: bool,
+    /// AppImages only: Open runs them (Install… installs)
+    pub is_appimage: bool,
+    /// Disc images only: Mount comes first (it is what Open does)
+    pub is_disk_image: bool,
     pub has_dir: bool,
     pub has_file: bool,
     pub in_trash: bool,
@@ -54,6 +58,10 @@ pub fn item_menu(sel: &Selection) -> gio::Menu {
     // (a script's Open is Run: Open With edits it)
     if sel.is_script && sel.count == 1 {
         open.append(Some("_Run"), Some("win.run"));
+    } else if sel.is_appimage {
+        open.append(Some("_Open"), Some("win.run-appimage"));
+    } else if sel.is_disk_image {
+        open.append(Some("_Mount"), Some("win.mount-image"));
     } else {
         open.append(Some("_Open"), Some("win.open"));
     }

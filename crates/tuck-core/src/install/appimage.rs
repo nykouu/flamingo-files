@@ -106,6 +106,80 @@ fn extract(app: &Path, dir: &Path, pattern: &str) -> bool {
     }
 }
 
+/// Where an AppImage's squashfs starts: just past its ELF runtime (the end
+/// of the section headers), checked by the squashfs mark there
+fn squashfs_offset(path: &Path) -> Option<u64> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = fs::File::open(path).ok()?;
+    let mut h = [0u8; 64];
+    f.read_exact(&mut h).ok()?;
+    if &h[..4] != b"\x7fELF" {
+        return None;
+    }
+    let le = h[5] == 1;
+    let u16_at = |o: usize| if le { u16::from_le_bytes([h[o], h[o + 1]]) } else { u16::from_be_bytes([h[o], h[o + 1]]) } as u64;
+    let u32_at = |o: usize| {
+        let b = [h[o], h[o + 1], h[o + 2], h[o + 3]];
+        (if le { u32::from_le_bytes(b) } else { u32::from_be_bytes(b) }) as u64
+    };
+    let u64_at = |o: usize| {
+        let b: [u8; 8] = h[o..o + 8].try_into().unwrap_or_default();
+        if le { u64::from_le_bytes(b) } else { u64::from_be_bytes(b) }
+    };
+    let off = match h[4] {
+        2 => u64_at(0x28) + u16_at(0x3A) * u16_at(0x3C),
+        1 => u32_at(0x20) + u16_at(0x2E) * u16_at(0x30),
+        _ => return None,
+    };
+    let mut mark = [0u8; 4];
+    f.seek(SeekFrom::Start(off)).ok()?;
+    f.read_exact(&mut mark).ok()?;
+    (&mark == b"hsqs").then_some(off)
+}
+
+/// An AppImage's icon file (its `.DirIcon`: a PNG or an SVG), read out of
+/// its squashfs (never by running the AppImage). None for an AppImage of the
+/// first kind (an ISO image), or one with no icon.
+pub fn icon_file(path: &Path) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let off = squashfs_offset(path)?;
+    let reader = std::io::BufReader::new(fs::File::open(path).ok()?);
+    let fsr = backhand::FilesystemReader::from_reader_with_offset(reader, off).ok()?;
+    // (.DirIcon is often a link to the icon beside it: followed, twice at most)
+    let mut want = PathBuf::from("/.DirIcon");
+    for _ in 0..3 {
+        let node = fsr.files().find(|n| n.fullpath == want)?;
+        match &node.inner {
+            backhand::InnerNode::File(f) => {
+                // (an icon is small: a big file is not one)
+                if f.file_len() > 8 << 20 {
+                    return None;
+                }
+                let mut out = Vec::with_capacity(f.file_len());
+                fsr.file(f).reader().read_to_end(&mut out).ok()?;
+                return Some(out);
+            }
+            backhand::InnerNode::Symlink(l) => {
+                let target = l.link.clone();
+                want = if target.is_absolute() { target } else { want.parent().unwrap_or(Path::new("/")).join(target) };
+                // (`a/../b`, `./b`: as the folder would read it)
+                want = want.components().fold(PathBuf::from("/"), |mut p, c| {
+                    match c {
+                        std::path::Component::ParentDir => {
+                            p.pop();
+                        }
+                        std::path::Component::Normal(n) => p.push(n),
+                        _ => {}
+                    }
+                    p
+                });
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
 /// Install `src`. `log` receives progress lines, as Teku printed them.
 pub fn install(dirs: &Dirs, src: &Path, trash: &Trash, log: &mut dyn FnMut(&str)) -> Result<Installed, OpError> {
     let src = fs::canonicalize(src).map_err(|e| OpError::io(&e, src, "install"))?;

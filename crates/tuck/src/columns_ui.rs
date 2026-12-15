@@ -130,9 +130,9 @@ impl Columns {
             let label = icon.next_sibling().and_downcast::<gtk::Label>().expect("label");
             let chevron = row.last_child().expect("chevron");
             icon.set_from_gicon(&item.icon());
-            label.set_label(&item.name());
+            label.set_label(&item.display_name());
             chevron.set_opacity(if item.is_dir() { 1.0 } else { 0.0 });
-            row.set_tooltip_text(Some(&item.name()));
+            row.set_tooltip_text(Some(&item.display_name()));
             if let Some(i) = weak.upgrade() {
                 (i.hooks.bind_cell)(&row, &item);
             }
@@ -304,7 +304,7 @@ impl Columns {
         image.set_from_gicon(&item.icon());
         crate::thumbs_ui::apply(&image, item, 256);
         b.append(&image);
-        b.append(&gtk::Label::builder().label(item.name()).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).css_classes(["title-4"]).build());
+        b.append(&gtk::Label::builder().label(item.display_name()).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).css_classes(["title-4"]).build());
         let meta = item.meta().clone();
         let kind = if meta.type_name.is_empty() { "Document".to_string() } else { meta.type_name.clone() };
         b.append(&gtk::Label::builder().label(format!("{kind} · {}", format::size(meta.size))).css_classes(["dim-label"]).build());

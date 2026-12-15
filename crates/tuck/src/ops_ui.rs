@@ -99,6 +99,21 @@ impl Window {
                 w.op_terminal(&dir);
             }
         });
+        add("mount-image", |w| {
+            for p in w.selection().into_iter().filter(is_disk_image).filter_map(|i| i.path()) {
+                w.mount_image(p);
+            }
+        });
+        // An AppImage's Open: runs it as it is, without installing (made
+        // runnable first, as a download is not)
+        add("run-appimage", |w| {
+            for i in w.selection() {
+                let Some(p) = i.path().filter(|_| !i.is_dir()) else { continue };
+                if let Err(e) = run_appimage(&p) {
+                    w.toast(&format!("Couldn't start {}: {e}", i.name()));
+                }
+            }
+        });
         add("run", |w| {
             if let Some(p) = w.selection().into_iter().find(|i| !i.is_dir()).and_then(|i| i.path()) {
                 w.run_script(&p);
@@ -133,7 +148,6 @@ impl Window {
                 w.install_file(p);
             }
         });
-        add("installed-apps", |w| w.show_installed_apps());
 
         add("move-to", |w| w.op_transfer_to(true));
         add("copy-to", |w| w.op_transfer_to(false));
@@ -263,6 +277,24 @@ impl Window {
                     continue;
                 }
             }
+            // A disc image (.iso) is mounted, shows among the drives and
+            // opens; Open With still hands it to an app (an archive manager)
+            if !choose_app
+                && is_disk_image(&item)
+                && let Some(p) = item.path()
+            {
+                self.mount_image(p);
+                continue;
+            }
+            // A launcher (.desktop) starts its program, as from the app grid;
+            // Open With still edits it
+            if !choose_app
+                && item.is_launcher()
+                && let Some(p) = item.path()
+            {
+                self.launch_desktop(&p);
+                continue;
+            }
             // A script runs (in the terminal, ready to confirm) rather than
             // opening in an editor; Open With still edits it
             if !choose_app
@@ -297,6 +329,99 @@ impl Window {
                 }
             });
         }
+    }
+
+    /// Mount a disc image as a drive of its own (UDisks's loop devices, as
+    /// GNOME's Disk Image Mounter does: read-only, freed again when it is
+    /// unmounted or ejected from the sidebar), then open it. One already
+    /// mounted just opens.
+    pub(crate) fn mount_image(&self, path: PathBuf) {
+        let weak = self.downgrade();
+        glib::MainContext::default().spawn_local(async move {
+            let result = mount_image_at(&path).await;
+            let Some(w) = Window::from_weak(&weak) else { return };
+            match result {
+                Ok(at) => {
+                    if let Some(pane) = w.active_pane() {
+                        pane.navigate(gio::File::for_path(&at));
+                    }
+                }
+                Err(e) => w.toast(&format!("Couldn't mount “{}”: {e}", name_of(&path))),
+            }
+        });
+    }
+
+    /// Start a launcher's program (Type=Application) or open its address
+    /// (Type=Link). One that is not executable has not been trusted yet (a
+    /// downloaded file, say): asked first, as Nautilus and Dolphin do, and
+    /// once allowed it is marked executable, so it is not asked again.
+    pub(crate) fn launch_desktop(&self, path: &Path) {
+        use std::os::unix::fs::PermissionsExt;
+        let text = std::fs::read_to_string(path).unwrap_or_default();
+        let groups = tuck_core::servicemenu::parse_ini(&text);
+        let Some(entry) = groups.get("Desktop Entry") else {
+            self.toast("This launcher has no [Desktop Entry] section.");
+            return;
+        };
+        let title = entry.get("Name").cloned().unwrap_or_else(|| name_of(path));
+        let kind = entry.get("Type").map(String::as_str).unwrap_or("Application");
+        let what = match kind {
+            "Link" => entry.get("URL").cloned().unwrap_or_default(),
+            _ => entry.get("Exec").cloned().unwrap_or_default(),
+        };
+        if what.is_empty() || !matches!(kind, "Application" | "Link") {
+            self.toast(&format!("“{title}” has nothing to start."));
+            return;
+        }
+        let trusted = std::fs::metadata(path).is_ok_and(|m| m.permissions().mode() & 0o111 != 0);
+        let weak = self.downgrade();
+        let path = path.to_path_buf();
+        let link = kind == "Link";
+        let url = what.clone();
+        let file = path.clone();
+        let go = move |w: &Window| {
+            if link {
+                gtk::UriLauncher::new(&url).launch(Some(&w.gtk_window()), gio::Cancellable::NONE, |_| {});
+                return;
+            }
+            // (GLib's own launcher: Exec's field codes, Path, Terminal and
+            // the startup notice, as the app grid starts programs)
+            let launcher = gio::SubprocessLauncher::new(gio::SubprocessFlags::NONE);
+            if let Err(e) = launcher.spawn(&[std::ffi::OsStr::new("gio"), std::ffi::OsStr::new("launch"), file.as_os_str()]) {
+                w.toast(&format!("Couldn't start it: {}", e.message()));
+            }
+        };
+        if trusted {
+            go(self);
+            return;
+        }
+        let dialog = adw::AlertDialog::builder()
+            .heading(format!("Launch “{title}”?"))
+            .body(format!(
+                "This launcher is not trusted yet. Only launch it if you know where it came from. It runs:\n\n{what}"
+            ))
+            .default_response("cancel")
+            .close_response("cancel")
+            .build();
+        dialog.add_responses(&[("cancel", "_Cancel"), ("launch", "_Trust and Launch")]);
+        dialog.set_response_appearance("launch", adw::ResponseAppearance::Suggested);
+        let p2 = path.clone();
+        dialog.connect_response(None, move |_, r| {
+            if r != "launch" {
+                return;
+            }
+            let Some(w) = Window::from_weak(&weak) else { return };
+            // (trusted from now on: executable, as `chmod +x` would make it)
+            if let Ok(m) = std::fs::metadata(&p2) {
+                let mut perm = m.permissions();
+                perm.set_mode(perm.mode() | ((perm.mode() & 0o444) >> 2));
+                if let Err(e) = std::fs::set_permissions(&p2, perm) {
+                    w.toast(&format!("Couldn't mark it trusted: {e}"));
+                }
+            }
+            go(&w);
+        });
+        dialog.present(Some(&self.parent_widget()));
     }
 
     fn op_terminal(&self, dir: &Path) {
@@ -1056,6 +1181,22 @@ fn file_head(p: &Path) -> Vec<u8> {
     buf
 }
 
+/// Starts an AppImage where it is, made runnable first (a download is not)
+fn run_appimage(p: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let mut perm = std::fs::metadata(p)?.permissions();
+    if perm.mode() & 0o100 == 0 {
+        // (runnable by whoever may read it)
+        perm.set_mode(perm.mode() | 0o100 | ((perm.mode() & 0o044) >> 2));
+        std::fs::set_permissions(p, perm)?;
+    }
+    let launcher = gtk::gio::SubprocessLauncher::new(gtk::gio::SubprocessFlags::NONE);
+    if let Some(dir) = p.parent() {
+        launcher.set_cwd(dir);
+    }
+    launcher.spawn(&[p.as_os_str()]).map(|_| ()).map_err(|e| std::io::Error::other(e.message().to_string()))
+}
+
 /// A script to run (see `tuck_core::terminal::is_script`).
 pub fn is_script(p: &Path) -> bool {
     let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -1069,4 +1210,128 @@ pub fn looks_like_archive(item: &FileItem) -> bool {
         return false;
     }
     archive::is_extractable(&p, archive::detect(&p).ok().flatten())
+}
+
+/// A disc image Flamingo Files mounts when opened (ISO 9660 / UDF)
+pub(crate) fn is_disk_image(item: &FileItem) -> bool {
+    if item.is_dir() {
+        return false;
+    }
+    let ct = item.content_type();
+    item.name().to_ascii_lowercase().ends_with(".iso")
+        || matches!(ct.as_str(), "application/x-cd-image" | "application/vnd.efi.iso" | "application/x-iso9660-image")
+}
+
+/// Runs a program and gives back what it printed, or what it said went wrong
+async fn output_of(args: &[&str]) -> Result<String, String> {
+    let argv: Vec<&std::ffi::OsStr> = args.iter().map(std::ffi::OsStr::new).collect();
+    let launcher = gio::SubprocessLauncher::new(gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_MERGE);
+    launcher.setenv("LC_ALL", "C.UTF-8", true);
+    let p = launcher.spawn(&argv).map_err(|e| e.message().to_string())?;
+    let (out, _) = p.communicate_utf8_future(None).await.map_err(|e| e.message().to_string())?;
+    let out = out.map(|s| s.to_string()).unwrap_or_default();
+    if p.is_successful() {
+        Ok(out)
+    } else {
+        let msg = out.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("it failed").trim().to_string();
+        // (UDisks's own words, without its D-Bus prefix)
+        Err(msg.split_once("GDBus.Error:").map(|(_, r)| r.split_once(": ").map(|(_, m)| m).unwrap_or(r).to_string()).unwrap_or(msg))
+    }
+}
+
+/// The loop device a file is already set up on (/sys/block/loopN/loop/backing_file)
+fn loop_of(path: &std::path::Path) -> Option<String> {
+    let real = std::fs::canonicalize(path).ok()?;
+    std::fs::read_dir("/sys/block").ok()?.flatten().find_map(|e| {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let back = std::fs::read_to_string(e.path().join("loop/backing_file")).ok()?;
+        (name.starts_with("loop") && std::path::Path::new(back.trim()) == real).then(|| format!("/dev/{name}"))
+    })
+}
+
+/// Where a device (or one of its partitions) is mounted
+fn mount_point_of(dev: &str) -> Option<PathBuf> {
+    let table = std::fs::read_to_string("/proc/self/mounts").ok()?;
+    table.lines().find_map(|l| {
+        let mut f = l.split(' ');
+        let d = f.next()?;
+        let at = f.next()?;
+        (d == dev || d.strip_prefix(dev).is_some_and(|r| r.starts_with('p'))).then(|| PathBuf::from(at.replace("\\040", " ")))
+    })
+}
+
+/// The loop device freed again once its file system is unmounted (the
+/// kernel's autoclear). Set only once it is mounted: set before, the
+/// device was freed as soon as UDisks closed it after probing it, and the
+/// mount found nothing there ("not a mountable filesystem": 2026-12-14)
+async fn autoclear(dev: &str) {
+    let obj = format!("/org/freedesktop/UDisks2/block_devices/{}", dev.trim_start_matches("/dev/"));
+    if let Ok(bus) = gio::bus_get_future(gio::BusType::System).await {
+        let params = glib::Variant::tuple_from_iter([true.to_variant(), glib::VariantDict::new(None).end()]);
+        let _ = bus
+            .call_future(Some("org.freedesktop.UDisks2"), &obj, "org.freedesktop.UDisks2.Loop", "SetAutoclear",
+                         Some(&params), None, gio::DBusCallFlags::NONE, 10_000)
+            .await;
+    }
+}
+
+async fn mount_image_at(path: &std::path::Path) -> Result<PathBuf, String> {
+    let file = path.to_string_lossy().into_owned();
+    let dev = match loop_of(path) {
+        Some(d) => d,
+        None => {
+            let out = output_of(&["udisksctl", "loop-setup", "--read-only", "--file", &file]).await?;
+            // "Mapped file X as /dev/loop0."
+            let dev = out
+                .split_whitespace()
+                .rfind(|w| w.starts_with("/dev/loop"))
+                .map(|w| w.trim_end_matches('.').to_string())
+                .ok_or_else(|| format!("UDisks said: {}", out.trim()))?;
+            dev
+        }
+    };
+    if let Some(at) = mount_point_of(&dev) {
+        return Ok(at);
+    }
+    // the image's file system, or (a disk image with partitions) the first
+    // of them that mounts. A loop device just set up is not yet probed: its
+    // file system unknown to UDisks, it is "not a mountable filesystem" for
+    // a moment, so it is tried again for a few seconds (2026-12-14)
+    let mut last = String::new();
+    for _ in 0..24 {
+        let name = dev.trim_start_matches("/dev/").to_string();
+        let mut candidates = vec![dev.clone()];
+        if let Ok(rd) = std::fs::read_dir(format!("/sys/block/{name}")) {
+            let mut parts: Vec<String> = rd
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| n.starts_with(&format!("{name}p")))
+                .map(|n| format!("/dev/{n}"))
+                .collect();
+            parts.sort();
+            candidates.extend(parts);
+        }
+        for d in &candidates {
+            match output_of(&["udisksctl", "mount", "--block-device", d]).await {
+                Ok(out) => {
+                    autoclear(&dev).await;
+                    // "Mounted /dev/loop0 at /run/media/user/LABEL"
+                    if let Some((_, at)) = out.trim().split_once(" at ") {
+                        return Ok(PathBuf::from(at.trim().trim_end_matches('.')));
+                    }
+                    if let Some(at) = mount_point_of(d) {
+                        return Ok(at);
+                    }
+                }
+                Err(e) if e.contains("AlreadyMounted") || e.contains("already mounted") => {
+                    if let Some(at) = mount_point_of(d) {
+                        return Ok(at);
+                    }
+                }
+                Err(e) => last = e,
+            }
+        }
+        glib::timeout_future(std::time::Duration::from_millis(250)).await;
+    }
+    Err(if last.is_empty() { "it has no file system UDisks can mount".into() } else { last })
 }

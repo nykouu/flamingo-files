@@ -42,6 +42,8 @@ mod imp {
         pub icon_gen: Cell<u32>,
         /// The icon GIO gave, kept as it is (places on the Network page)
         pub own_icon: RefCell<Option<gio::Icon>>,
+        /// A launcher's Name= (read once)
+        pub launcher_name: OnceCell<Option<String>>,
         pub is_symlink: Cell<bool>,
         pub link_target: RefCell<Option<String>>,
         pub created: Cell<Option<i64>>,
@@ -180,6 +182,33 @@ impl FileItem {
         self.imp().meta.borrow().name.clone()
     }
 
+    /// A program's launcher (a .desktop file), shown with its program's
+    /// icon and without its extension, and started when opened
+    pub fn is_launcher(&self) -> bool {
+        !self.is_dir() && self.imp().meta.borrow().name.ends_with(".desktop")
+    }
+
+    /// The name as the views show it: a launcher's without ".desktop" (the
+    /// whole name comes back in Rename)
+    /// (a launcher's own name, as its menu shows it: Name=, in the
+    /// desktop's language; else the file's name without ".desktop")
+    pub fn display_name(&self) -> String {
+        let name = self.name();
+        if self.is_launcher()
+            && let Some(n) = self
+                .imp()
+                .launcher_name
+                .get_or_init(|| self.path().and_then(|p| desktop_name(&p)))
+                .clone()
+        {
+            return n;
+        }
+        match name.strip_suffix(".desktop") {
+            Some(stem) if !self.is_dir() && !stem.is_empty() => stem.to_string(),
+            _ => name,
+        }
+    }
+
     /// The on-disk name, used to match monitor events.
     pub fn raw_name(&self) -> OsString {
         self.imp().raw_name.borrow().clone()
@@ -227,14 +256,28 @@ impl FileItem {
         if let Some(i) = imp.own_icon.borrow().as_ref() {
             return i.clone();
         }
+        // (a folder with a picture of its own, Properties › Customization)
+        if self.is_dir()
+            && let Some(img) = self.path().as_deref().and_then(crate::foldericons_ui::image)
+        {
+            return gio::FileIcon::new(&gio::File::for_path(img)).upcast();
+        }
         let generation = crate::theme_ui::icon_generation();
         if imp.icon_gen.get() == generation
             && let Some(i) = imp.icon.borrow().as_ref() {
                 return i.clone();
             }
         let name = imp.meta.borrow().name.clone();
-        let path = if self.is_dir() { self.path() } else { None };
-        let icon = crate::theme_ui::file_icon(&name, self.is_dir(), path.as_deref());
+        // (a folder with a symbol of its own: the plain folder under it,
+        // not Documents' or Music's, which bring theirs)
+        let path = if self.is_dir() { self.path().filter(|p| crate::foldericons_ui::get(p).is_none()) } else { None };
+
+        // (a launcher: its program's own icon, as Nautilus and Dolphin show it)
+        let icon = self
+            .is_launcher()
+            .then(|| self.path().and_then(|p| desktop_icon(&p)))
+            .flatten()
+            .unwrap_or_else(|| crate::theme_ui::file_icon(&name, self.is_dir(), path.as_deref()));
         *imp.icon.borrow_mut() = Some(icon.clone());
         imp.icon_gen.set(generation);
         icon
@@ -337,4 +380,42 @@ fn describe(content_type: &str) -> String {
             .or_insert_with(|| gio::content_type_get_description(content_type).to_string())
             .clone()
     })
+}
+
+/// A launcher's [Desktop Entry] (it is small: a bigger file is not one)
+fn desktop_entry(path: &std::path::Path) -> Option<glib::KeyFile> {
+    use std::io::Read;
+    let mut text = String::new();
+    std::fs::File::open(path).ok()?.take(64 * 1024).read_to_string(&mut text).ok()?;
+    let keys = glib::KeyFile::new();
+    keys.load_from_data(&text, glib::KeyFileFlags::NONE).ok()?;
+    keys.has_group("Desktop Entry").then_some(keys)
+}
+
+/// A launcher's Name=, in the desktop's language where it has one
+pub fn desktop_name(path: &std::path::Path) -> Option<String> {
+    let keys = desktop_entry(path)?;
+    let name = keys.locale_string("Desktop Entry", "Name", None).ok()?;
+    let name = name.trim();
+    (!name.is_empty()).then(|| name.to_string())
+}
+
+/// A launcher's Icon=: a file, or a name in the icon theme (an unknown name
+/// falls back to a program's generic icon). (Asked for alone: GTK takes the
+/// first of several names the theme in use has, before looking in hicolor,
+/// where apps keep theirs, so with the generic icon beside it the app's
+/// own never showed.)
+pub fn desktop_icon(path: &std::path::Path) -> Option<gio::Icon> {
+    let keys = desktop_entry(path)?;
+    let icon = keys.string("Desktop Entry", "Icon").ok()?;
+    let icon = icon.trim();
+    if icon.is_empty() {
+        return None;
+    }
+    if icon.starts_with('/') {
+        let f = std::path::Path::new(icon);
+        return f.exists().then(|| gio::FileIcon::new(&gio::File::for_path(f)).upcast());
+    }
+    let known = gtk::gdk::Display::default().is_none_or(|d| gtk::IconTheme::for_display(&d).has_icon(icon));
+    Some(gio::ThemedIcon::new(if known { icon } else { "application-x-executable" }).upcast())
 }

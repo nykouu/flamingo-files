@@ -93,6 +93,20 @@
 .path-bar > menubutton {
   margin: 0;
 }
+/* (the folder's menu on the path bar's own colour: a linked box would give
+   it a button's background and shadow) */
+.path-bar > menubutton > button {
+  background: none;
+  box-shadow: none;
+  border-radius: 0 6px 6px 0;
+}
+.path-bar > menubutton > button:hover {
+  background-color: alpha(currentColor, 0.07);
+}
+.path-bar > menubutton > button:active,
+.path-bar > menubutton > button:checked {
+  background-color: alpha(currentColor, 0.16);
+}
 .path-bar > scrolledwindow undershoot.left {
   background: linear-gradient(to right, var(--headerbar-shade-color) 6px, alpha(var(--headerbar-shade-color), 0) 24px);
   border-left: solid 1px var(--border-color);
@@ -302,6 +316,11 @@ columnview.file-details > header > button {
 .info-preview .info-text-frame {
   border-radius: 8px;
   overflow: hidden;
+}
+/* A video's controls, over its foot while the pointer is on it */
+.info-preview overlay > revealer > controls.osd {
+  margin: 6px;
+  border-radius: 8px;
 }
 
 .info-name {
@@ -577,3 +596,4 @@ dropdown.flat-dropdown > button:checked.keyboard-activating { background: color-
 /* A bookmark dragged to a new place: a line where it goes */
 .places row.drop-before { box-shadow: inset 0 2px 0 0 var(--accent-bg-color); }
 .places row.drop-after { box-shadow: inset 0 -2px 0 0 var(--accent-bg-color); }
+

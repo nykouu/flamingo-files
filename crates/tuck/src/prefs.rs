@@ -18,6 +18,27 @@ fn general_page() -> adw::PreferencesPage {
     let page = adw::PreferencesPage::builder().title("General").name("general").icon_name("emblem-system-symbolic").build();
     let opening = adw::PreferencesGroup::builder().title("Opening Files").build();
     page.add(&opening);
+    // (each folder opens as it was last shown; off, one view for all)
+    if let Some(w) = crate::window::Window::any() {
+        let views = adw::PreferencesGroup::builder().title("Views").build();
+        page.add(&views);
+        let fv = w.folder_views();
+        let remember = adw::SwitchRow::builder()
+            .title("Remember View Per Folder")
+            .subtitle("Each folder opens in the view it was last shown in. When off, every folder shares one view")
+            .active(fv.borrow().per_folder)
+            .build();
+        remember.connect_active_notify(move |r| {
+            let on = r.is_active();
+            {
+                let mut v = fv.borrow_mut();
+                v.per_folder = on;
+                let _ = tuck_core::settings::save_json(&crate::views_file(), &*v);
+            }
+            crate::window::Window::reload_all();
+        });
+        views.add(&remember);
+    }
     let extract = adw::SwitchRow::builder()
         .title("Extract Opened Archives")
         .subtitle("Opening an archive unpacks it beside itself. When off, archives open like folders: copy files out of them, or add files to them")
@@ -40,6 +61,38 @@ fn general_page() -> adw::PreferencesPage {
         theme_ui::update_quiet(move |s| s.restore_directory = on);
     });
     start.add(&restore);
+    let sizes = adw::PreferencesGroup::builder().title("Folder Sizes").build();
+    page.add(&sizes);
+    let measure = adw::SwitchRow::builder()
+        .title("Calculate Folder Sizes")
+        .subtitle("Show how much each folder holds in the list view and the information panel")
+        .active(s.folder_sizes)
+        .build();
+    let network = adw::SwitchRow::builder()
+        .title("Include Network Shares")
+        .subtitle("Calculate the sizes of folders on network shares too. This can be slow and adds network traffic")
+        .active(s.network_folder_sizes)
+        .sensitive(s.folder_sizes)
+        .build();
+    let n2 = network.clone();
+    measure.connect_active_notify(move |r| {
+        let on = r.is_active();
+        n2.set_sensitive(on);
+        theme_ui::update_quiet(move |s| s.folder_sizes = on);
+        crate::foldersize::settings_changed();
+        crate::window::Window::reload_all();
+    });
+    network.connect_active_notify(|r| {
+        let on = r.is_active();
+        theme_ui::update_quiet(move |s| s.network_folder_sizes = on);
+        crate::foldersize::settings_changed();
+        crate::window::Window::reload_all();
+    });
+    sizes.add(&measure);
+    sizes.add(&network);
+    // (what Flamingo Files opens for other apps: was on the Updates page,
+    // taken out, 2026-12-14)
+    page.add(&crate::defaults_ui::default_fm_group());
     page
 }
 
@@ -52,7 +105,6 @@ pub fn show_page(parent: Option<&gtk::Window>, page_name: Option<&str>) {
 
     dialog.add(&keyboard_page());
     dialog.add(&crate::storage_ui::page());
-    dialog.add(&crate::update_ui::page());
     if let Some(n) = page_name {
         dialog.set_visible_page_name(n);
     }

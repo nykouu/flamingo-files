@@ -61,7 +61,6 @@ impl Breadcrumb {
             .build();
         let entry = gtk::Entry::builder()
             .hexpand(true)
-            .placeholder_text("Type a path, e.g. ~/Documents")
             .input_purpose(gtk::InputPurpose::Url)
             .build();
         entry.update_property(&[gtk::accessible::Property::Label("Location")]);

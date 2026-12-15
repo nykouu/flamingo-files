@@ -2,7 +2,7 @@
 //! `tuck --portal`: the xdg-desktop-portal FileChooser backend, so other
 //! apps' Open and Save dialogs are Flamingo Files windows. Started by D-Bus on demand
 //! (`org.freedesktop.impl.portal.desktop.flamingofiles.service`); picked as the file
-//! chooser in Preferences › Updates (see `tuck_core::portal`). It quits a
+//! chooser in Preferences › General (see `tuck_core::portal`). It quits a
 //! few minutes after the last picker closes.
 //!
 //! The app's file type filters show in the format dropdown, and its choices

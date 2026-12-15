@@ -24,10 +24,12 @@ mod storage_ui;
 mod terminal_ui;
 mod textstyle;
 mod theme_ui;
-mod update_ui;
+mod defaults_ui;
 mod thumbs_ui;
 mod prefs;
 mod folders_ui;
+mod foldericons_ui;
+mod foldersize;
 mod info;
 mod install_ui;
 mod item;
@@ -150,6 +152,7 @@ fn main() -> glib::ExitCode {
     app.connect_startup(|app| {
         load_css();
         theme_ui::init();
+        foldericons_ui::tabler_start();
         gtk::Window::set_default_icon_name(APP_ID);
         search_ui::start();
         // Clean up after a crash or kill in the middle of a copy.
@@ -172,17 +175,6 @@ fn main() -> glib::ExitCode {
         let a = app.clone();
         prefs.connect_activate(move |_, _| prefs::show(a.active_window().as_ref()));
         app.add_action(&prefs);
-        // Opened from the "update available" notification.
-        let updates = gio::SimpleAction::new("updates", None);
-        let a = app.clone();
-        updates.connect_activate(move |_, _| {
-            let w = a.active_window().or_else(|| a.windows().into_iter().next());
-            if let Some(w) = &w {
-                w.present();
-            }
-            prefs::show_page(w.as_ref(), Some("updates"));
-        });
-        app.add_action(&updates);
         let shortcuts = gio::SimpleAction::new("shortcuts", None);
         let a = app.clone();
         shortcuts.connect_activate(move |_, _| show_shortcuts(a.active_window().as_ref()));
@@ -211,23 +203,50 @@ fn main() -> glib::ExitCode {
             w.open_tab(gio::File::for_path(paths::home()), true);
         }
         w.present();
-        update_ui::startup_check(&w);
+        defaults_ui::claim_appimages();
         debug::run_script(app);
     });
 
     let fv = folder_views;
     app.connect_open(move |app, files, _| {
+        // An AppImage handed over to open (a browser's downloaded one, a
+        // double-click elsewhere): one installed already runs; another shows
+        // the install popup over its folder
+        let appimages: Vec<std::path::PathBuf> = files
+            .iter()
+            .filter_map(|f| f.path())
+            .filter(|p| tuck_core::install::file_type(p) == tuck_core::install::FileType::AppImage)
+            .collect();
+        let dirs = tuck_core::install::appimage::Dirs::user();
+        let (run, install): (Vec<_>, Vec<_>) = appimages.into_iter().partition(|p| tuck_core::install::appimage::is_installed(&dirs, p));
+        for p in &run {
+            let _ = gio::SubprocessLauncher::new(gio::SubprocessFlags::NONE).spawn(&[p.as_os_str()]);
+        }
+        let others: Vec<&gio::File> = files
+            .iter()
+            .filter(|f| f.path().is_none_or(|p| !run.contains(&p) && !install.contains(&p)))
+            .collect();
+        if others.is_empty() && install.is_empty() {
+            return;
+        }
         let w = window::Window::new(app, fv.clone());
-        for (i, f) in files.iter().enumerate() {
+        if others.is_empty() {
+            let dir = install[0].parent().map(gio::File::for_path).unwrap_or_else(|| gio::File::for_path(tuck_core::paths::home()));
+            w.open_tab(dir, true);
+        }
+        for (i, f) in others.iter().enumerate() {
             // Opening a file shows its folder.
             let dir = match f.query_file_type(gio::FileQueryInfoFlags::NONE, gio::Cancellable::NONE) {
-                gio::FileType::Directory | gio::FileType::Mountable => f.clone(),
-                _ => f.parent().unwrap_or_else(|| f.clone()),
+                gio::FileType::Directory | gio::FileType::Mountable => (*f).clone(),
+                _ => f.parent().unwrap_or_else(|| (*f).clone()),
             };
             w.open_tab(dir, i == 0);
         }
         w.present();
-        update_ui::startup_check(&w);
+        for p in install {
+            w.install_file(p);
+        }
+        defaults_ui::claim_appimages();
         debug::run_script(app);
     });
 

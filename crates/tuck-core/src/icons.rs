@@ -92,6 +92,18 @@ fn mix(a: Rgb, b: Rgb, t: f64) -> String {
 const WHITE: Rgb = Rgb { r: 1.0, g: 1.0, b: 1.0 };
 const BLACK: Rgb = Rgb { r: 0.0, g: 0.0, b: 0.0 };
 
+/// The colour and opacity of a folder's emblem (Music's note, Pictures'
+/// photo…), also what a folder's own symbol is drawn in (Flamingo Files'
+/// Properties › Customization), so the two look alike
+pub fn folder_emblem(accent: Rgb) -> (Rgb, f64) {
+    (accent.mix(BLACK, 0.5), 0.62)
+}
+
+/// Where the emblem sits on the 128-unit folder: its centre (x, y) and the
+/// size of what is drawn of it
+pub const FOLDER_EMBLEM_CENTRE: (f64, f64) = (64.0, 78.0);
+pub const FOLDER_EMBLEM_SIZE: f64 = 31.7;
+
 /// A folder icon tinted with `accent`.
 pub fn folder_svg(kind: Folder, accent: Rgb) -> String {
     let light = mix(accent, WHITE, 0.5);
@@ -102,8 +114,9 @@ pub fn folder_svg(kind: Folder, accent: Rgb) -> String {
         .glyph()
         .map(|g| {
             format!(
-                "<g transform=\"translate(45 59) scale(1.5833)\"><path fill=\"{}\" fill-opacity=\"0.62\" d=\"{}\"/></g>",
-                mix(accent, BLACK, 0.5),
+                "<g transform=\"translate(45 59) scale(1.5833)\"><path fill=\"{}\" fill-opacity=\"{}\" d=\"{}\"/></g>",
+                folder_emblem(accent).0.hex(),
+                folder_emblem(accent).1,
                 path_data(g)
             )
         })

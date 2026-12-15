@@ -332,6 +332,9 @@ fn apply_colors() {
     if let Some(scheme) = scheme {
         sm.set_color_scheme(scheme);
     }
+    // (folder symbols, Properties › Customization: the folder emblems' colour)
+    let own_folders = settings().icon_style == IconStyle::Normal;
+    crate::foldericons_ui::restyle(own_folders.then(|| palette().accent_bg));
     APPLYING.with(|a| a.set(false));
     crate::window::Window::restyle_all();
 }
@@ -451,6 +454,8 @@ fn write_ui_icons(st: &mut State) {
         let _ = std::fs::write(apps.join(format!("{}.svg", crate::APP_ID)), APP_ICON);
     }
     let mut search = vec![dir];
+    // (folder symbols: Tabler's whole set, once written out)
+    search.extend(crate::foldericons_ui::tabler_search_dir());
     search.extend(st.default_search.iter().cloned());
     if let Some(d) = gdk::Display::default() {
         gtk::IconTheme::for_display(&d).set_search_path(&search.iter().map(PathBuf::as_path).collect::<Vec<&Path>>());
