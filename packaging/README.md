@@ -1,36 +1,57 @@
 # Packaging Flamingo Files
 
-Flamingo Files needs **GTK ≥ 4.16** and **libadwaita ≥ 1.6** at run time. That means:
+Flamingo Files needs **GTK ≥ 4.16** and **libadwaita ≥ 1.6** at run time. Every
+system the Flamingo desktop supports gets a package:
 
-| System | Supported | Package |
+| System | Package | Built on, tested on |
 |---|---|---|
-| Debian 13 (trixie) and newer | ✅ | `.deb` |
-| Ubuntu 25.04 and newer (and derivatives) | ✅ | `.deb` |
-| Ubuntu 24.04 LTS and older | ❌ GTK 4.14 / libadwaita 1.5 are too old | — |
-| Fedora 41 and newer | ✅ | `.rpm` |
-| openSUSE Tumbleweed | ✅ | `.rpm` (built on Fedora; or build the spec on OBS) |
-| openSUSE Leap 15 | ❌ too old | — |
-| Arch Linux and derivatives | ✅ | `PKGBUILD` (`.pkg.tar.zst`) |
-| Anything else with a new enough glibc | ✅ | AppImage |
+| Arch Linux and derivatives | `.pkg.tar.zst` | Arch; Arch |
+| Debian 13+, Ubuntu 25.04+ (and derivatives) | `.deb` | Debian 13; Debian 13 and the newest Ubuntu |
+| Fedora 43+ | `.fc43.rpm` | Fedora 43; Fedora 43 and the newest Fedora |
+| openSUSE Tumbleweed | `.suse.rpm` | Tumbleweed; Tumbleweed |
+| Ubuntu 24.04 and anything else with Flatpak | `.flatpak` (x86_64, and aarch64 while the repository is public) | GNOME 50 runtime |
+| Anything else with glibc | AppImage | Arch; starts on Ubuntu 22.04 |
 
-All packages install the same files: `/usr/bin/flamingo-files`, the desktop entry
+All native packages install the same files: `/usr/bin/flamingo-files`, the desktop entry
 (`io.github.nykouu.FlamingoFiles.desktop`, which also registers Flamingo Files for folders),
 AppStream metadata, the app icon (SVG and 16–512 px PNG), licences and README.
+
+Flamingo Store's `packaging/` is laid out the same way, with the same
+scripts and the same workflow jobs, so a change to one is easy to copy to
+the other.
 
 ## Releasing
 
 ```bash
-packaging/bump-version.sh 0.2.0 "One-line summary"
-git commit -am "Release 0.2.0" && git tag v0.2.0 && git push && git push origin v0.2.0
+packaging/bump-version.sh 0.3.0 "One-line summary"
+git commit -am "Release 0.3.0" && git tag v0.3.0 && git push && git push origin v0.3.0
 ```
 
 `bump-version.sh` writes the version into `Cargo.toml`/`Cargo.lock`, the RPM
 spec (with a changelog entry), the PKGBUILD and the AppStream release list.
-Pushing the tag runs `.github/workflows/release.yml`, which checks the
-versions agree, builds every package in a container for its family, writes
-`SHA256SUMS`, and publishes a GitHub release with all of them. Flamingo Files’
-**Preferences › Updates** reads that release, picks the package for the
-user's system and verifies it against `SHA256SUMS`.
+Pushing the tag runs `.github/workflows/release.yml`: it checks the versions
+agree, runs `packages.yml` (every package, each built in a container of its
+system, then each installed on a fresh copy of the oldest and newest system
+it is for and run), writes `SHA256SUMS`, and publishes a GitHub release with
+all of them.
+
+To try a packaging change without releasing, run **Packages** from the
+Actions tab, or push a change under `packaging/`: the packages are then left
+on the run's page.
+
+## Building one package by hand
+
+Each format has a `build.sh` that takes `deps` (install what the build needs,
+as root, on that system) or an output folder:
+
+```bash
+packaging/arch/build.sh deps && packaging/arch/build.sh out    # Arch
+packaging/deb/build.sh deps && packaging/deb/build.sh out      # Debian, Ubuntu
+packaging/rpm/build.sh deps && packaging/rpm/build.sh out      # Fedora, openSUSE
+flatpak-builder --user --install-deps-from=flathub --force-clean build-flatpak \
+    packaging/flatpak/io.github.nykouu.FlamingoFiles.json      # Flatpak
+packaging/ci/install-test.sh out flamingo-files                # install it here and run it (root)
+```
 
 ## Each format
 
@@ -63,6 +84,21 @@ Tested: built here, contents and control fields inspected, the extracted
 binary runs, the bundled desktop and AppStream files validate, and
 `apt-get install -s` resolves every dependency on Ubuntu 26.04.
 
+### Flatpak: `packaging/flatpak/io.github.nykouu.FlamingoFiles.json`
+
+GNOME 50 runtime, with poppler and VTE built in (the runtime has neither),
+and the crates fetched during the build (`--share=network`, allowed outside
+Flathub; Flathub would need a generated `cargo-sources.json`). The sandbox
+can see every file (`--filesystem=host`), talks to GVfs and UDisks, and may
+start programs outside it through `flatpak-spawn --host`
+(`org.freedesktop.Flatpak`).
+
+**Not yet made sandbox-aware:** Flamingo Files starts other programs (Open
+With, the terminal's shell, installers, `git`, `ffmpeg`…) as if it were not in
+a sandbox, so inside the Flatpak those only find what the GNOME runtime has.
+Until they go through `flatpak-spawn --host` when `/.flatpak-info` exists,
+the native packages are the full app.
+
 ### Fedora / openSUSE: `packaging/rpm/flamingo-files.spec`
 
 ```bash
@@ -74,19 +110,18 @@ Builds offline from the vendored crates, so it also works in mock, COPR and
 OBS. BuildRequires use `pkgconfig(...)` names, which both Fedora and openSUSE
 provide.
 
-Tested: the source and vendor tarballs, and the spec's offline build steps
-run by hand (no network, empty cargo cache). `rpmbuild` itself only runs in
-the release workflow; it isn't available on the development machine.
+`packaging/rpm/build.sh` does both steps and builds the binary packages
+only. Fedora's are built on Fedora 43, the oldest Fedora still supported, so
+they install on 43 and newer; openSUSE's on Tumbleweed, named `….suse.….rpm`
+(openSUSE has no `%dist`).
 
 ### AppImage: `packaging/appimage/build.sh`
 
 Uses quick-sharun from pkgforge-dev's Anylinux-AppImages (pinned revision) in an
 Arch Linux container. It bundles every library, glibc and its loader included,
 so the AppImage doesn't depend on the host's C library and runs on older
-distributions too. `.github/workflows/appimage.yml` builds it and checks that it
-starts on Ubuntu 22.04, the system the AppImage catalog tests on; run that
-workflow by hand to try a change without releasing. When Flamingo Files runs from an
-AppImage, the updater offers the AppImage.
+distributions too. `packages.yml` builds it and checks that it starts on
+Ubuntu 22.04, the system the AppImage catalog tests on.
 
 GStreamer plugins aren't bundled, so video and audio previews in Quick Look use
 the host's GStreamer if present.
@@ -97,13 +132,12 @@ the host's GStreamer if present.
 tarball, runs the core tests, and installs with `install.sh`. For the AUR,
 replace `sha256sums=('SKIP')` with the tarball's real checksum.
 
-Not yet tested here: no Arch system; the release workflow builds it in an
-`archlinux` container. On Arch, Flamingo Files’ updater offers the AppImage rather than
-this package, since pacman users update with pacman or their AUR helper.
+`packaging/arch/build.sh` builds it from the checkout instead of the tag
+(as the user `builder` when run as root, since makepkg refuses root).
 
 ## Default file manager
 
 The desktop entry declares `MimeType=inode/directory;`. To make Flamingo Files *the*
-default: **Preferences › Updates › Make Default** (uses GIO, the same as
+default: **Preferences › General › Default File Manager › Make Default** (uses GIO, the same as
 `xdg-mime default io.github.nykouu.FlamingoFiles.desktop inode/directory`), or
 `install.sh --set-default`.

@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Push a tag like v0.2.0 (see packaging/bump-version.sh). This builds every
-# package, writes SHA256SUMS, and publishes a GitHub release. Flamingo Files’
-# "Check for Updates" reads that release and verifies downloads against
-# SHA256SUMS.
+# Push a tag like v0.3.0 (see packaging/bump-version.sh). This builds every
+# package (packages.yml), writes SHA256SUMS, and publishes a GitHub release.
+# The same as Flamingo Store's release.yml.
 name: Release
 on:
   push:
@@ -19,78 +18,12 @@ jobs:
       - name: Every file states the tag's version
         run: packaging/check-version.sh "$GITHUB_REF_NAME"
 
-  deb:
+  packages:
     needs: versions
-    runs-on: ubuntu-latest
-    container: debian:trixie
-    steps:
-      - name: Install build dependencies
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config dpkg-dev \
-            libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev libpoppler-glib-dev libarchive-dev libvte-2.91-gtk4-dev
-      - uses: actions/checkout@v7
-      - name: Build the .deb
-        run: |
-          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
-          . "$HOME/.cargo/env"
-          cargo install --locked cargo-deb
-          cargo deb --locked -p flamingo-files
-          dpkg-deb -I target/debian/*.deb
-      - uses: actions/upload-artifact@v7
-        with: { name: deb, path: target/debian/*.deb }
-
-  rpm:
-    needs: versions
-    runs-on: ubuntu-latest
-    container: fedora:latest
-    steps:
-      - name: Install build dependencies
-        run: |
-          dnf install -y git rpm-build rpmdevtools cargo rust gcc xz desktop-file-utils \
-            gtk4-devel libadwaita-devel gtksourceview5-devel poppler-glib-devel libarchive-devel vte291-gtk4-devel
-      - uses: actions/checkout@v7
-      - name: Build the .rpm
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          rpmdev-setuptree
-          packaging/rpm/make-sources.sh "$HOME/rpmbuild/SOURCES"
-          rpmbuild -ba packaging/rpm/flamingo-files.spec
-          mkdir -p out
-          # The package and its source package; not the debug-symbol packages.
-          find "$HOME/rpmbuild/RPMS" "$HOME/rpmbuild/SRPMS" -name '*.rpm' ! -name '*-debuginfo-*' ! -name '*-debugsource-*' -exec cp {} out/ \;
-      - uses: actions/upload-artifact@v7
-        with: { name: rpm, path: out/*.rpm }
-
-  appimage:
-    needs: versions
-    uses: ./.github/workflows/appimage.yml
-
-  arch:
-    needs: versions
-    runs-on: ubuntu-latest
-    container: archlinux:latest
-    steps:
-      - name: Install build dependencies
-        run: |
-          pacman -Syu --noconfirm --needed base-devel git cargo gtk4 libadwaita gtksourceview5 poppler-glib libarchive vte4 hicolor-icon-theme
-          useradd -m builder
-      - uses: actions/checkout@v7
-      - name: Build the Arch package
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          v="${GITHUB_REF_NAME#v}"
-          mkdir -p /tmp/pkg && cp packaging/arch/PKGBUILD /tmp/pkg/
-          # Build from this checkout (makepkg uses a source file that's already there).
-          git archive --format=tar.gz --prefix="flamingo-files-$v/" -o "/tmp/pkg/flamingo-files-$v.tar.gz" HEAD
-          chown -R builder /tmp/pkg
-          su builder -c "cd /tmp/pkg && makepkg --noconfirm"
-          mkdir -p out && find /tmp/pkg -maxdepth 1 -name '*.pkg.tar.zst' ! -name '*-debug-*' -exec cp {} out/ \;
-      - uses: actions/upload-artifact@v7
-        with: { name: arch, path: out/*.pkg.tar.zst }
+    uses: ./.github/workflows/packages.yml
 
   publish:
-    needs: [deb, rpm, appimage, arch]
+    needs: packages
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -104,8 +37,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           v="${GITHUB_REF_NAME#v}"
-          # Notes: docs/releases/<version>.md if written (with screenshots),
-          # otherwise the newest release's text from the AppStream file.
+          # Notes: docs/releases/<version>.md if written, otherwise the
+          # newest release's text from the AppStream file.
           if [ -f "docs/releases/$v.md" ]; then
             gh release create "$GITHUB_REF_NAME" dist/* --title "Flamingo Files $v" --notes-file "docs/releases/$v.md"
           else

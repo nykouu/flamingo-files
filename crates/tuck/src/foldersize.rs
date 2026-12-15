@@ -19,10 +19,12 @@ use tuck_core::ops::Cancel;
 const KEEP: Duration = Duration::from_secs(60);
 
 type Callback = Box<dyn Fn(u64)>;
+/// The folders still to measure, and the one being measured (with its cancel)
+type Queue = (VecDeque<PathBuf>, Option<(PathBuf, Cancel)>);
 
 #[derive(Default)]
 struct Shared {
-    queue: Mutex<(VecDeque<PathBuf>, Option<(PathBuf, Cancel)>)>,
+    queue: Mutex<Queue>,
     wake: Condvar,
 }
 

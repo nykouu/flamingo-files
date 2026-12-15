@@ -1035,7 +1035,7 @@ fn device_of_mount(mount: &std::path::Path) -> Option<String> {
         })
         .filter(|(_, m)| std::path::Path::new(&unescape(m)) == mount)
         .map(|(d, _)| unescape(d))
-        .last()
+        .next_back()
         .filter(|d| d.starts_with("/dev/"))
 }
 

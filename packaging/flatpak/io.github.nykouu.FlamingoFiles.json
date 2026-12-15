@@ -1,0 +1,121 @@
+{
+  "id": "io.github.nykouu.FlamingoFiles",
+  "runtime": "org.gnome.Platform",
+  "runtime-version": "50",
+  "sdk": "org.gnome.Sdk",
+  "sdk-extensions": [
+    "org.freedesktop.Sdk.Extension.rust-stable"
+  ],
+  "command": "flamingo-files",
+  "finish-args": [
+    "--share=ipc",
+    "--share=network",
+    "--socket=wayland",
+    "--socket=fallback-x11",
+    "--device=dri",
+    "--filesystem=host",
+    "--filesystem=xdg-run/gvfsd",
+    "--talk-name=org.gtk.vfs.*",
+    "--talk-name=org.freedesktop.Flatpak",
+    "--system-talk-name=org.freedesktop.UDisks2",
+    "--own-name=org.freedesktop.FileManager1"
+  ],
+  "cleanup": [
+    "/include",
+    "/lib/pkgconfig",
+    "/lib/cmake",
+    "/share/man",
+    "/share/doc",
+    "/share/gtk-doc",
+    "/bin/vte-*",
+    "/bin/pdf*",
+    "*.la",
+    "*.a"
+  ],
+  "modules": [
+    {
+      "name": "poppler",
+      "buildsystem": "cmake-ninja",
+      "config-opts": [
+        "-DCMAKE_BUILD_TYPE=Release",
+        "-DENABLE_GLIB=ON",
+        "-DENABLE_CPP=OFF",
+        "-DENABLE_QT5=OFF",
+        "-DENABLE_QT6=OFF",
+        "-DENABLE_UTILS=OFF",
+        "-DENABLE_BOOST=OFF",
+        "-DENABLE_LIBOPENJPEG=none",
+        "-DENABLE_NSS3=OFF",
+        "-DENABLE_GPGME=OFF",
+        "-DENABLE_LIBCURL=OFF",
+        "-DENABLE_GOBJECT_INTROSPECTION=OFF",
+        "-DBUILD_GTK_TESTS=OFF",
+        "-DBUILD_CPP_TESTS=OFF",
+        "-DBUILD_MANUAL_TESTS=OFF"
+      ],
+      "sources": [
+        {
+          "type": "git",
+          "url": "https://gitlab.freedesktop.org/poppler/poppler.git",
+          "tag": "poppler-25.06.0"
+        }
+      ]
+    },
+    {
+      "name": "vte",
+      "buildsystem": "meson",
+      "build-options": {
+        "build-args": [
+          "--share=network"
+        ]
+      },
+      "config-opts": [
+        "--buildtype=release",
+        "-Dgtk3=false",
+        "-Dgtk4=true",
+        "-Dgir=false",
+        "-Dvapi=false",
+        "-Ddocs=false",
+        "-Dglade=false",
+        "-Dapp=false",
+        "-D_systemd=false"
+      ],
+      "sources": [
+        {
+          "type": "git",
+          "url": "https://gitlab.gnome.org/GNOME/vte.git",
+          "tag": "0.84.3"
+        }
+      ]
+    },
+    {
+      "name": "flamingo-files",
+      "buildsystem": "simple",
+      "build-options": {
+        "append-path": "/usr/lib/sdk/rust-stable/bin",
+        "build-args": [
+          "--share=network"
+        ],
+        "env": {
+          "CARGO_HOME": "/run/build/flamingo-files/cargo"
+        }
+      },
+      "build-commands": [
+        "cargo build --release --locked -p flamingo-files",
+        "./install.sh --no-build --prefix /app"
+      ],
+      "sources": [
+        {
+          "type": "dir",
+          "path": "../..",
+          "skip": [
+            "target",
+            ".flatpak-builder",
+            "out",
+            "dist"
+          ]
+        }
+      ]
+    }
+  ]
+}

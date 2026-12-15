@@ -7,9 +7,25 @@
 **The file manager of the [Flamingo](https://github.com/nykouu/flamingo) desktop.**<br>
 A fork of [Tuck](https://github.com/anuzdhk/tuck-filemanager) by anuzdhk, reshaped to look and feel like GNOME Files (Nautilus).
 
-[Features](#features) · [Build](#build-from-source) · [Shortcuts](#keyboard-shortcuts) · [Developing](#developing) · [Credits](#credits-and-license)
+[Install](#install) · [Features](#features) · [Build](#build-from-source) · [Shortcuts](#keyboard-shortcuts) · [Developing](#developing) · [Credits](#credits-and-license)
 
 </div>
+
+---
+
+## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/nykouu/flamingo-files/main/get.sh | sh
+```
+
+It picks the package for your system (Arch, Debian 13+ and Ubuntu 25.04+,
+Fedora 43+ or openSUSE Tumbleweed), checks it against the release's
+checksums and installs it with your package manager. Anywhere else (Ubuntu
+24.04, older systems) it installs the AppImage just for you. Add
+`--dry-run` (as `… | sh -s -- --dry-run`) to see what it would do, or
+`--flatpak` / `--appimage` to take one of those anyway. Every package is
+also on the [releases page](https://github.com/nykouu/flamingo-files/releases).
 
 ---
 

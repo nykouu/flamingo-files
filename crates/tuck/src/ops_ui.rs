@@ -1282,12 +1282,10 @@ async fn mount_image_at(path: &std::path::Path) -> Result<PathBuf, String> {
         None => {
             let out = output_of(&["udisksctl", "loop-setup", "--read-only", "--file", &file]).await?;
             // "Mapped file X as /dev/loop0."
-            let dev = out
-                .split_whitespace()
+            out.split_whitespace()
                 .rfind(|w| w.starts_with("/dev/loop"))
                 .map(|w| w.trim_end_matches('.').to_string())
-                .ok_or_else(|| format!("UDisks said: {}", out.trim()))?;
-            dev
+                .ok_or_else(|| format!("UDisks said: {}", out.trim()))?
         }
     };
     if let Some(at) = mount_point_of(&dev) {

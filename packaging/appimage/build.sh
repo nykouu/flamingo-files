@@ -8,7 +8,7 @@
 #   packaging/appimage/build.sh [OUTDIR]
 #
 # Run it as root in an Arch Linux container with the build dependencies
-# installed (see .github/workflows/appimage.yml): it installs Flamingo Files into /usr
+# installed (see the appimage job in .github/workflows/packages.yml): it installs Flamingo Files into /usr
 # first, because quick-sharun collects files from the system.
 set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
