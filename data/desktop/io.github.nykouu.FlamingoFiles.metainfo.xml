@@ -51,6 +51,11 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.1" date="2026-12-14">
+      <description>
+        <p>Folder symbols and images, folder sizes, default apps</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-12">
       <description>
         <p>First Flamingo Files release: Nautilus's look, archives that open like folders, previews in the information panel, textured 3D models including Blender files, network servers found as Dolphin finds them, and a Nautilus-style file picker</p>
