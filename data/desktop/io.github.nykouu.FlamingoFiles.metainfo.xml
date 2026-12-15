@@ -51,6 +51,11 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.2" date="2026-12-15">
+      <description>
+        <p>ZIP files open in Flamingo Files (as folders, or extracted); it lists itself for the archive types it opens</p>
+      </description>
+    </release>
     <release version="0.2.1" date="2026-12-14">
       <description>
         <p>Folder symbols and images, folder sizes, default apps</p>

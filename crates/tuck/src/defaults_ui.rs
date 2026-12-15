@@ -29,6 +29,23 @@ pub fn claim_appimages() {
 
 const DESKTOP_ID: &str = "io.github.nykouu.FlamingoFiles.desktop";
 
+/// ZIP files, by the names shared-mime-info and older programs give them
+pub const ZIP_TYPES: &[&str] = &["application/zip", "application/x-zip-compressed", "application/x-zip"];
+
+/// Opens ZIP files with Flamingo Files (as folders, or extracted): set once,
+/// when nothing else opens them; "Make Default" sets it in any case.
+pub fn claim_zips() {
+    if std::env::var_os("TUCK_ACTIONS").is_some() {
+        return;
+    }
+    let Some(app) = gtk::gio::AppInfo::all().into_iter().find(|a| a.id().is_some_and(|id| id == DESKTOP_ID)) else { return };
+    for t in ZIP_TYPES {
+        if gtk::gio::AppInfo::default_for_type(t, false).is_none() {
+            let _ = app.set_as_default_for_type(t);
+        }
+    }
+}
+
 /// Is Flamingo Files the app that opens folders?
 fn is_default_fm() -> bool {
     gtk::gio::AppInfo::default_for_type("inode/directory", false).and_then(|a| a.id()).is_some_and(|id| id == DESKTOP_ID)
@@ -38,7 +55,7 @@ fn is_default_fm() -> bool {
 /// `xdg-mime default io.github.nykouu.FlamingoFiles.desktop inode/directory`).
 pub fn default_fm_group() -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder().title("Default File Manager").build();
-    let row = adw::ActionRow::builder().title("Open Folders With Flamingo Files").build();
+    let row = adw::ActionRow::builder().title("Open Folders and ZIP Files With Flamingo Files").build();
     let button = gtk::Button::builder().label("Make Default").valign(gtk::Align::Center).build();
     row.add_suffix(&button);
     group.add(&row);
@@ -69,7 +86,7 @@ pub fn default_fm_group() -> adw::PreferencesGroup {
     button.connect_clicked(move |b| {
         let Some(app) = &installed else { return };
         let mut err = None;
-        for t in ["inode/directory", "application/x-gnome-saved-search"].iter().chain(APPIMAGE_TYPES) {
+        for t in ["inode/directory", "application/x-gnome-saved-search"].iter().chain(APPIMAGE_TYPES).chain(ZIP_TYPES) {
             if let Err(e) = app.set_as_default_for_type(t) {
                 err.get_or_insert(e);
             }

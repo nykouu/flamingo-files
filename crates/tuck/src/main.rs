@@ -204,6 +204,7 @@ fn main() -> glib::ExitCode {
         }
         w.present();
         defaults_ui::claim_appimages();
+        defaults_ui::claim_zips();
         debug::run_script(app);
     });
 
@@ -243,10 +244,26 @@ fn main() -> glib::ExitCode {
             w.open_tab(dir, i == 0);
         }
         w.present();
+        // An archive handed over (Flamingo Files as the app that opens ZIP
+        // files): opened as a double-click in the window opens it, as a
+        // folder (or extracted, with Preferences › General › Extract Opened
+        // Archives), over its own folder's tab
+        for f in &others {
+            let Some(p) = f.path() else { continue };
+            if p.is_dir() || !tuck_core::archive::is_extractable(&p, tuck_core::archive::detect(&p).ok().flatten()) {
+                continue;
+            }
+            if theme_ui::settings().extract_opened_archives {
+                w.extract_archive(p, None);
+            } else {
+                archives_ui::open(&w, p, None);
+            }
+        }
         for p in install {
             w.install_file(p);
         }
         defaults_ui::claim_appimages();
+        defaults_ui::claim_zips();
         debug::run_script(app);
     });
 

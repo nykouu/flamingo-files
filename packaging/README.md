@@ -137,7 +137,9 @@ replace `sha256sums=('SKIP')` with the tarball's real checksum.
 
 ## Default file manager
 
-The desktop entry declares `MimeType=inode/directory;`. To make Flamingo Files *the*
+The desktop entry declares `inode/directory` and the archive types it opens
+(ZIP, 7-Zip, tar and its compressed kinds, RAR). To make Flamingo Files *the*
 default: **Preferences › General › Default File Manager › Make Default** (uses GIO, the same as
-`xdg-mime default io.github.nykouu.FlamingoFiles.desktop inode/directory`), or
-`install.sh --set-default`.
+`xdg-mime default io.github.nykouu.FlamingoFiles.desktop inode/directory application/zip`), or
+`install.sh --set-default`. ZIP files are also claimed at start when no app opens them yet;
+an archive handed over opens as a folder (or is extracted, with Extract Opened Archives).

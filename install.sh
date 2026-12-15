@@ -4,7 +4,7 @@
 #
 #   ./install.sh                  build, then install for everyone (needs sudo)
 #   ./install.sh --user           build, then install just for you (~/.local)
-#   ./install.sh --set-default    also make Flamingo Files open folders (your account)
+#   ./install.sh --set-default    also make Flamingo Files open folders and ZIP files (your account)
 #   ./install.sh --uninstall      remove what an earlier install put in place
 #
 # Options: --prefix DIR (default /usr/local, or ~/.local with --user),
@@ -149,7 +149,7 @@ if [ "$SET_DEFAULT" = 1 ]; then
         # Defaults are per account: under sudo, set it for the person who ran sudo.
         as_user() { if [ -n "${SUDO_USER:-}" ]; then sudo -u "$SUDO_USER" -H "$@"; else "$@"; fi; }
         as_user sh -c 'mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}"'
-        for t in inode/directory application/x-gnome-saved-search; do
+        for t in inode/directory application/x-gnome-saved-search application/zip application/x-zip-compressed; do
             as_user xdg-mime default "$APP_ID.desktop" "$t" || true
         done
         # GIO is what GNOME and GTK apps ask; xdg-mime's own query has its

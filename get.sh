@@ -224,7 +224,7 @@ Terminal=false
 GenericName=File Manager
 Comment=Browse, organise and find your files
 Categories=GTK;System;FileTools;FileManager;
-MimeType=inode/directory;
+MimeType=inode/directory;application/zip;application/x-zip-compressed;application/x-7z-compressed;application/x-tar;application/x-compressed-tar;application/x-bzip-compressed-tar;application/x-xz-compressed-tar;application/x-zstd-compressed-tar;application/vnd.rar;application/x-rar;
 EOF
         command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q "$DATA/applications" 2>/dev/null || true
         say "Installed to $IMAGE." ;;
