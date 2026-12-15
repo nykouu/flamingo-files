@@ -8,7 +8,7 @@
 #   appimage  anything else with glibc (Ubuntu 22.04 and newer)
 # then installs each package on a fresh copy of the oldest and newest system
 # it is for and checks that it runs. release.yml calls this for a tag; run it
-# by hand from the Actions tab, or push a change to packaging/, to try a
+# by hand from the Actions tab, or push a change to packaging/ or the build, to try a
 # change without releasing. GTK 4.16 and libadwaita 1.6 are the floor, which
 # is why Ubuntu 24.04 gets the AppImage or the Flatpak.
 name: Packages
@@ -20,6 +20,12 @@ on:
     paths:
       - 'packaging/**'
       - '.github/workflows/packages.yml'
+      # what the packages are made from: the build files and the data files
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '**/Cargo.toml'
+      - 'install.sh'
+      - 'data/**'
 
 permissions:
   contents: read
