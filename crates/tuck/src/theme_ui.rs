@@ -229,6 +229,20 @@ pub fn init() {
     });
 }
 
+/// The desktop's text size changed (GTK's setting says it now): ours is
+/// worked out from it again.
+pub fn base_dpi_changed() {
+    let dpi = gtk::Settings::default().expect("settings").gtk_xft_dpi();
+    STATE.with(|s| {
+        if let Some(st) = s.borrow_mut().as_mut() {
+            if dpi > 0 {
+                st.base_dpi = dpi;
+            }
+        }
+    });
+    apply();
+}
+
 const REDUCED_MOTION: &str = "gtk-interface-reduced-motion";
 
 /// Has the desktop asked apps to reduce motion (GNOME Accessibility ›

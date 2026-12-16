@@ -152,7 +152,10 @@ fn main() -> glib::ExitCode {
         // --new-window needs nothing else: each launch opens a window.
         std::ops::ControlFlow::Continue(())
     });
-    app.connect_startup(|app| {
+    app.connect_startup(move |app| {
+        if portal {
+            portal::follow_desktop();
+        }
         load_css();
         theme_ui::init();
         foldericons_ui::tabler_start();

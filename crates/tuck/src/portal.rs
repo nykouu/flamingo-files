@@ -36,6 +36,7 @@ const IDLE_SECS: u32 = 180;
 thread_local! {
     static HOLD: RefCell<Option<gio::ApplicationHoldGuard>> = const { RefCell::new(None) };
     static OPEN: Cell<u32> = const { Cell::new(0) };
+    static INTERFACE: RefCell<Option<gio::Settings>> = const { RefCell::new(None) };
 }
 
 /// Keep GTK and libadwaita from asking the portals anything in this
@@ -55,6 +56,69 @@ pub fn no_portals() {
         std::env::set_var("GDK_DEBUG", debug);
         std::env::set_var("ADW_DISABLE_PORTAL", "1");
     }
+}
+
+/// The desktop's font and text settings, which GTK would have asked the
+/// portal for (see `no_portals`). With neither it reads only its
+/// settings.ini, and KDE writes a `gtk-xft-dpi` there that is meant for X11:
+/// the picker's text was 1.3 times the main window's. These are the keys the
+/// portal passes on, turned into GTK's settings as GTK does it
+/// (gdk/wayland/gdkdisplay-wayland.c). Call after GTK starts and before
+/// `theme_ui::init`, which takes the text size from here.
+pub fn follow_desktop() {
+    let Some(source) = gio::SettingsSchemaSource::default() else { return };
+    let open = |id: &str| source.lookup(id, true).map(|_| gio::Settings::new(id));
+    if let Some(ui) = open("org.gnome.desktop.interface") {
+        apply_interface(&ui);
+        ui.connect_changed(None, |ui, _| {
+            apply_interface(ui);
+            crate::theme_ui::base_dpi_changed();
+        });
+        // (kept for as long as the process: the signal goes with it)
+        INTERFACE.with(|s| *s.borrow_mut() = Some(ui));
+    }
+    if let Some(sound) = open("org.gnome.desktop.sound") {
+        if has_key(&sound, "input-feedback-sounds") {
+            gtk_settings().set_gtk_enable_input_feedback_sounds(sound.boolean("input-feedback-sounds"));
+        }
+    }
+}
+
+fn gtk_settings() -> gtk::Settings {
+    gtk::Settings::default().expect("settings")
+}
+
+/// (asking GSettings for a key its schema hasn't got ends the program)
+fn has_key(s: &gio::Settings, key: &str) -> bool {
+    s.settings_schema().is_some_and(|sc| sc.has_key(key))
+}
+
+fn apply_interface(ui: &gio::Settings) {
+    let gs = gtk_settings();
+    let word = |key: &str| has_key(ui, key).then(|| ui.string(key).to_string());
+    if has_key(ui, "text-scaling-factor") {
+        gs.set_gtk_xft_dpi(dpi_for(ui.double("text-scaling-factor")));
+    }
+    if let Some(font) = word("font-name").filter(|f| !f.is_empty()) {
+        gs.set_gtk_font_name(Some(&font));
+    }
+    if has_key(ui, "gtk-enable-primary-paste") {
+        gs.set_gtk_enable_primary_paste(ui.boolean("gtk-enable-primary-paste"));
+    }
+    if let Some(aa) = word("font-antialiasing") {
+        gs.set_gtk_xft_antialias((aa != "none") as i32);
+        let order = word("font-rgba-order").unwrap_or_else(|| "rgb".into());
+        gs.set_gtk_xft_rgba(Some(if aa == "rgba" { &order } else { "none" }));
+    }
+    if let Some(hint) = word("font-hinting") {
+        gs.set_gtk_xft_hinting((hint != "none") as i32);
+        gs.set_gtk_xft_hintstyle(Some(&format!("hint{hint}")));
+    }
+}
+
+/// GTK's text size (1024ths of a dot per inch) for the desktop's text scale.
+fn dpi_for(scale: f64) -> i32 {
+    (96.0 * 1024.0 * scale.clamp(0.5, 3.0)).round() as i32
 }
 
 /// Claim the bus name and serve requests.
@@ -241,4 +305,14 @@ fn idle_later() {
             HOLD.with(|h| h.borrow_mut().take());
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn text_scale_to_gtk() {
+        assert_eq!(super::dpi_for(1.0), 98304);
+        assert_eq!(super::dpi_for(1.25), 122880);
+        assert_eq!(super::dpi_for(0.0), 49152);
+    }
 }
