@@ -51,6 +51,11 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.5" date="2026-12-16">
+      <description>
+        <p>Show in folder in other apps opens Flamingo Files; Send to Claude is gone from its menus</p>
+      </description>
+    </release>
     <release version="0.2.4" date="2026-12-16">
       <description>
         <p>Network folders by their addresses, read-only Windows drives, everything it needs installed with it</p>
