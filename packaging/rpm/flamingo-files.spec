@@ -2,7 +2,7 @@
 # Fedora and openSUSE. Builds offline from the source tarball plus a
 # vendored-crates tarball; packaging/rpm/make-sources.sh creates both.
 Name:           flamingo-files
-Version:        0.2.3
+Version:        0.2.4
 Release:        1%{?dist}
 Summary:        Fast, friendly file manager
 # Flamingo Files is GPL-3.0-or-later; bundled icons are MIT (Tabler) and Apache-2.0
@@ -98,6 +98,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.nykouu.Flam
 %{_datadir}/icons/hicolor/*/apps/io.github.nykouu.FlamingoFiles.*
 
 %changelog
+* Wed Dec 16 2026 nykouu <nykouu@users.noreply.github.com> - 0.2.4-1
+- Network folders by their addresses, read-only Windows drives, everything it needs installed with it
+
 * Wed Dec 16 2026 nykouu <nykouu@users.noreply.github.com> - 0.2.3-1
 - Paste works in empty folders and from anywhere in the window, copied pictures can be pasted, and the file picker opens for other apps again
 
