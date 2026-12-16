@@ -1086,6 +1086,12 @@ impl Window {
         pane
     }
 
+    /// A tab on `location` with these names selected once it is read
+    pub(crate) fn open_tab_selecting(&self, location: gio::File, names: Vec<std::ffi::OsString>, select: bool) {
+        let tab = self.open_tab(location, select);
+        tab.left.select_names(names);
+    }
+
     pub fn open_tab(&self, location: gio::File, select: bool) -> Rc<Tab> {
         let left = self.make_pane(location);
         let paned = gtk::Paned::builder()

@@ -28,6 +28,7 @@ mod theme_ui;
 mod defaults_ui;
 mod thumbs_ui;
 mod prefs;
+mod filemanager1;
 mod folders_ui;
 mod foldericons_ui;
 mod foldersize;
@@ -144,8 +145,17 @@ fn main() -> glib::ExitCode {
     // Command line: `tuck [--new-window] [FOLDER|URI…]`, `tuck --version`.
     app.add_main_option("new-window", glib::Char::from(b'w'), glib::OptionFlags::NONE, glib::OptionArg::None, "Open a new window", None);
     app.add_main_option("portal", glib::Char::from(b'p'), glib::OptionFlags::HIDDEN, glib::OptionArg::None, "Serve other apps' file dialogs (started by D-Bus)", None);
+    app.add_main_option("service", glib::Char::from(b's'), glib::OptionFlags::HIDDEN, glib::OptionArg::None, "Answer other apps' \u{201c}Show in folder\u{201d} (started by D-Bus)", None);
     app.add_main_option("version", glib::Char::from(b'v'), glib::OptionFlags::NONE, glib::OptionArg::None, "Show the version and exit", None);
-    app.connect_handle_local_options(|_, opts| {
+    app.connect_handle_local_options(|app, opts| {
+        if opts.contains("service") {
+            // One already running is asked to answer; else this one does.
+            if app.register(gio::Cancellable::NONE).is_ok() && app.is_remote() {
+                app.activate_action("file-manager", None);
+                return std::ops::ControlFlow::Break(glib::ExitCode::SUCCESS);
+            }
+            filemanager1::started_by_bus();
+        }
         if opts.contains("version") {
             println!("Flamingo Files {}", env!("CARGO_PKG_VERSION"));
             return std::ops::ControlFlow::Break(glib::ExitCode::SUCCESS);
@@ -189,6 +199,18 @@ fn main() -> glib::ExitCode {
     });
 
     let fv = folder_views.clone();
+    let file_manager = gio::SimpleAction::new("file-manager", None);
+    let a = app.clone();
+    file_manager.connect_activate(move |_, _| filemanager1::sync(&a, &fv));
+    app.add_action(&file_manager);
+    let fv = folder_views.clone();
+    app.connect_startup(move |app| {
+        if !portal {
+            filemanager1::sync(app, &fv);
+        }
+    });
+
+    let fv = folder_views.clone();
     let new_window = gio::SimpleAction::new("new-window", None);
     let a = app.clone();
     new_window.connect_activate(move |_, _| {
@@ -202,6 +224,9 @@ fn main() -> glib::ExitCode {
     app.connect_activate(move |app| {
         if portal {
             portal::start(app, fv.clone());
+            return;
+        }
+        if filemanager1::wait_if_started(app) {
             return;
         }
         let w = window::Window::new(app, fv.clone());

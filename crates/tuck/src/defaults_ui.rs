@@ -47,7 +47,7 @@ pub fn claim_zips() {
 }
 
 /// Is Flamingo Files the app that opens folders?
-fn is_default_fm() -> bool {
+pub fn is_default_fm() -> bool {
     gtk::gio::AppInfo::default_for_type("inode/directory", false).and_then(|a| a.id()).is_some_and(|id| id == DESKTOP_ID)
 }
 
@@ -95,6 +95,12 @@ pub fn default_fm_group() -> adw::PreferencesGroup {
             && let Some(d) = b.ancestor(adw::PreferencesDialog::static_type()).and_downcast::<adw::PreferencesDialog>()
         {
             d.add_toast(adw::Toast::new(&format!("Couldn't change the default: {}", e.message())));
+        }
+        // (and "Show in folder" in other apps)
+        if let Some(w) = crate::window::Window::any()
+            && let Some(app) = w.gtk_window().application().and_downcast::<adw::Application>()
+        {
+            crate::filemanager1::sync(&app, &w.folder_views());
         }
         sync();
     });

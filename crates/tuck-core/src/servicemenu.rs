@@ -171,13 +171,24 @@ pub fn hidden_in(text: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Service menus that install themselves in every file's menu without being
+/// asked for, left out until Dolphin's settings (kservicemenurc) or Flamingo
+/// Files' own say `true`: the Claude app's "Send to Claude".
+const HIDDEN_AT_FIRST: &[&str] = &["sendToClaude"];
+
 /// The actions hidden by Dolphin's settings or Flamingo Files' own
 fn hidden() -> std::collections::HashSet<String> {
-    [crate::paths::config_home().join("kservicemenurc"), crate::paths::config_dir().join("service-menus.conf")]
+    let texts: Vec<String> = [crate::paths::config_home().join("kservicemenurc"), crate::paths::config_dir().join("service-menus.conf")]
         .iter()
         .filter_map(|f| std::fs::read_to_string(f).ok())
-        .flat_map(|t| hidden_in(&t))
-        .collect()
+        .collect();
+    hidden_by(&texts)
+}
+
+fn hidden_by(texts: &[String]) -> std::collections::HashSet<String> {
+    let asked_for = |id: &str| texts.iter().any(|t| parse_ini(t).get("Show").and_then(|g| g.get(id)).is_some_and(|v| v.trim() == "true"));
+    let first = HIDDEN_AT_FIRST.iter().filter(|id| !asked_for(id)).map(|id| id.to_string());
+    texts.iter().flat_map(|t| hidden_in(t)).chain(first).collect()
 }
 
 /// Every installed service menu. A user file hides a system one of the
@@ -320,6 +331,8 @@ mod tests {
     fn hidden_actions() {
         let t = "[Show]\nopenInClaudeCode=false\nfilelight=true\n\n[Other]\nx=false\n";
         assert_eq!(hidden_in(t), vec!["openInClaudeCode".to_string()]);
+        assert!(hidden_by(&[t.into()]).contains("sendToClaude"));
+        assert!(!hidden_by(&[t.into(), "[Show]\nsendToClaude=true\n".into()]).contains("sendToClaude"));
     }
 
     #[test]
