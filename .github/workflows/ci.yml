@@ -12,7 +12,7 @@ jobs:
   test:
     # Debian 13: the oldest supported base (GTK 4.18, libadwaita 1.7).
     runs-on: ubuntu-latest
-    container: debian:trixie
+    container: public.ecr.aws/docker/library/debian:trixie
     steps:
       - name: Install build dependencies
         run: |
