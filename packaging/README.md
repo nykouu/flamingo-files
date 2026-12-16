@@ -20,6 +20,22 @@ Flamingo Store's `packaging/` is laid out the same way, with the same
 scripts and the same workflow jobs, so a change to one is easy to copy to
 the other.
 
+## What every package depends on
+
+Flamingo Files links to GTK, libadwaita, GtkSourceView, VTE, Poppler and
+libarchive. These it only reaches while running, so nothing complains when
+they are missing: each package names them itself (their names on each system
+are in the PKGBUILD, the spec and `crates/tuck/Cargo.toml`).
+
+| What | For |
+|---|---|
+| GVfs with its SMB, NFS and MTP parts and its FUSE mount, UDisks | Trash, drives, network folders, phones |
+| GStreamer's base and good plugins (on Debian also GTK's GStreamer player) | video and audio in Quick Look |
+| GStreamer's libav plugin, FFmpeg, ffmpegthumbnailer | H.264 and AAC, Compress Video and Convert Audio, video thumbnails. Recommended, not required, on Fedora and openSUSE, whose repositories leave some codecs out |
+| librsvg, shared-mime-info, desktop-file-utils, xdg-utils | SVG pictures, file types, installing AppImages, default apps |
+
+`packaging/ci/install-test.sh` checks that they came with the package.
+
 ## Releasing
 
 ```bash
@@ -78,7 +94,7 @@ default for `inode/directory`).
 
 Configured in `crates/tuck/Cargo.toml` (`[package.metadata.deb]`). Library
 dependencies are worked out from the binary, plus explicit minimums for GTK
-and libadwaita. Recommends `gvfs-backends`, `gvfs-fuse`, `git`, `xdg-utils`.
+and libadwaita, and what it uses without linking to (below).
 
 Tested: built here, contents and control fields inspected, the extracted
 binary runs, the bundled desktop and AppStream files validate, and

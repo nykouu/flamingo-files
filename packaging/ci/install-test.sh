@@ -32,5 +32,17 @@ for p in "$@"; do
     fi
 done
 "$1" --version || fail=1
+# What Flamingo Files runs through other programs must have come with it
+if [ "$1" = flamingo-files ]; then
+    for f in gvfsd-trash gvfsd-smb gvfsd-nfs gvfsd-sftp gvfsd-mtp gvfsd-fuse gvfs-udisks2-volume-monitor \
+             udisksd libgstplayback.so libgstisomp4.so; do
+        found=$(find /usr/lib /usr/lib64 /usr/libexec -name "$f" 2>/dev/null | head -n1)
+        [ -n "$found" ] || { echo "$f: not installed" >&2; fail=1; }
+    done
+    # (recommended only, on some systems)
+    for f in libgstlibav.so ffmpeg ffmpegthumbnailer; do
+        [ -n "$(find /usr/lib /usr/lib64 /usr/bin -name "$f" 2>/dev/null | head -n1)" ] || echo "note: no $f here"
+    done
+fi
 [ "$fail" = 0 ] && echo "== installed and runs: $*"
 [ "$fail" = 0 ]

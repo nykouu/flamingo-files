@@ -24,12 +24,38 @@ BuildRequires:  pkgconfig(vte-2.91-gtk4)
 BuildRequires:  desktop-file-utils
 
 Requires:       hicolor-icon-theme
-Recommends:     gvfs
+Requires:       shared-mime-info
+Requires:       desktop-file-utils
+Requires:       xdg-utils
+# Trash, drives, network folders and phones
+Requires:       gvfs
+Requires:       gvfs-fuse
+Requires:       udisks2
+# Video and audio in Quick Look
+%if 0%{?suse_version}
+Requires:       gvfs-backends
+Requires:       gvfs-backend-samba
+Requires:       gstreamer-plugins-base
+Requires:       gstreamer-plugins-good
+Recommends:     gstreamer-plugins-libav
+Recommends:     ffmpeg
+%else
+Requires:       gvfs-smb
+Requires:       gvfs-nfs
+Requires:       gvfs-mtp
+Requires:       gstreamer1-plugins-base
+Requires:       gstreamer1-plugins-good
+Recommends:     gstreamer1-plugin-libav
+# (ffmpeg-free, or RPM Fusion's ffmpeg)
+Recommends:     /usr/bin/ffmpeg
+%endif
+# Video thumbnails. This and the two above are only recommended, as the
+# codecs are left out of some of these systems' repositories: they are
+# installed by default where there are any.
+Recommends:     ffmpegthumbnailer
 Recommends:     git
-Recommends:     xdg-utils
 Suggests:       flatpak
 Suggests:       ImageMagick
-Suggests:       ffmpeg
 
 %description
 Flamingo Files is a fast, friendly file manager: icons, compact and details views,
