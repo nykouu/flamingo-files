@@ -234,10 +234,8 @@ pub fn init() {
 pub fn base_dpi_changed() {
     let dpi = gtk::Settings::default().expect("settings").gtk_xft_dpi();
     STATE.with(|s| {
-        if let Some(st) = s.borrow_mut().as_mut() {
-            if dpi > 0 {
-                st.base_dpi = dpi;
-            }
+        if let Some(st) = s.borrow_mut().as_mut().filter(|_| dpi > 0) {
+            st.base_dpi = dpi;
         }
     });
     apply();

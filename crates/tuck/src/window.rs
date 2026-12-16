@@ -790,7 +790,7 @@ impl Window {
                 return;
             }
             let text = w.0.network_entry.text().trim().to_string();
-            let file = gio::File::for_uri(&text);
+            let file = gio::File::for_uri(&tuck_core::remote::typed(&text));
             let op = gtk::MountOperation::new(Some(&w.0.window));
             w.0.network_connect.set_sensitive(false);
             w.0.network_entry.set_sensitive(false);
@@ -1195,7 +1195,7 @@ impl Window {
             PaneEvent::Location => {
                 if let Some(tab) = self.tab_of(pane) {
                     tab.page.set_title(&tab.active().title());
-                    tab.page.set_tooltip(&tab.active().location().parse_name());
+                    tab.page.set_tooltip(&crate::address::text(&tab.active().location()));
                 }
                 if self.is_active(pane) {
                     self.sync();

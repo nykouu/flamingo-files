@@ -2112,9 +2112,8 @@ impl Pane {
             format::date_relative(item.meta().modified, chrono::Local::now())
         });
         let kind = text_column("Kind", "type", false, 150, |item| item.meta().type_name.clone());
-        let home = tuck_core::paths::home();
-        let where_ = text_column("Where", "where", false, 220, move |item| {
-            item.file().parent().and_then(|p| p.path()).map(|p| tuck_core::paths::display(&p, &home)).unwrap_or_default()
+        let where_ = text_column("Where", "where", false, 220, |item| {
+            item.file().parent().map(|p| crate::address::text(&p)).unwrap_or_default()
         });
         where_.set_visible(false);
         let created = text_column("Date Created", "created", false, 150, |item| {

@@ -55,7 +55,7 @@ pub fn show(parent: &gtk::Widget, items: &[FileItem]) {
 
     if let [item] = items {
         if let Some(parent_dir) = item.file().parent() {
-            let loc = parent_dir.path().map(|p| paths::display(&p, &paths::home())).unwrap_or_else(|| parent_dir.uri().to_string());
+            let loc = crate::address::text(&parent_dir);
             let r = row(&general, "Location", &loc);
             let open = gtk::Button::builder()
                 .icon_name("tuck-open-folder-symbolic")

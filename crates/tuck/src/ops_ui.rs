@@ -948,7 +948,7 @@ impl Window {
         } else {
             sel.iter().map(|i| i.target()).collect()
         };
-        let text: Vec<String> = files.iter().map(|f| f.path().map(|p| p.display().to_string()).unwrap_or_else(|| f.uri().to_string())).collect();
+        let text: Vec<String> = files.iter().map(crate::address::full).collect();
         self.gtk_window().clipboard().set_text(&text.join("\n"));
         self.toast(if text.len() == 1 { "Copied the path" } else { "Copied the paths" });
     }

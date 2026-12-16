@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Flamingo Files — a fast, friendly file manager for Linux.
 
+mod address;
 mod addons_ui;
 mod appearance_ui;
 mod archives_ui;

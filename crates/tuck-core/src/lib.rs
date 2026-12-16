@@ -31,6 +31,7 @@ pub mod paths;
 pub mod perms;
 pub mod portal;
 pub mod preview;
+pub mod remote;
 pub mod search;
 pub mod servicemenu;
 pub mod settings;

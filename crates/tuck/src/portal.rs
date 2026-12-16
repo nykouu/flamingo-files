@@ -77,10 +77,8 @@ pub fn follow_desktop() {
         // (kept for as long as the process: the signal goes with it)
         INTERFACE.with(|s| *s.borrow_mut() = Some(ui));
     }
-    if let Some(sound) = open("org.gnome.desktop.sound") {
-        if has_key(&sound, "input-feedback-sounds") {
-            gtk_settings().set_gtk_enable_input_feedback_sounds(sound.boolean("input-feedback-sounds"));
-        }
+    if let Some(sound) = open("org.gnome.desktop.sound").filter(|s| has_key(s, "input-feedback-sounds")) {
+        gtk_settings().set_gtk_enable_input_feedback_sounds(sound.boolean("input-feedback-sounds"));
     }
 }
 

@@ -330,6 +330,15 @@ impl Sidebar {
         pop
     }
 
+    /// For scripted test runs: press the drive called `name`, not mounted yet
+    pub fn mount_drive(&self, name: &str) -> bool {
+        let volume = self.0.rows.borrow().iter().find_map(|(_, t)| match t {
+            Some(Target::Volume(v)) if v.name() == name => Some(v.clone()),
+            _ => None,
+        });
+        volume.map(|v| self.mount(v)).is_some()
+    }
+
     /// Opens the menu of the drive called `name` (test steps)
     pub fn open_drive_menu(&self, name: &str) -> Option<gtk::Popover> {
         let found = self.0.drive_rows.borrow().iter().find(|(_, _, n)| n == name).cloned();
@@ -951,7 +960,41 @@ impl Sidebar {
                     }
                 }
                 Err(e) if e.matches(gio::IOErrorEnum::FailedHandled) => {}
-                Err(e) => sb.message(format!("Couldn't mount “{name}”: {}", e.message())),
+                Err(e) => sb.mount_failed(volume, name, e.message().to_string()),
+            }
+        });
+    }
+
+    /// A drive that did not mount: what is wrong, where it can be told. An
+    /// NTFS one that Windows did not close (a crash, Fast Startup, errors
+    /// found) is marked so, and Linux will not write to it; "wrong fs type,
+    /// bad option, bad superblock" is all `mount` says. It can still be
+    /// read, so that is offered.
+    fn mount_failed(&self, volume: gio::Volume, name: String, message: String) {
+        let sb = self.clone();
+        glib::MainContext::default().spawn_local(async move {
+            let plain = format!("Couldn't mount “{name}”: {message}");
+            let Some(device) = volume.identifier("unix-device").filter(|_| message.contains("wrong fs type")) else {
+                return sb.message(plain);
+            };
+            let Ok(object) = udisks_block(&device).await else { return sb.message(plain) };
+            if udisks_text(&object, "IdType").await.as_deref() != Some("ntfs") {
+                return sb.message(plain);
+            }
+            let dialog = adw::AlertDialog::builder()
+                .heading(format!("Open “{name}” Read-Only?"))
+                .body("This Windows drive can't be opened for changes. Most often Windows didn't shut down fully, or the drive needs to be checked for errors.\n\nYou can still open and copy its files. To make changes again, check the drive in Windows, then shut Windows down with Shift held.")
+                .default_response("open")
+                .close_response("cancel")
+                .build();
+            dialog.add_responses(&[("cancel", "_Cancel"), ("open", "_Open Read-Only")]);
+            dialog.set_response_appearance("open", adw::ResponseAppearance::Suggested);
+            if dialog.choose_future(Some(&sb.0.root)).await != "open" {
+                return;
+            }
+            match udisks_mount_read_only(&object).await {
+                Ok(at) => sb.open(gio::File::for_path(at)),
+                Err(e) => sb.message(format!("Couldn't open “{name}”: {e}")),
             }
         });
     }
@@ -1059,16 +1102,42 @@ async fn udisks_block(device: &str) -> Result<String, String> {
     paths.child_value(0).str().map(String::from).ok_or_else(|| "UDisks gave no object".into())
 }
 
-/// Its file system's label (Block.IdLabel)
+/// Its file system's label
 async fn udisks_label(object: &str) -> Option<String> {
+    udisks_text(object, "IdLabel").await
+}
+
+/// One of its texts (org.freedesktop.UDisks2.Block: IdLabel, IdType…)
+async fn udisks_text(object: &str, property: &str) -> Option<String> {
     let bus = gio::bus_get_future(gio::BusType::System).await.ok()?;
     let reply = bus
         .call_future(Some(UDISKS), object, "org.freedesktop.DBus.Properties", "Get",
-                     Some(&("org.freedesktop.UDisks2.Block", "IdLabel").to_variant()),
+                     Some(&("org.freedesktop.UDisks2.Block", property).to_variant()),
                      Some(glib::VariantTy::new("(v)").unwrap()), gio::DBusCallFlags::NONE, 10_000)
         .await
         .ok()?;
     reply.child_value(0).as_variant()?.str().map(String::from)
+}
+
+/// Mounts its file system without writing to it (Filesystem.Mount, which
+/// asks for a password when it needs one): where it is mounted
+async fn udisks_mount_read_only(object: &str) -> Result<String, String> {
+    let bus = gio::bus_get_future(gio::BusType::System).await.map_err(|e| e.message().to_string())?;
+    let options = glib::VariantDict::new(None);
+    options.insert("options", "ro");
+    let params = glib::Variant::tuple_from_iter([options.end()]);
+    let reply = bus
+        .call_future(Some(UDISKS), object, "org.freedesktop.UDisks2.Filesystem", "Mount", Some(&params),
+                     Some(glib::VariantTy::new("(s)").unwrap()), gio::DBusCallFlags::ALLOW_INTERACTIVE_AUTHORIZATION, 120_000)
+        .await
+        .map_err(udisks_words)?;
+    reply.child_value(0).str().map(String::from).ok_or_else(|| "UDisks gave no folder".into())
+}
+
+/// UDisks's own words, without its D-Bus prefix
+fn udisks_words(e: glib::Error) -> String {
+    let m = e.message().to_string();
+    m.split_once(": ").filter(|(p, _)| p.starts_with("GDBus.Error")).map(|(_, r)| r.to_string()).unwrap_or(m)
 }
 
 /// Sets its file system's label (Filesystem.SetLabel: polkit asks for a
@@ -1080,11 +1149,7 @@ async fn udisks_set_label(object: &str, label: &str) -> Result<(), String> {
                     gio::DBusCallFlags::ALLOW_INTERACTIVE_AUTHORIZATION, 120_000)
         .await
         .map(|_| ())
-        .map_err(|e| {
-            let m = e.message().to_string();
-            // (UDisks's own words, without its D-Bus prefix)
-            m.split_once(": ").filter(|(p, _)| p.starts_with("GDBus.Error")).map(|(_, r)| r.to_string()).unwrap_or(m)
-        })
+        .map_err(udisks_words)
 }
 
 fn user_dir_icon(d: UserDir) -> &'static str {

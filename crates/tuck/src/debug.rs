@@ -130,6 +130,15 @@ fn step_once(app: &adw::Application, s: &str) {
         }
         return;
     }
+    // mount-drive:Name presses a drive that is not mounted
+    if let Some(name) = s.strip_prefix("mount-drive:") {
+        if let Some(w) = win.as_ref().and_then(crate::window::Window::find)
+            && !w.sidebar().mount_drive(name)
+        {
+            eprintln!("mount-drive: no unmounted drive called {name:?}");
+        }
+        return;
+    }
     // menu-at:x,y right-clicks the active pane at x, y
     if let Some(xy) = s.strip_prefix("menu-at:") {
         let v: Vec<f64> = xy.split(',').filter_map(|n| n.trim().parse().ok()).collect();

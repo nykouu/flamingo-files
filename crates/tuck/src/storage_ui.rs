@@ -3,7 +3,6 @@
 //! its file system, where it's mounted, and buttons to open or eject it.
 
 use std::os::unix::fs::MetadataExt;
-use std::path::PathBuf;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -64,7 +63,7 @@ fn open_in_tuck(file: &gio::File, from: &gtk::Widget) {
 }
 
 fn drive_group(d: Drive) -> adw::PreferencesGroup {
-    let where_ = d.root.path().map(|p: PathBuf| p.display().to_string()).unwrap_or_else(|| d.root.uri().to_string());
+    let where_ = crate::address::full(&d.root);
     let group = adw::PreferencesGroup::builder().title(glib::markup_escape_text(&d.name)).description(glib::markup_escape_text(&where_)).build();
     let open = gtk::Button::builder().icon_name("tuck-open-folder-symbolic").tooltip_text("Open").css_classes(["flat"]).valign(gtk::Align::Center).build();
     open.update_property(&[gtk::accessible::Property::Label(&format!("Open {}", d.name))]);

@@ -194,7 +194,10 @@ impl Breadcrumb {
             crumbs.remove(&c);
         }
         let home = paths::home();
+        let steps = crate::address::uri(file).and_then(|u| tuck_core::remote::breadcrumbs(&u));
         let segments: Vec<(String, gio::File)> = match file.path() {
+            // a folder on another computer: its server, then its folders
+            _ if steps.is_some() => steps.into_iter().flatten().map(|(label, uri)| (label, gio::File::for_uri(&uri))).collect(),
             // (an archive opened as a folder shows under its own path)
             Some(p) => paths::breadcrumbs(&crate::archives_ui::shown_path(&p).unwrap_or(p), &home)
                 .into_iter()
@@ -245,7 +248,7 @@ impl Breadcrumb {
                 .child(&content)
                 .focus_on_click(false)
                 .css_classes(["path-button"])
-                .tooltip_text(target.parse_name().as_str())
+                .tooltip_text(crate::address::text(&target))
                 .build();
             btn.update_property(&[gtk::accessible::Property::Label(&label)]);
             if i > 0 {
@@ -298,10 +301,7 @@ impl Breadcrumb {
             .current
             .borrow()
             .as_ref()
-            .map(|f| match f.path() {
-                Some(p) => paths::display(&crate::archives_ui::shown_path(&p).unwrap_or(p), &paths::home()),
-                None => f.uri().to_string(),
-            })
+            .map(crate::address::text)
             .unwrap_or_default();
         self.0.quiet.set(true);
         self.0.entry.set_text(&text);
@@ -330,7 +330,7 @@ impl Breadcrumb {
             return;
         }
         let file = if text.contains("://") && !text.starts_with("file://") {
-            gio::File::for_uri(text)
+            gio::File::for_uri(&tuck_core::remote::typed(text))
         } else {
             let p = paths::expand_input(text, &self.cwd(), &paths::home());
             gio::File::for_path(crate::archives_ui::working_path(&p).unwrap_or(p))
@@ -358,6 +358,16 @@ impl Breadcrumb {
         }
     }
 
+    /// The folder a typed path or address names ("" the one shown), to read
+    /// its names from. None for an address whose server is not connected.
+    fn typed_folder(&self, typed: &str) -> Option<std::path::PathBuf> {
+        if typed.contains("://") {
+            return gio::File::for_uri(&tuck_core::remote::typed(typed)).path();
+        }
+        let dir = if typed.is_empty() { self.cwd() } else { paths::expand_input(typed, &self.cwd(), &paths::home()) };
+        Some(crate::archives_ui::working_path(&dir).unwrap_or(dir))
+    }
+
     /// As Nautilus's location entry: list the folders of the folder being
     /// typed (hidden ones only once a "." is typed), show those that match,
     /// and put their common start into the entry, selected
@@ -370,17 +380,16 @@ impl Breadcrumb {
         }
         let typed = self.0.entry.text().to_string();
         let grew = typed.chars().count() > self.0.typed_len.replace(typed.chars().count());
-        if typed.contains("://") {
-            self.0.completions.clear();
-            *self.0.completed.borrow_mut() = None;
-            return;
-        }
         let (typed_dir, prefix) = match typed.rfind('/') {
             Some(i) => (&typed[..=i], &typed[i + 1..]),
             None => ("", typed.as_str()),
         };
-        let dir = if typed_dir.is_empty() { self.cwd() } else { paths::expand_input(typed_dir, &self.cwd(), &paths::home()) };
-        let dir = crate::archives_ui::working_path(&dir).unwrap_or(dir);
+        let remote = typed.contains("://");
+        let Some(dir) = self.typed_folder(typed_dir) else {
+            self.0.completions.clear();
+            *self.0.completed.borrow_mut() = None;
+            return;
+        };
         let hidden = prefix.starts_with('.');
         let key = (dir.clone(), hidden);
         if self.0.completed.borrow().as_ref() != Some(&key) {
@@ -395,6 +404,7 @@ impl Breadcrumb {
                 .collect();
             names.sort_by_key(|n| n.to_lowercase());
             for n in names {
+                let n = if remote { tuck_core::remote::readable_name(&n) } else { n };
                 self.0.completions.set(&self.0.completions.append(), &[(0, &format!("{typed_dir}{n}/"))]);
             }
             *self.0.completed.borrow_mut() = Some(key);
@@ -422,10 +432,16 @@ impl Breadcrumb {
 
     fn complete(&self) {
         let typed = self.0.entry.text().to_string();
-        if typed.contains("://") {
-            return;
-        }
-        let expanded = paths::expand_input(&typed, &self.cwd(), &paths::home());
+        let expanded = if typed.contains("://") {
+            // (the folder it is in, when its server is connected)
+            let (dir, name) = typed.split_at(typed.rfind('/').map_or(0, |i| i + 1));
+            match self.typed_folder(dir) {
+                Some(d) => d.join(name),
+                None => return self.0.entry.error_bell(),
+            }
+        } else {
+            paths::expand_input(&typed, &self.cwd(), &paths::home())
+        };
         // expand_input normalizes away a trailing slash; keep the intent.
         let expanded = crate::archives_ui::working_path(&expanded).unwrap_or(expanded);
         let expanded = if typed.ends_with('/') { expanded.join("") } else { expanded };

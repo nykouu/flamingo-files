@@ -14,7 +14,7 @@ use std::time::Duration;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use tuck_core::preview::{self, Block, Kind, Span};
-use tuck_core::{format, paths};
+use tuck_core::format;
 use sourceview5::prelude::*;
 
 use crate::item::FileItem;
@@ -1058,8 +1058,8 @@ fn placeholder(item: &FileItem, details: bool) -> gtk::Widget {
             rows.push(("Size", format::size(meta.size)));
         }
         rows.push(("Modified", format::date_full(meta.modified)));
-        if let Some(p) = item.file().parent().and_then(|p| p.path()) {
-            rows.push(("Where", paths::display(&p, &paths::home())));
+        if let Some(p) = item.file().parent() {
+            rows.push(("Where", crate::address::text(&p)));
         }
         for (r, (k, v)) in rows.into_iter().enumerate() {
             grid.attach(&gtk::Label::builder().label(k).xalign(1.0).css_classes(["dim-label"]).build(), 0, r as i32, 1, 1);

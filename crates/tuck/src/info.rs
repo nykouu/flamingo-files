@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
-use tuck_core::{format, git, meta, paths};
+use tuck_core::{format, git, meta};
 
 use crate::item::{ATTRS, FileItem};
 
@@ -503,7 +503,7 @@ impl InfoPanel {
             self.row("Link to", &t);
         }
         if let Some(parent) = item.file().parent() {
-            self.row("Where", &where_text(&parent));
+            self.row("Where", &crate::address::text(&parent));
         }
     }
 
@@ -563,7 +563,7 @@ impl InfoPanel {
                 }
             }
             if let Some(parent) = folder.parent() {
-                panel.row("Where", &where_text(&parent));
+                panel.row("Where", &crate::address::text(&parent));
             }
         });
         *self.0.task.borrow_mut() = Some(task);
@@ -591,14 +591,6 @@ impl InfoPanel {
             }
         });
         *self.0.task.borrow_mut() = Some(task);
-    }
-}
-
-fn where_text(dir: &gio::File) -> String {
-    match dir.path() {
-        // (inside an archive opened as a folder: the archive's path)
-        Some(p) => paths::display(&crate::archives_ui::shown_path(&p).unwrap_or(p), &paths::home()),
-        None => dir.uri().to_string(),
     }
 }
 
