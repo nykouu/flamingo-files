@@ -518,7 +518,12 @@ impl Window {
             }
             let Some(w) = Window::from_weak(&weak) else { return };
             let Some((files, cut)) = parsed else {
-                w.toast("There's nothing to paste. Copy or cut some files first.");
+                // A picture copied in a browser or a chat, or a screenshot
+                // (as Nautilus pastes them)
+                match read_clipboard_image(&cb).await {
+                    Some((bytes, ext)) => w.paste_image(bytes, ext, dest),
+                    None => w.toast("There's nothing to paste. Copy or cut some files first."),
+                }
                 return;
             };
             let paths: Vec<PathBuf> = files.iter().filter_map(|f| f.path()).collect();
@@ -536,6 +541,32 @@ impl Window {
                     cb2.set_content(None::<&gdk::ContentProvider>).ok();
                 }
             });
+        });
+    }
+
+    /// A copied picture, as a new file in `dest`.
+    fn paste_image(&self, bytes: glib::Bytes, ext: &'static str, dest: PathBuf) {
+        let weak = self.downgrade();
+        glib::MainContext::default().spawn_local(async move {
+            let made = gio::spawn_blocking(move || {
+                let path = ops::create_file(&dest, &names::unique_name(&dest, &format!("Pasted Image.{ext}"), &|_| false), None).map_err(|e| e.to_string())?;
+                std::fs::write(&path, &bytes).map_err(|e| {
+                    let _ = std::fs::remove_file(&path);
+                    e.to_string()
+                })?;
+                Ok::<PathBuf, String>(path)
+            })
+            .await;
+            let Some(w) = Window::from_weak(&weak) else { return };
+            match made {
+                Ok(Ok(path)) => {
+                    record(Action::Created(vec![path.clone()]));
+                    w.toast_undo(&format!("Pasted “{}”", name_of(&path)));
+                    w.select_results(&[path]);
+                }
+                Ok(Err(e)) => w.toast(&format!("The image couldn't be pasted: {e}")),
+                Err(_) => w.toast("The image couldn't be pasted."),
+            }
         });
     }
 
@@ -1156,7 +1187,28 @@ async fn read_clipboard_files(cb: &gdk::Clipboard) -> Option<(Vec<gio::File>, bo
     None
 }
 
+/// A picture on the clipboard and its extension, as it is there (PNG first:
+/// browsers offer it beside others they convert to).
+async fn read_clipboard_image(cb: &gdk::Clipboard) -> Option<(glib::Bytes, &'static str)> {
+    const KINDS: &[(&str, &str)] =
+        &[("image/png", "png"), ("image/jpeg", "jpg"), ("image/webp", "webp"), ("image/gif", "gif"), ("image/svg+xml", "svg"), ("image/avif", "avif"), ("image/tiff", "tiff"), ("image/bmp", "bmp")];
+    let formats = cb.formats();
+    for (mime, ext) in KINDS {
+        if formats.contain_mime_type(mime)
+            && let Some(b) = read_bytes(cb, mime).await
+            && !b.is_empty()
+        {
+            return Some((glib::Bytes::from_owned(b), ext));
+        }
+    }
+    None
+}
+
 async fn read_mime(cb: &gdk::Clipboard, mime: &str) -> Option<String> {
+    String::from_utf8(read_bytes(cb, mime).await?).ok()
+}
+
+async fn read_bytes(cb: &gdk::Clipboard, mime: &str) -> Option<Vec<u8>> {
     let (stream, _) = cb.read_future(&[mime], glib::Priority::DEFAULT).await.ok()?;
     let mut out = Vec::new();
     loop {
@@ -1166,7 +1218,7 @@ async fn read_mime(cb: &gdk::Clipboard, mime: &str) -> Option<String> {
         }
         out.extend_from_slice(&bytes);
     }
-    String::from_utf8(out).ok()
+    Some(out)
 }
 
 

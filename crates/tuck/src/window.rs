@@ -497,6 +497,7 @@ impl Window {
         win.setup_file_actions();
         crate::addons_ui::setup_actions(&win);
         win.wire();
+        win.setup_file_keys();
         if std::env::var_os("TUCK_DEBUG_KEYS").is_some() {
             // Diagnostics: which widget has focus when a key arrives.
             let keys = gtk::EventControllerKey::new();
@@ -520,6 +521,31 @@ impl Window {
         WINDOWS.with(|w| w.borrow_mut().push(win.clone()));
         win.restyle();
         win
+    }
+
+    /// The file shortcuts (Ctrl+V, Ctrl+A, F2 …) with the focus outside the
+    /// files: after a press in the sidebar or the path bar, and in an empty
+    /// folder, which has nothing to focus. Last in line: a text field, the
+    /// terminal, a menu or an open dialog keeps its keys.
+    fn setup_file_keys(&self) {
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Bubble);
+        let weak = self.downgrade();
+        keys.connect_key_pressed(move |_, key, _, state| {
+            let Some(w) = Window::from_weak(&weak) else { return glib::Propagation::Proceed };
+            let focus = gtk::prelude::GtkWindowExt::focus(&w.0.window);
+            let theirs = focus.as_ref().is_some_and(|f| {
+                f.is::<gtk::Text>() || f.is::<gtk::TextView>() || f.type_().name().starts_with("Vte") || f.ancestor(gtk::Popover::static_type()).is_some()
+            });
+            if theirs || w.0.window.visible_dialog().is_some() {
+                return glib::Propagation::Proceed;
+            }
+            match w.active_pane() {
+                Some(p) => p.on_window_key(focus.as_ref(), key, state),
+                None => glib::Propagation::Proceed,
+            }
+        });
+        self.0.window.add_controller(keys);
     }
 
     /// The widest the sidebar may get: leave room for the file view (and

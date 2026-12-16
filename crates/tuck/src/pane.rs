@@ -1782,13 +1782,47 @@ impl Pane {
         *cur = cell;
     }
 
+    /// A key nothing in the window wanted, with the keyboard's focus outside
+    /// the files: nowhere (an empty folder has no file to hold it), on a
+    /// button, in the sidebar. The file shortcuts work from there too;
+    /// removing files only where the files plainly are what the key is for.
+    pub fn on_window_key(&self, focus: Option<&gtk::Widget>, key: gdk::Key, state: gdk::ModifierType) -> glib::Propagation {
+        let here = focus.is_none_or(|f| f.is_ancestor(&self.0.root) || f == self.0.root.upcast_ref::<gtk::Widget>());
+        if here {
+            let in_files = focus.is_some_and(|f| f.is::<gtk::ColumnView>() || f.is::<gtk::ListBase>() || f.ancestor(gtk::ListBase::static_type()).is_some());
+            // (the views have had this key already)
+            return if in_files { glib::Propagation::Proceed } else { self.on_key(key, state) };
+        }
+        self.file_shortcut(key, state & gtk::accelerator_get_default_mod_mask(), &["win.trash", "win.delete"])
+    }
+
+    /// Run the file shortcut these keys are, but none of `not`.
+    fn file_shortcut(&self, key: gdk::Key, mods: gdk::ModifierType, not: &[&str]) -> glib::Propagation {
+        let lower = key.to_lower();
+        for (action, ..) in crate::VIEW_SHORTCUTS {
+            if not.contains(action) {
+                continue;
+            }
+            for accel in crate::accels_for(action) {
+                if let Some((k, m)) = gtk::accelerator_parse(&accel)
+                    && k.to_lower() == lower && m == mods {
+                        let (name, target) = gio::Action::parse_detailed_name(action).expect("valid action");
+                        let _ = self.0.root.activate_action(&name, target.as_ref());
+                        return glib::Propagation::Stop;
+                    }
+            }
+        }
+        glib::Propagation::Proceed
+    }
+
     fn on_key(&self, key: gdk::Key, state: gdk::ModifierType) -> glib::Propagation {
         let mods = state & gtk::accelerator_get_default_mod_mask();
         if std::env::var_os("TUCK_DEBUG_KEYS").is_some() {
             eprintln!("[keys] file view got {:?}, {} selected", key.name(), self.selected_items().len());
         }
-        // File shortcuts live here, not on the window, so they never fire
-        // while typing in the location bar or a filter.
+        // File shortcuts live here, and on the window for when the files
+        // don't have the focus (on_window_key), never while typing in the
+        // location bar or a filter.
         // Space: Quick Look, unless the user is typing a name with spaces.
         if key == gdk::Key::space && mods.is_empty() {
             let now = glib::monotonic_time() as u64 / 1000;
@@ -1800,16 +1834,8 @@ impl Pane {
             }
             return glib::Propagation::Stop;
         }
-        let lower = key.to_lower();
-        for (action, ..) in crate::VIEW_SHORTCUTS {
-            for accel in crate::accels_for(action) {
-                if let Some((k, m)) = gtk::accelerator_parse(&accel)
-                    && k.to_lower() == lower && m == mods {
-                        let (name, target) = gio::Action::parse_detailed_name(action).expect("valid action");
-                        let _ = self.0.root.activate_action(&name, target.as_ref());
-                        return glib::Propagation::Stop;
-                    }
-            }
+        if self.file_shortcut(key, mods, &[]) == glib::Propagation::Stop {
+            return glib::Propagation::Stop;
         }
         if key == gdk::Key::Menu || (key == gdk::Key::F10 && mods == gdk::ModifierType::SHIFT_MASK) {
             self.keyboard_menu();

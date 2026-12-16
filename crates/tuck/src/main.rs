@@ -92,8 +92,8 @@ pub const SHORTCUTS: &[(&str, &[&str], &str, &str)] = &[
     ("app.quit", &["<Ctrl>q"], "General", "Quit"),
 ];
 
-/// Shortcuts that only apply while a file view has focus, so they never
-/// steal keys from text fields (Delete, Ctrl+C, Ctrl+A …).
+/// Shortcuts that work anywhere in the window but in text fields and the
+/// terminal, so they never steal their keys (Delete, Ctrl+C, Ctrl+A …).
 pub const VIEW_SHORTCUTS: &[(&str, &[&str], &str, &str)] = &[
     ("win.select-all", &["<Ctrl>a"], "Selection", "Select all"),
     ("win.invert-selection", &["<Ctrl><Shift>a"], "Selection", "Invert selection"),
@@ -118,6 +118,9 @@ fn main() -> glib::ExitCode {
     tuck_core::paths::migrate_old_name();
     // `tuck --portal`: other apps' file picker (started by D-Bus).
     let portal = std::env::args().any(|a| a == "--portal");
+    if portal {
+        portal::no_portals();
+    }
     let app = adw::Application::builder()
         .application_id(if portal { "io.github.nykouu.FlamingoFiles.Portal" } else { APP_ID })
         .flags(if portal || std::env::var_os("TUCK_ACTIONS").is_some() || std::env::var_os("TUCK_SCREENSHOT").is_some() {

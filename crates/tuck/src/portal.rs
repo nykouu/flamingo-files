@@ -38,6 +38,25 @@ thread_local! {
     static OPEN: Cell<u32> = const { Cell::new(0) };
 }
 
+/// Keep GTK and libadwaita from asking the portals anything in this
+/// process. xdg-desktop-portal starts us and waits, answering nobody, until
+/// our name is on the bus; GTK asked it for its version first and waited
+/// for that: 25 seconds later both gave up, and the app was told there are
+/// no file dialogs. (GTK's word for it, `gtk_disable_portals`, "should only
+/// be used in portal implementations"; libadwaita reads the desktop's style
+/// from GSettings instead.) Before GTK starts, and before any thread.
+pub fn no_portals() {
+    let debug = match std::env::var("GDK_DEBUG") {
+        Ok(v) if !v.is_empty() => format!("{v},no-portals"),
+        _ => "no-portals".to_string(),
+    };
+    // SAFETY: called first thing in main, with no other thread running.
+    unsafe {
+        std::env::set_var("GDK_DEBUG", debug);
+        std::env::set_var("ADW_DISABLE_PORTAL", "1");
+    }
+}
+
 /// Claim the bus name and serve requests.
 pub fn start(app: &adw::Application, folder_views: Rc<RefCell<tuck_core::settings::FolderViews>>) {
     HOLD.with(|h| *h.borrow_mut() = Some(app.hold()));

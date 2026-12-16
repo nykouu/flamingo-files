@@ -51,6 +51,11 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.3" date="2026-12-16">
+      <description>
+        <p>Paste works in empty folders and from anywhere in the window, copied pictures can be pasted, and the file picker opens for other apps again</p>
+      </description>
+    </release>
     <release version="0.2.2" date="2026-12-15">
       <description>
         <p>ZIP files open in Flamingo Files (as folders, or extracted); it lists itself for the archive types it opens</p>

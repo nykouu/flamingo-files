@@ -56,7 +56,7 @@ The test hooks can now also select items, type into dialogs, answer dialogs, ope
 ## File operations
 | Feature | Status | Notes |
 |---|---|---|
-| Copy / Cut / Paste | 🟡 | Clipboard uses GNOME (`x-special/gnome-copied-files`), KDE (`x-kde-cutselection`), `text/uri-list` and plain-text formats, so it should interoperate with Nautilus and Dolphin. The transfer behind paste is tested. Wayland only lets a focused window own the clipboard and test windows are unfocused, so Ctrl+C/Ctrl+V needs a hand test. |
+| Copy / Cut / Paste | 🟡 | Clipboard uses GNOME (`x-special/gnome-copied-files`), KDE (`x-kde-cutselection`), `text/uri-list` and plain-text formats, so it should interoperate with Nautilus and Dolphin. The transfer behind paste is tested. Ctrl+C / Ctrl+V pressed for real in a private KWin: into a folder, an empty one, after Escape from the location bar. The file shortcuts work wherever the focus is but text fields and the terminal (Delete only in the files). A picture copied elsewhere is pasted as “Pasted Image”. |
 | Move / Copy to (dialog) | 🟡 | Move To… / Copy To… in the item menu and the selection bar pick a folder with the system folder chooser, then run like a drop (conflicts, progress, undo). The menu items are tested; the portal dialog can't be driven by the test hooks. |
 | Rename (F2), inline | ✅ | Rename dialog, not inline: the name is selected without its extension, with live validation, a warning when the extension or visibility changes, never overwrites. Case-only renames work. |
 | Batch rename | ✅ | `###` counters or find/replace, live preview, collision check. Two-phase rename, so swaps work and a failure rolls everything back. |
