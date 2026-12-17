@@ -73,6 +73,17 @@ pub fn rename(list: &mut [Bookmark], uri: &str, label: &str) {
     }
 }
 
+/// The name given to the server `uri` is on: its bookmark's, whoever is
+/// signed in there and however its address ends ("smb://nas", "smb://nas/")
+pub fn server_label(list: &[Bookmark], uri: &str) -> Option<String> {
+    let scheme = uri.split_once("://")?.0;
+    let host = crate::remote::host(uri)?;
+    list.iter()
+        .filter(|b| b.uri.split_once("://").is_some_and(|(s, rest)| s.eq_ignore_ascii_case(scheme) && !rest.trim_end_matches('/').contains('/')))
+        .find(|b| crate::remote::host(&b.uri).is_some_and(|h| h.eq_ignore_ascii_case(host)) && b.label.is_some())
+        .and_then(|b| b.label.clone())
+}
+
 /// Move `uri` to position `to` (for drag-reordering).
 pub fn move_to(list: &mut Vec<Bookmark>, uri: &str, to: usize) {
     if let Some(i) = list.iter().position(|b| b.uri == uri) {
@@ -84,6 +95,17 @@ pub fn move_to(list: &mut Vec<Bookmark>, uri: &str, to: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn server_labels() {
+        let l = parse("smb://192.0.2.10/ my-nas\nsmb://192.0.2.10/media Films\nsmb://plain/\n");
+        for u in ["smb://192.0.2.10/", "smb://192.0.2.10/media/a", "smb://ann@192.0.2.10/media"] {
+            assert_eq!(server_label(&l, u).as_deref(), Some("my-nas"));
+        }
+        for u in ["nfs://192.0.2.10/", "smb://plain/x", "smb://other/", "trash:///"] {
+            assert_eq!(server_label(&l, u), None);
+        }
+    }
 
     #[test]
     fn round_trip() {

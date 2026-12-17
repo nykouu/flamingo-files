@@ -2485,6 +2485,13 @@ pub fn folder_title(file: &gio::File) -> String {
         Some("recent") => return "Recent".into(),
         _ => {}
     }
+    // (a server itself, by the name its bookmark has)
+    if let Some(name) = crate::address::uri(file)
+        .filter(|u| tuck_core::remote::breadcrumbs(u).is_some_and(|s| s.len() == 1))
+        .and_then(|u| crate::address::server_name(&u))
+    {
+        return name;
+    }
     file.query_info(
         "standard::display-name",
         gio::FileQueryInfoFlags::NONE,

@@ -70,6 +70,19 @@ fn split(uri: &str) -> Option<(&str, &str)> {
     Some(uri.split_at(end))
 }
 
+/// Its server's host: "nas" of "smb://ann@nas:445/media"
+pub fn host(uri: &str) -> Option<&str> {
+    let (server, _) = split(uri)?;
+    let at = server.split_once("://")?.1;
+    let at = at.rsplit_once('@').map_or(at, |(_, h)| h);
+    // (a port, but not the colons of an IPv6 address)
+    let h = match at.rsplit_once(':') {
+        Some((h, port)) if !h.is_empty() && !port.contains(']') && port.bytes().all(|b| b.is_ascii_digit()) => h,
+        _ => at,
+    };
+    (!h.is_empty()).then_some(h)
+}
+
 /// An address to read: "smb://nas/My%20Films" is "smb://nas/My Films".
 /// What would change its meaning stays written as it is (%25, %23, %3F).
 pub fn readable(uri: &str) -> String {
@@ -96,15 +109,15 @@ pub fn typed(text: &str) -> String {
 }
 
 /// The steps to a folder on a server: its name and its address for each,
-/// the server first ("smb://nas"). None for an address without a server
-/// ("trash:///").
+/// the server first, by its host alone ("nas"). None for an address without
+/// a server ("trash:///").
 pub fn breadcrumbs(uri: &str) -> Option<Vec<(String, String)>> {
     let (server, path) = split(uri)?;
     if server.ends_with("://") {
         return None;
     }
     let mut at = format!("{server}/");
-    let mut steps = vec![(server.to_string(), at.clone())];
+    let mut steps = vec![(host(uri).unwrap_or(server).to_string(), at.clone())];
     for part in path.split('/').filter(|p| !p.is_empty()) {
         if !at.ends_with('/') {
             at.push('/');
@@ -206,7 +219,11 @@ mod tests {
     fn steps() {
         let b = breadcrumbs("smb://nas/media/a%20b/").unwrap();
         let s: Vec<(&str, &str)> = b.iter().map(|(l, u)| (l.as_str(), u.as_str())).collect();
-        assert_eq!(s, [("smb://nas", "smb://nas/"), ("media", "smb://nas/media"), ("a b", "smb://nas/media/a%20b")]);
+        assert_eq!(s, [("nas", "smb://nas/"), ("media", "smb://nas/media"), ("a b", "smb://nas/media/a%20b")]);
         assert_eq!(breadcrumbs("trash:///x"), None);
+        for (uri, h) in [("smb://ann@nas:445/media", "nas"), ("sftp://[2001:db8::1]/x", "[2001:db8::1]"), ("sftp://[::1]:22/", "[::1]"), ("nfs://10.0.0.2", "10.0.0.2")] {
+            assert_eq!(host(uri), Some(h));
+        }
+        assert_eq!(host("trash:///x"), None);
     }
 }

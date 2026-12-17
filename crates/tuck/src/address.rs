@@ -18,6 +18,12 @@ pub fn uri(file: &gio::File) -> Option<String> {
     }
 }
 
+/// A server's name where its address is not being written out: the one its
+/// bookmark was given, else its host
+pub fn server_name(uri: &str) -> Option<String> {
+    tuck_core::bookmarks::server_label(&tuck_core::bookmarks::load(), uri).or_else(|| remote::host(uri).map(String::from))
+}
+
 /// As shown: "~/Music", "smb://nas/media/My Films"
 pub fn text(file: &gio::File) -> String {
     written(file, true)

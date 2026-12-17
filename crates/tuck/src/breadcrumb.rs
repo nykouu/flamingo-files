@@ -42,6 +42,8 @@ pub struct Inner {
     /// shorter (Backspace, Delete) gets no completion put in
     typed_len: Cell<usize>,
     current: RefCell<Option<gio::File>>,
+    /// A server takes its bookmark's name: renamed there, renamed here
+    bookmarks: RefCell<Option<gio::FileMonitor>>,
     on_navigate: RefCell<Option<OnNavigate>>,
     on_error: RefCell<Option<OnError>>,
 }
@@ -120,6 +122,7 @@ impl Breadcrumb {
             quiet: Cell::new(false),
             typed_len: Cell::new(0),
             current: RefCell::new(None),
+            bookmarks: RefCell::new(None),
             on_navigate: RefCell::new(None),
             on_error: RefCell::new(None),
         }));
@@ -140,6 +143,21 @@ impl Breadcrumb {
     }
 
     fn wire(&self) {
+        if let Ok(m) = gio::File::for_path(tuck_core::bookmarks::file()).monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE) {
+            let weak = Rc::downgrade(&self.0);
+            m.connect_changed(move |_, _, _, ev| {
+                use gio::FileMonitorEvent as E;
+                if matches!(ev, E::ChangesDoneHint | E::Deleted | E::Created | E::Renamed | E::MovedIn)
+                    && let Some(inner) = weak.upgrade()
+                {
+                    let at = inner.current.borrow().clone();
+                    if let Some(at) = at.filter(|f| crate::address::uri(f).is_some()) {
+                        Breadcrumb(inner).set_location(&at);
+                    }
+                }
+            });
+            *self.0.bookmarks.borrow_mut() = Some(m);
+        }
         let weak = Rc::downgrade(&self.0);
         self.0.entry.connect_changed(move |_| {
             if let Some(inner) = weak.upgrade() {
@@ -194,7 +212,15 @@ impl Breadcrumb {
             crumbs.remove(&c);
         }
         let home = paths::home();
-        let steps = crate::address::uri(file).and_then(|u| tuck_core::remote::breadcrumbs(&u));
+        // (a server by the name its bookmark has; its whole address is in the
+        // entry, and in the tooltip)
+        let steps = crate::address::uri(file).and_then(|u| {
+            let mut steps = tuck_core::remote::breadcrumbs(&u)?;
+            if let Some(name) = crate::address::server_name(&u) {
+                steps[0].0 = name;
+            }
+            Some(steps)
+        });
         let segments: Vec<(String, gio::File)> = match file.path() {
             // a folder on another computer: its server, then its folders
             _ if steps.is_some() => steps.into_iter().flatten().map(|(label, uri)| (label, gio::File::for_uri(&uri))).collect(),
