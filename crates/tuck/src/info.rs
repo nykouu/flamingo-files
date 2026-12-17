@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
-use tuck_core::{format, git, meta};
+use tuck_core::{format, git, meta, rom};
 
 use crate::item::{ATTRS, FileItem};
 
@@ -25,6 +25,9 @@ pub struct Inner {
     name: gtk::Label,
     kind: gtk::Label,
     grid: gtk::Grid,
+    /// What a game's file says about itself (`tuck_core::rom`)
+    rom_box: gtk::Box,
+    rom_task: RefCell<Option<glib::JoinHandle<()>>>,
     /// Rating, tags and comment of the shown file.
     meta_box: gtk::Box,
     git_task: RefCell<Option<glib::JoinHandle<()>>>,
@@ -85,6 +88,8 @@ impl InfoPanel {
         b.append(&gtk::Separator::builder().margin_top(16).margin_bottom(12).build());
         b.append(&heading);
         b.append(&grid);
+        let rom_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).visible(false).build();
+        b.append(&rom_box);
         let meta_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).css_classes(["info-meta"]).build();
         b.append(&meta_box);
         let root = gtk::ScrolledWindow::builder()
@@ -101,6 +106,8 @@ impl InfoPanel {
             name,
             kind,
             grid,
+            rom_box,
+            rom_task: RefCell::new(None),
             meta_box,
             git_task: RefCell::new(None),
             task: RefCell::new(None),
@@ -134,9 +141,13 @@ impl InfoPanel {
 
     /// A row, giving back its value's label (to fill in later)
     fn row_label(&self, key: &str, value: &str) -> gtk::Label {
+        Self::grid_row(&self.0.grid, key, value)
+    }
+
+    fn grid_row(grid: &gtk::Grid, key: &str, value: &str) -> gtk::Label {
         let r = {
             let mut n = 0;
-            let mut c = self.0.grid.first_child();
+            let mut c = grid.first_child();
             while let Some(w) = c {
                 n += 1;
                 c = w.next_sibling();
@@ -153,8 +164,8 @@ impl InfoPanel {
             .hexpand(true)
             .css_classes(["info-value"])
             .build();
-        self.0.grid.attach(&k, 0, r, 1, 1);
-        self.0.grid.attach(&v, 1, r, 1, 1);
+        grid.attach(&k, 0, r, 1, 1);
+        grid.attach(&v, 1, r, 1, 1);
         v
     }
 
@@ -164,6 +175,9 @@ impl InfoPanel {
             t.abort();
         }
         if let Some(t) = self.0.git_task.borrow_mut().take() {
+            t.abort();
+        }
+        if let Some(t) = self.0.rom_task.borrow_mut().take() {
             t.abort();
         }
         self.clear_rows();
@@ -184,6 +198,10 @@ impl InfoPanel {
             [one] => one.file().path(),
             _ => None,
         };
+        self.show_rom(match selection {
+            [one] if !one.is_dir() => one.path(),
+            _ => None,
+        });
         if let Some(p) = single {
             self.show_meta(p.clone());
             self.show_git(p);
@@ -290,6 +308,43 @@ impl InfoPanel {
             let inner = panel.0;
             *inner.media.borrow_mut() = media;
         });
+    }
+
+    // --------------------------------------------------------- a game
+
+    /// A ROM's or a disc image's title, ID, publisher, region… under the
+    /// file's own facts, when it is one.
+    fn show_rom(&self, path: Option<PathBuf>) {
+        let b = &self.0.rom_box;
+        let path = path.filter(|p| rom::is_candidate(p));
+        if path.is_none() || b.widget_name() != path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default() {
+            // (the same file again keeps what is there until it is read:
+            // the panel is refreshed often, and it would blink)
+            while let Some(c) = b.first_child() {
+                b.remove(&c);
+            }
+            b.set_visible(false);
+        }
+        let Some(path) = path else { return };
+        b.set_widget_name(&path.to_string_lossy());
+        let weak = Rc::downgrade(&self.0);
+        let task = glib::MainContext::default().spawn_local(async move {
+            let Ok(Some(info)) = gio::spawn_blocking(move || rom::read(&path)).await else { return };
+            let Some(inner) = weak.upgrade() else { return };
+            let b = &inner.rom_box;
+            while let Some(c) = b.first_child() {
+                b.remove(&c);
+            }
+            b.append(&gtk::Label::builder().label("Game").xalign(0.0).css_classes(["info-heading"]).margin_top(14).build());
+            let grid = gtk::Grid::builder().row_spacing(10).column_spacing(16).css_classes(["info-grid"]).build();
+            Self::grid_row(&grid, "System", &info.system);
+            for (k, v) in &info.rows {
+                Self::grid_row(&grid, k, v);
+            }
+            b.append(&grid);
+            b.set_visible(true);
+        });
+        *self.0.rom_task.borrow_mut() = Some(task);
     }
 
     // ------------------------------------------- tags, rating, comment

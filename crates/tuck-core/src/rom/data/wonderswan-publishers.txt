@@ -1,0 +1,47 @@
+# From rom-properties (github.com/GerbilSoft/rom-properties, src/libromdata/data),
+# Copyright (c) 2016-2026 by David Korth, GPL-2.0-or-later
+00||<unlicensed>
+01|BAN|Bandai
+02|TAT|Taito
+03|TMY|Tomy
+04|KEX|Koei
+05|DTE|Data East
+06|AAE|Asmik Ace
+07|MDE|Media Entertainment
+08|NHB|Nichibutsu
+0A|CCJ|Coconuts Japan
+0B|SUM|Sammy
+0C|SUN|Sunsoft
+0D|PAW|Mebius
+0E|BPR|Banpresto
+10|JLC|Jaleco
+11|MGA|Imagineer
+12|KNM|Konami
+16|KBS|Kobunsha
+17|BTM|Bottom Up
+18|KGT|Kaga Tech
+19|SRV|Sunrise
+1A|CFT|Cyber Front
+1B|MGH|Mega House
+1D|BEC|Interbec
+1E|NAP|Nihon Application
+1F|BVL|Bandai Visual
+20|ATN|Athena
+21|KDX|KID
+22|HAL|HAL Corporation
+23|YKE|Yuki Enterprise
+24|OMM|Omega Micott
+25|LAY|Layup
+26|KDK|Kadokawa Shoten
+27|SHL|Shall Luck
+28|SQR|Squaresoft
+2A|SCC|NTT Docomo
+2B|TMC|Tom Create
+2D|NMC|Namco
+2E|SES|Movic
+2F|HTR|E3 Staff
+31|VGD|Vanguard
+32|MGT|Megatron
+33|WIZ|Wiz
+36|CAP|Capcom
+40|DDJ|Digital Dream

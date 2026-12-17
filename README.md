@@ -44,7 +44,7 @@ Flamingo Files keeps Tuck's features and changes how it looks and fits in:
 
 **Browse your way**
 - Icons, compact, details and **column** views (Ctrl+4), tabs, and split view (F3)
-- A folder tree (F7), a built-in terminal that follows you (F4; drop files on it to type their paths), and an Information panel (F11)
+- A folder tree (F7), a built-in terminal that follows you (F4; drop files on it to type their paths), and an Information panel (F11), which also reads games: the title, ID, publisher, region and hardware of ROMs and disc images, from the NES to the Xbox 360
 - Live updates, type-ahead, a filter bar, selection mode, per-folder view settings, and session restore
 
 **Find things fast**
@@ -188,4 +188,5 @@ Flamingo Files is free software under the **GPL-3.0-or-later** licence (see [LIC
 - App installation is ported from [Teku](https://github.com/anuzdhk/teku) by anuzdhk (GPL-3.0-or-later). See `crates/tuck-core/src/install/`.
 - UI icons: [Tabler Icons](https://github.com/tabler/tabler-icons) (MIT, `LICENSES/tabler-icons-MIT.txt`) and [Material Symbols](https://github.com/google/material-design-icons) (Apache-2.0, `LICENSES/material-symbols-Apache-2.0.txt`). The app icon and the folder and document icons are Tuck's original artwork. See `data/icons/README.md`.
 - `crates/tuck-core/tests/fixtures/tree.rar` comes from the compress-tools crate (MIT OR Apache-2.0).
+- The Information panel's game details (`crates/tuck-core/src/rom/`) follow [rom-properties](https://github.com/GerbilSoft/rom-properties) by David Korth (GPL-2.0-or-later): its sources are the reference for the formats, and the tables in `rom/data/` (publishers, NES mappers) are its own. Compressed disc images (CHD) are read with [chd-rs](https://github.com/SnowflakePowered/chd-rs) (BSD-3-Clause).
 - RAR extraction uses the system libarchive (BSD-2-Clause). Password-protected RAR uses the system `unrar` if present; it isn't bundled.

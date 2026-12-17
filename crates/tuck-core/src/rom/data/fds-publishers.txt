@@ -1,0 +1,43 @@
+# From rom-properties (github.com/GerbilSoft/rom-properties, src/libromdata/data),
+# Copyright (c) 2016-2026 by David Korth, GPL-2.0-or-later
+00|<unlicensed>
+01|Nintendo
+08|Capcom
+0A|Jaleco
+18|Hudson Soft
+49|Irem
+4A|Gakken
+8B|BulletProof Software (BPS)
+99|Pack-In-Video
+9B|Tecmo
+9C|Imagineer
+A2|Scorpion Soft
+A4|Konami
+A6|Kawada Co., Ltd.
+A7|Takara
+A8|Royal Industries
+AC|Toei Animation
+AF|Namco
+B1|ASCII Corporation
+B2|Bandai
+B3|Soft Pro Inc.
+B6|HAL Laboratory
+BB|Sunsoft
+BC|Toshiba EMI
+C0|Taito
+C1|Sunsoft / Ask Co., Ltd.
+C2|Kemco
+C3|Square
+C4|Tokuma Shoten
+C5|Data East
+C6|Tonkin House / Tokyo Shoseki
+C7|East Cube
+CA|Konami / Ultra / Palcom
+CB|NTVIC / VAP
+CC|Use Co., Ltd.
+CE|Pony Canyon / FCI
+D1|Sofel
+D2|Bothtec, Inc.
+DB|Hiro Co., Ltd.
+E7|Athena
+EB|Atlus

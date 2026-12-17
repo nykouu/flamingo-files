@@ -1,0 +1,589 @@
+# From rom-properties (github.com/GerbilSoft/rom-properties, src/libromdata/data),
+# Copyright (c) 2016-2026 by David Korth, GPL-2.0-or-later
+# number|name|M when the mapper controls the mirroring
+000|NROM|
+001|SxROM (MMC1)|M
+002|UxROM|
+003|CNROM|
+004|TxROM (MMC3), HKROM (MMC6)|M
+005|ExROM (MMC5)|M
+006|Front Fareast (Game Doctor) Magic Card 1M/2M RAM cartridge|M
+007|AxROM|M
+008|Front Fareast (Game Doctor) GxROM (clone of 006, submapper 4)|M
+009|PxROM, PEEOROM (MMC2)|M
+010|FxROM (MMC4)|M
+011|Color Dreams|
+012|MMC3 variant|M
+013|NES-CPROM|
+014|SL-1632 (MMC3/VRC2 clone)|M
+015|K-1029 (multicart)|M
+016|FCG-x|M
+017|FFE #17|M
+018|SS 88006|M
+019|Namco 129/163|M
+020|Famicom Disk System|M
+021|VRC4a, VRC4c|M
+022|VRC2a|M
+023|VRC4e, VRC4f, VRC2b|M
+024|VRC6a|M
+025|VRC4b, VRC4d, VRC2c|M
+026|VRC6b|M
+027|VRC4 variant|M
+028|Action 53|M
+029|RET-CUFROM|
+030|UNROM 512|
+031|NSF Music Compilation|
+032|Irem G-101|M
+033|Taito TC0190|M
+034|BNROM, NINA-001|
+035|J.Y. Company ASIC (8 KiB WRAM)|M
+036|TXC PCB 01-22000-400|M
+037|MMC3 multicart|M
+038|GNROM variant|
+039|BNROM variant|
+040|NTDEC 2722 (FDS conversion)|
+041|Caltron 6-in-1|M
+042|FDS conversion|M
+043|TONY-I, YS-612 (FDS conversion)|
+044|MMC3 multicart|M
+045|MMC3 multicart (GA23C)|M
+046|Rumble Station 15-in-1|
+047|MMC3 multicart|M
+048|Taito TC0690|M
+049|MMC3 multicart|M
+050|PCB 761214 (FDS conversion)|
+051|11-in-1 Ball Games|
+052|MMC3 multicart|M
+053|Supervision 16-in-1|
+054|Novel Diamond 9999999-in-1|
+055|UNIF BTL-MARIO1-MALEE2|
+056|KS202 (unlicensed SMB3 reproduction)|M
+057|Multicart|M
+058|(C)NROM-based multicart|M
+059|UNIF BMC-T3H53/BMC-D1038 multicart|M
+060|Reset-based NROM-128 4-in-1 multicart|
+061|20-in-1 multicart|M
+062|Super 700-in-1 multicart|M
+063|Powerful 250-in-1 multicart|M
+064|Tengen RAMBO-1|M
+065|Irem H3001|M
+066|GxROM, MHROM|
+067|Sunsoft-3|M
+068|Sunsoft-4|M
+069|Sunsoft FME-7|M
+070|Family Trainer|
+071|Codemasters (UNROM clone)|
+072|Jaleco JF-17|
+073|VRC3|
+074|43-393/860908C (MMC3 clone)|M
+075|VRC1|M
+076|NAMCOT-3446 (Namcot 108 variant)|
+077|Napoleon Senki|
+078|Holy Diver; Uchuusen - Cosmo Carrier|M
+079|NINA-03, NINA-06|
+080|Taito X1-005|M
+081|Super Gun|
+082|Taito X1-017 (incorrect PRG ROM bank ordering)|M
+083|Cony/Yoko|M
+084|PC-SMB2J|
+085|VRC7|M
+086|Jaleco JF-13|
+087|CNROM variant|
+088|Namcot 118 variant|
+089|Sunsoft-2 (Sunsoft-3 board)|M
+090|J.Y. Company (simple nametable control)|M
+091|J.Y. Company (Super Fighter III)|M
+092|Moero!! Pro|
+093|Sunsoft-2 (Sunsoft-3R board)|
+094|HVC-UN1ROM|
+095|NAMCOT-3425|M
+096|Oeka Kids|
+097|Irem TAM-S1|M
+098||
+099|CNROM (Vs. System)|
+100|UNIF MMC3 variant (hacked ROMs)|M
+101|Jaleco JF-10 (misdump)|
+102|Drip|
+103|Doki Doki Panic (FDS conversion)|M
+104|PEGASUS 5 IN 1|
+105|NES-EVENT (MMC1 variant) (Nintendo World Championships 1990)|M
+106|Super Mario Bros. 3 (bootleg)|M
+107|Magic Dragon|
+108|FDS conversions|
+109|The Great Wall (Sachen 8259D) (duplicate of 137)|M
+110|Honey Peach (Sachen SA-020A) (duplicate of 243)|M
+111|Cheapocabra GTROM 512k flash board|M
+112|Namcot 118 variant|M
+113|NINA-03/06 multicart|M
+114|MMC3 clone (scrambled registers)|M
+115|Kǎshèng SFC-02B/-03/-004 (MMC3 clone)|M
+116|SOMARI-P (Huang-1/Huang-2)|M
+117|Future Media|
+118|TxSROM|M
+119|TQROM|M
+120|Tobidase Daisakusen (FDS conversion)|
+121|Kǎshèng A9711 and A9713 (MMC3 clone)|M
+122|Sunsoft-1 (duplicate of 184)|
+123|Kǎshèng H2288 (MMC3 clone)|M
+124|Super Game Mega Type III|
+125|Monty no Doki Doki Daisassō (FDS conversion)|
+126|MMC3 multicart|
+127|Double Dragon - The Revenge (Japan) (pirated version)|
+128|Super HiK 4-in-1 multicart|
+129|(C)NROM-based multicart (duplicate of 058)|M
+130|7-in-1 (NS03) multicart (duplicate of 331)|
+131|MMC3 multicart (duplicate of 205)|M
+132|TXC 05-00002-010 ASIC|
+133|Jovial Race|
+134|T4A54A, WX-KB4K, BS-5652 (MMC3 clone)|M
+135|Sachen 8259A variant (duplicate of 141)|M
+136|Sachen 3011|
+137|Sachen 8259D|M
+138|Sachen 8259B|M
+139|Sachen 8259C|M
+140|Jaleco JF-11, JF-14 (GNROM variant)|
+141|Sachen 8259A|M
+142|Kaiser KS202 (FDS conversions)|
+143|Copy-protected NROM|
+144|Death Race (Color Dreams variant)|
+145|Sidewinder (CNROM clone)|
+146|Galactic Crusader (NINA-06 clone)|
+147|Sachen 3018|
+148|Sachen SA-008-A, Tengen 800008|
+149|SA-0036 (CNROM clone)|
+150|Sachen SA-015, SA-630|M
+151|VRC1 (Vs. System)|
+152|Kaiser KS202 (FDS conversion)|M
+153|Bandai FCG: LZ93D50 with SRAM|M
+154|NAMCOT-3453|M
+155|MMC1A|M
+156|DIS23C01|M
+157|Datach Joint ROM System|M
+158|Tengen 800037|M
+159|Bandai LZ93D50 with 24C01|M
+160|J.Y. Company (simple nametable control) (duplicate of 090)|M
+161|Hanjuku Hero (MMC1) (should be 001)|M
+162|Wàixīng FS304|
+163|Nanjing|
+164|PEC-9588 Pyramid Educational Computer|
+165|Fire Emblem (unlicensed) (MMC2+MMC3 hybrid)|M
+166|Subor (variant 1)|
+167|Subor (variant 2)|
+168|Racermate Challenge 2|
+169|Yuxing|
+170|Shiko Game Syu|
+171|Kaiser KS-7058|
+172|Super Mega P-4040|M
+173|Idea-Tek ET-xx|
+174|Multicart|M
+175|Kaiser 15-in-1 multicart|
+176|Wàixīng multicart (8025) (MMC3 clone)|M
+177|BNROM variant|M
+178|Wàixīng / Nanjing / Jncota / Henge Dianzi / GameStar|M
+179|Wàixīng multicart (8025) (MMC3 clone) (duplicate of 176)|M
+180|Crazy Climber (UNROM clone)|
+181|Seicross v2 (FCEUX hack)|
+182|MMC3 clone (scrambled registers) (same as 114)|M
+183|Suikan Pipe (VRC4e clone)|M
+184|Sunsoft-1|
+185|CNROM with weak copy protection|
+186|Study Box|
+187|Kǎshèng A98402 (MMC3 clone)|M
+188|Bandai Karaoke Studio|M
+189|Thunder Warrior (MMC3 clone)|M
+190|Magic Kid GooGoo|
+191|MMC3 clone|M
+192|MMC3 clone|M
+193|NTDEC TC-112|M
+194|MMC3 clone|M
+195|Wàixīng FS303 (MMC3 clone)|M
+196|Mario bootleg (MMC3 clone)|M
+197|Kǎshèng (MMC3 clone)|M
+198|Tūnshí Tiāndì - Sānguó Wàizhuàn|M
+199|Wàixīng (clone of either Mapper 004 or 176)|M
+200|Multicart|M
+201|NROM-256 multicart|
+202|150-in-1 multicart|M
+203|35-in-1 multicart|
+204|Multicart|
+205|MMC3 multicart|M
+206|DxROM (Tengen MIMIC-1, Namcot 118)|
+207|Fudou Myouou Den|M
+208|Street Fighter IV (unlicensed) (MMC3 clone)|M
+209|J.Y. Company (MMC2/MMC4 clone)|M
+210|Namcot 175, 340|M
+211|J.Y. Company (extended nametable control)|M
+212|BMC Super HiK 300-in-1|M
+213|(C)NROM-based multicart (same as 058)|M
+214|Super Gun 20-in-1 multicart|
+215|Sugar Softec (MMC3 clone)|M
+216|Bonza, Magic Jewelry II (Russian; Dendy)|
+217|500-in-1 / 2000-in-1 multicart|
+218|Magic Floor|
+219|Kǎshèng A9461 (MMC3 clone)|M
+220|Summer Carnival '92 - Recca|
+221|NTDEC N625092|M
+222|CTC-31 (VRC2 + 74xx)|M
+223|Wàixīng (clone of either Mapper 004 or 176) (duplicate of 199)|M
+224|Jncota KT-008|
+225|Multicart|M
+226|Multicart|M
+227|Multicart|M
+228|Active Enterprises|M
+229|BMC 31-IN-1|M
+230|Multicart|M
+231|Multicart|M
+232|Codemasters Quattro|
+233|Multicart|M
+234|Maxi 15 multicart|M
+235|Golden Game 150-in-1 multicart|M
+236|Realtec 8155|M
+237|Teletubbies 420-in-1 multicart|M
+238|Contra Fighter (G.I. Joe w/ SF2 characters hack)|
+239||
+240|Multicart|
+241|BNROM variant (similar to 034)|
+242|Unlicensed|M
+243|Sachen SA-020A|M
+244|Decathlon|
+245|MMC3 clone|M
+246|Fēngshénbǎng: Fúmó Sān Tàizǐ (C&E)|
+247||
+248|Kǎshèng SFC-02B/-03/-004 (MMC3 clone) (incorrect assignment; should be 115)|M
+249|Wàixīng MMC3 TKROM clone with address scrambling|
+250|Nitra (MMC3 clone)|M
+251|MMC3 multicart (GA23C) (duplicate of 045)|M
+252|Wàixīng - Sangokushi|M
+253|Dragon Ball Z: Kyōshū! Saiya-jin (VRC4 clone)|M
+254|Pikachu Y2K of crypted ROMs|M
+255|110-in-1 multicart (same as 225)|M
+256|OneBus Famiclone|
+257|UNIF PEC-586|
+258|UNIF 158B|
+259|UNIF F-15 (MMC3 multicart)|
+260|HP10xx/HP20xx multicart|
+261|200-in-1 Elfland multicart|
+262|Street Heroes (MMC3 clone)|
+263|King of Fighters '97 (MMC3 clone)|
+264|Cony/Yoko Fighting Games|
+265|T-262 multicart|
+266|City Fighter IV|
+267|8-in-1 JY-119 multicart (MMC3 clone)|
+268|SMD132/SMD133 (MMC3 clone)|
+269|Multicart (MMC3 clone)|
+270|Game Prince RS-16|
+271|TXC 4-in-1 multicart (MGC-026)|
+272|Akumajō Special: Boku Dracula-kun (bootleg)|
+273|Gremlins 2 (bootleg)|
+274|Cartridge Story multicart|
+275||
+276||
+277||
+278||
+279|UNIF BMC-PC2-P3127-01|
+280||
+281|J.Y. Company Super HiK 3/4/5-in-1 multicart|
+282|J.Y. Company multicart|
+283|Block Family 6-in-1/7-in-1 multicart|
+284|Drip|
+285|A65AS multicart|
+286|Benshieng multicart|
+287|4-in-1 multicart (411120-C, 811120-C)|
+288|GKCX1 21-in-1 multicart|
+289|BMC-60311C|
+290|Asder 20-in-1 multicart|
+291|Kǎshèng 2-in-1 multicart (MK6)|
+292|Dragon Fighter (unlicensed)|
+293|NewStar 12-in-1/76-in-1 multicart|
+294|T4A54A, WX-KB4K, BS-5652 (MMC3 clone) (same as 134)|
+295|J.Y. Company 13-in-1 multicart|
+296|FC Pocket RS-20 / dreamGEAR My Arcade Gamer V|
+297|TXC 01-22110-000 multicart|
+298|Lethal Weapon (unlicensed) (VRC4 clone)|
+299|TXC 6-in-1 multicart (MGC-023)|
+300|Golden 190-in-1 multicart|
+301|GG1 multicart|
+302|Gyruss (FDS conversion)|
+303|Almana no Kiseki (FDS conversion)|
+304|FDS conversion|
+305|Dracula II: Noroi no Fūin (FDS conversion)|
+306|Exciting Basket (FDS conversion)|
+307|Metroid (FDS conversion)|
+308|Batman (Sunsoft) (bootleg) (VRC2 clone)|
+309|Ai Senshi Nicol (FDS conversion)|
+310|Monty no Doki Doki Daisassō (FDS conversion) (same as 125)|
+311|Super Mario Bros. 2 pirate cart (duplicate of 043)|
+312|Highway Star (bootleg)|
+313|Reset-based multicart (MMC3)|
+314|Y2K multicart|
+315|820732C- or 830134C- multicart|
+316|Dragon Ball Fighter 2-in-1|
+317|UNIF BMC-810344-C|
+318|UNIF BTL-UT-1245A, BTL-BJ-40|
+319|HP-898F / KD-7/9-E boards|
+320|Super HiK 6-in-1 A-030 multicart|
+321|UNIF BMC-820310-C|
+322|35-in-1 (K-3033) multicart|
+323|Farid's homebrew 8-in-1 SLROM multicart|
+324|Farid's homebrew 8-in-1 UNROM multicart|
+325|Super Mali Splash Bomb (bootleg)|
+326|Contra/Gryzor (bootleg)|
+327|6-in-1 multicart|
+328|Test Ver. 1.01 Dlya Proverki TV Pristavok test cartridge|
+329|Education Computer 2000|
+330|Sangokushi II: Haō no Tairiku (bootleg)|
+331|7-in-1 (NS03) multicart|
+332|Super 40-in-1 multicart|
+333|New Star Super 8-in-1 multicart|
+334|5/20-in-1 1993 Copyright multicart|
+335|10-in-1 multicart|
+336|11-in-1 multicart|
+337|12-in-1 Game Card multicart|
+338|16-in-1, 200/300/600/1000-in-1 multicart|
+339|21-in-1 multicart|
+340|35-in-1 multicart|
+341|Simple 4-in-1 multicart|
+342|COOLGIRL multicart (Homebrew)|
+343|Reset-based 4-in-1 multicart|
+344|Kuai Da Jin Ka Zhong Ji Tiao Zhan 3-in-1 multicart|
+345|New Star 6-in-1 Game Cartridge multicart|
+346|Zanac (FDS conversion)|
+347|Yume Koujou: Doki Doki Panic (FDS conversion)|
+348|BMC-830118C|
+349|1994 Super HIK 14-in-1 (G-136) multicart|
+350|Super 15-in-1 Game Card multicart|
+351|9-in-1 multicart|
+352|Kaiser 4-in-1 multicart (KS106C)|
+353|92 Super Mario Family multicart|
+354|250-in-1 multicart|
+355|黃信維 3D-BLOCK|
+356|7-in-1 Rockman (JY-208)|
+357|4-in-1 (4602) multicart|
+358|J.Y. Company multicart|
+359|SB-5013 / GCL8050 / 841242C multicart|
+360|31-in-1 (3150) multicart|
+361|YY841101C multicart (MMC3 clone)|
+362|830506C multicart (VRC4f clone)|
+363|J.Y. Company multicart|
+364|JY830832C multicart|
+365|Asder PC-95 educational computer|
+366|GN-45 multicart (MMC3 clone)|
+367|7-in-1 multicart|
+368|Super Mario Bros. 2 (J) (FDS conversion)|
+369|N49C-300|
+370|F600|
+371|Spanish PEC-586 home computer cartridge|
+372|Rockman 1-6 (SFC-12) multicart|
+373|Super 4-in-1 (SFC-13) multicart|
+374|Reset-based MMC1 multicart|
+375|135-in-1 (U)NROM multicart|
+376|YY841155C multicart|
+377|1998 Super Game 8-in-1 (JY-111)|
+378|8-in-1 AxROM/UNROM multicart|
+379|35-in-1 NROM multicart|
+380|970630C|
+381|KN-42|
+382|830928C|
+383|YY840708C (MMC3 clone)|
+384|L1A16 (VRC4e clone)|
+385|NTDEC 2779|
+386|YY860729C|
+387|YY850735C / YY850817C|
+388|YY841145C / YY850835C|
+389|Caltron 9-in-1 multicart|
+390|Realtec 8031|
+391|NC7000M (MMC3 clone)|
+392|00202650 (MMC3 clone)|
+393|820720C multicart|
+394|Realtec HSK007 multicart|
+395|Realtec 8210 multicart (MMC3-compatible)|
+396|YY850437C / Realtec GN-51 multicart|
+397|1996 Soccer 6-in-1 (JY-082)|
+398|YY840820C|
+399|Star Versus|
+400|8-BIT XMAS 2017|
+401|KC885 multicart|
+402|J-2282 multicart|
+403|89433|
+404|JY012005 MMC1-based multicart|
+405|Game designed for UMC UM6578|
+406|Haradius Zero|
+407|Win, Lose, or Draw Plug-n-Play (VT03)|
+408|Konami Collector's Series Advance Arcade Plug & Play|
+409|DPCMcart|
+410|Super 8-in-1 multicart (JY-302)|
+411|A88S-1 multicart (MMC3-compatible)|
+412|Intellivision 10-in-1 Plug 'n Play 2nd Edition|
+413|Super Russian Roulette|
+414|9999999-in-1 multicart|
+415|Lucky Rabbit (0353) (FDS conversion of Roger Rabbit)|
+416|4-in-1 multicart|
+417|Batman: The Video Game (Fine Studio bootleg)|
+418|820106-C / 821007C (LH42)|
+419|TK-8007 MCU (VT03)|
+420|A971210|
+421|SC871115C|
+422|BS-300 / BS-400 / BS-4040 multicarts|
+423|Lexibook Compact Cyber Arcade (VT369)|
+424|Lexibook Retro TV Game Console (VT369)|
+425|Cube Tech VT369 handheld consoles|
+426|VT369-based handheld console with 256-byte serial ROM|
+427|VT369-based handheld console with I²C protection chip|
+428|(C)NROM multicart|
+429|Milowork FCFC1 flash cartridge (A mode)|
+430|831031C/T-308 multicart (MMC3-based)|
+431|Realtec GN-91B|
+432|Realtec 8090 (MMC3-based)|
+433|NC-20MB PCB; 20-in-1 multicart (CA-006)|
+434|S-009|
+435|F-1002 multicart|
+436|ZLX-08 plug-and-play (VT02)|
+437|TH2348 multicart|M
+438|K-3071 multicart|M
+439|YS2309 multicart|M
+440|Sonic REC-9388|
+441|841026C / 850335C multicart|
+442|Golden Key|
+443|NC3000M multicart|
+444|NC7000M multicart (MMC3-compatible)|
+445|DG574B multicart (MMC3-compatible)|
+446|SMD172B_FPGA|
+447|KL-06 multicart (VRC4)|
+448|830768C multicart (VRC4)|
+449|Super Games King|
+450|YY841157C multicart (VRC2)|
+451|Haratyler HP/MP|
+452|DS-9-27 multicart|
+453|Realtec 8042|
+454|110-in-1 multicart|M
+455|N625836 MMC3-based multicart|M
+456|K6C3001 multicart|M
+457|810431C multicart|M
+458|K-3102 / GN-23 MMC3-based multicart|M
+459|VQ-168|
+460|FC-29-40 / K-3101 MMC3-based multicart|M
+461|CM-9309 MMC1-based multicart|
+462|971107-00G|
+463|YH810X1|
+464||
+465||
+466||
+467|47-2 (MMC3)|
+468|BlazePro multicart|
+469|BlazePro multicart (FDS)|
+470|INX_007T_V01|M
+471|IM1|
+472|FK-206 JG (MMC3-compatible)|M
+473|KJ01A-18 (MMC3-compatible)|M
+474|NROM-383 / NROM-368|
+475||
+476|Croaky Karaoke|
+477||
+478||
+479|CoolX-Lite|
+480||
+481|045N|
+482||
+483||
+484||
+485||
+486||
+487|NINA-08|
+488||
+489||
+490||
+491||
+492||
+493|Maxivision 30 Super Games|
+494||
+495|N-46 (MMC2-like)|
+496||
+497|LOGO|
+512|Zhōngguó Dàhēng|
+513|Měi Shàonǚ Mèng Gōngchǎng III|
+514|Subor Karaoke|
+515|Family Noraebang|
+516|Brilliant Com Cocoma Pack|
+517|Kkachi-wa Nolae Chingu|
+518|Subor multicart|
+519|UNL-EH8813A|
+520|2-in-1 Datach multicart (VRC4e clone)|
+521|Korean Igo|
+522|Fūun Shōrinken (FDS conversion)|
+523|Fēngshénbǎng: Fúmó Sān Tàizǐ (Jncota)|
+524|The Lord of King (Jaleco) (bootleg)|
+525|UNL-KS7021A (VRC2b clone)|
+526|Sangokushi: Chūgen no Hasha (bootleg)|
+527|Fudō Myōō Den (bootleg) (VRC2b clone)|
+528|1995 New Series Super 2-in-1 multicart|
+529|Datach Dragon Ball Z (bootleg) (VRC4e clone)|
+530|Super Mario Bros. Pocker Mali (VRC4f clone)|
+531|LittleCom PC-95|
+532|CHINA_ER_SAN2|
+533|Sachen 3014|
+534|2-in-1 Sudoku/Gomoku (NJ064) (MMC3 clone)|
+535|Nazo no Murasamejō (FDS conversion)|
+536|Wàixīng FS303 (MMC3 clone) (same as 195)|
+537|Wàixīng FS303 (MMC3 clone) (same as 195)|
+538|60-1064-16L|
+539|Kid Icarus (FDS conversion)|
+540|Master Fighter VI' hack (variant of 359)|
+541|160-in-1 multicart|
+542|World Hero hack (VRC4 clone)|
+543|5-in-1 (CH-501) multicart (MMC1 clone)|
+544|Wàixīng FS306|
+545|ST-80 (4-in-1)|
+546|10-in-1 Tenchi wo Kurau multicart|
+547|Konami QTa adapter (VRC5)|
+548|CTC-15|
+549|Meikyuu Jiin Dababa|
+550|JY820845C|
+551|Jncota RPG re-release (variant of 178)|
+552|Taito X1-017 (correct PRG ROM bank ordering)|
+553|Sachen 3013|
+554|Kaiser KS-7010|
+555|Nintendo Campus Challenge 1991 (RetroUSB version)|
+556|JY-215 multicart|
+557|Moero TwinBee: Cinnamon-hakase o Sukue! (FDS conversion)|
+558|YC-03-09|
+559||
+560||
+561|Bung Super Game Doctor 2M/4M RAM cartridge|
+562|Venus Turbo Game Doctor 4+/6+/6M RAM cartridge|
+563||
+564||
+565||
+566||
+567||
+568||
+569||
+590||
+591||
+592||
+593||
+594|Talkman 3-in-1 with Talkman RS-7600 Famiclone console|
+595|NES-4MROM-512|
+596||
+597||
+598||
+599||
+600|UM6578 plug-and-play consoles|
+601|UM6578-based plug-and-play consoles|
+602|SB-2000 UM6576-based computer|
+603||
+604||
+605||
+606||
+607||
+608||
+609||
+680||
+681||
+682|Rainbow Mapper|
+683||
+684||
+685||
+686||
+687||
+688||
+689||
