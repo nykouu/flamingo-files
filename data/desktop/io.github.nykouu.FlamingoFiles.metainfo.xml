@@ -53,7 +53,7 @@
   <releases>
     <release version="0.2.7" date="2026-12-17">
       <description>
-        <p>Unmount moved to a drive's right-click menu; mounted network drives can be hidden from the sidebar</p>
+        <p>Unmount moved to a drive's right-click menu; mounted network drives are left out of the sidebar unless turned on in Preferences</p>
       </description>
     </release>
     <release version="0.2.6" date="2026-12-16">

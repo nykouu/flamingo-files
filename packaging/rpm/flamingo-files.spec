@@ -99,7 +99,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.nykouu.Flam
 
 %changelog
 * Thu Dec 17 2026 nykouu <nykouu@users.noreply.github.com> - 0.2.7-1
-- Unmount moved to a drive's right-click menu; mounted network drives can be hidden from the sidebar
+- Unmount moved to a drive's right-click menu; mounted network drives are left out of the sidebar unless turned on in Preferences
 
 * Wed Dec 16 2026 nykouu <nykouu@users.noreply.github.com> - 0.2.6-1
 - Servers by their bookmark's name in the address bar; no Claude Code or Ghostty entries in the context menu
