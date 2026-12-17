@@ -51,6 +51,11 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.7" date="2026-12-17">
+      <description>
+        <p>Unmount moved to a drive's right-click menu; mounted network drives can be hidden from the sidebar</p>
+      </description>
+    </release>
     <release version="0.2.6" date="2026-12-16">
       <description>
         <p>Servers by their bookmark's name in the address bar; no Claude Code or Ghostty entries in the context menu</p>

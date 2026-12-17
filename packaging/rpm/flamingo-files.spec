@@ -2,7 +2,7 @@
 # Fedora and openSUSE. Builds offline from the source tarball plus a
 # vendored-crates tarball; packaging/rpm/make-sources.sh creates both.
 Name:           flamingo-files
-Version:        0.2.6
+Version:        0.2.7
 Release:        1%{?dist}
 Summary:        Fast, friendly file manager
 # Flamingo Files is GPL-3.0-or-later; bundled icons are MIT (Tabler) and Apache-2.0
@@ -98,6 +98,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.nykouu.Flam
 %{_datadir}/icons/hicolor/*/apps/io.github.nykouu.FlamingoFiles.*
 
 %changelog
+* Thu Dec 17 2026 nykouu <nykouu@users.noreply.github.com> - 0.2.7-1
+- Unmount moved to a drive's right-click menu; mounted network drives can be hidden from the sidebar
+
 * Wed Dec 16 2026 nykouu <nykouu@users.noreply.github.com> - 0.2.6-1
 - Servers by their bookmark's name in the address bar; no Claude Code or Ghostty entries in the context menu
 
