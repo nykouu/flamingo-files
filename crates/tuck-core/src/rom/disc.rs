@@ -410,9 +410,11 @@ impl Source for Chd {
     }
 }
 
-pub fn chd(path: &Path) -> Option<RomInfo> {
-    let f = std::io::BufReader::new(std::fs::File::open(path).ok()?);
-    let mut c = chd::Chd::open(f, None).ok()?;
+/// Each data track of a CHD in turn (a GD-ROM's from its third), until `f`
+/// finds what it looks for: that, its tracks, its version and its size
+fn chd_tracks<R>(path: &Path, mut f: impl FnMut(&mut dyn Source) -> Option<R>) -> Option<(Option<R>, usize, u32, u64)> {
+    let file = std::io::BufReader::new(std::fs::File::open(path).ok()?);
+    let mut c = chd::Chd::open(file, None).ok()?;
     let h = c.header();
     let (version, hunk, unit, total) = (h.version(), u64::from(h.hunk_size()), u64::from(h.unit_bytes()), h.logical_bytes());
     if hunk == 0 || hunk > 1 << 24 || unit == 0 {
@@ -455,16 +457,52 @@ pub fn chd(path: &Path) -> Option<RomInfo> {
             };
             s.len = size(t) * 2048;
         }
-        found = disc(&mut s);
+        found = f(&mut s);
         if found.is_some() {
             break;
         }
     }
+    Some((found, tracks.len(), version as u32, total))
+}
+
+pub fn chd(path: &Path) -> Option<RomInfo> {
+    let (found, tracks, version, total) = chd_tracks(path, disc)?;
     let mut r = found.unwrap_or_else(|| RomInfo::new("Disc or disk image"));
-    if tracks.len() > 1 {
-        r.add("Tracks", tracks.len().to_string());
+    if tracks > 1 {
+        r.add("Tracks", tracks.to_string());
     }
-    r.add("Format", format!("CHD, version {}", version as u32));
+    r.add("Format", format!("CHD, version {version}"));
     r.add("Uncompressed", crate::format::size(total));
     Some(r)
+}
+
+// ----------------------------------------------------------------- icons
+
+/// A disc's own picture: a PSP's or a PS3's ICON0.PNG, a GameCube's banner
+pub fn icon(s: &mut dyn Source) -> Option<super::icon::Picture> {
+    let h = take(s, 0, 24)?;
+    if &h[..4] == b"CISO" {
+        return match Blocks::cso(s) {
+            Some(mut b) => disc_icon(&mut b),
+            None => console::gamecube_icon(s),
+        };
+    }
+    if h[..12] == SYNC {
+        let data = if h[15] == 2 { 24 } else { 16 };
+        let sector = [2352u64, 2448].into_iter().find(|n| take(s, *n, 12).is_some_and(|b| b == SYNC)).unwrap_or(2352);
+        return disc_icon(&mut Raw { of: s, sector, data });
+    }
+    disc_icon(s)
+}
+
+fn disc_icon(s: &mut dyn Source) -> Option<super::icon::Picture> {
+    if let Some(p) = console::gc_banner(s) {
+        return Some(p);
+    }
+    let iso = Iso::open(s)?;
+    ["PSP_GAME/ICON0.PNG", "PS3_GAME/ICON0.PNG", "UMD_VIDEO/ICON0.PNG"].iter().find_map(|f| iso.read(s, f, 4 << 20)).map(super::icon::Picture::File)
+}
+
+pub fn chd_icon(path: &Path) -> Option<super::icon::Picture> {
+    chd_tracks(path, disc_icon)?.0
 }

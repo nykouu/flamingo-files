@@ -470,3 +470,49 @@ fn broken_files_are_only_not_games() {
     }
     assert_eq!(Bytes(vec![]).read_at(9, &mut [0; 4]), 0);
 }
+
+#[test]
+fn icons_ds_3ds_gamecube_and_packages() {
+    let d = tempfile::tempdir().unwrap();
+    let file = |name: &str, b: &[u8]| {
+        let p = d.path().join(name);
+        std::fs::write(&p, b).unwrap();
+        p
+    };
+    // DS: colour 1 red, the first pixel of the second tile
+    let mut b = vec![0u8; 0x9000];
+    put(&mut b, 0x68, &0x8000u32.to_le_bytes());
+    put(&mut b, 0x15C, &[0x56, 0xCF]);
+    put(&mut b, 0x8000, &[1, 0]);
+    b[0x8020 + 32] = 0x01;
+    put(&mut b, 0x8222, &0x001Fu16.to_le_bytes());
+    let (w, h, px) = icon(&file("a.nds", &b), 64).unwrap();
+    assert_eq!((w, h), (64, 64));
+    // (made twice as large: the pixel at 8, 0 is at 16, 0 and 17, 1)
+    let at = |x: u32, y: u32| &px[((y * w + x) * 4) as usize..((y * w + x) * 4 + 4) as usize];
+    assert_eq!((at(16, 0), at(17, 1), at(0, 0)[3]), (&[255, 0, 0, 255][..], &[255, 0, 0, 255][..], 0));
+    // 3DS homebrew: its SMDH, pure blue at the first pixel
+    let mut s = vec![0u8; 0x36C0];
+    put(&mut s, 0, b"SMDH");
+    put(&mut s, 0x24C0, &0x001Fu16.to_le_bytes());
+    let mut x = vec![0u8; 0x40];
+    put(&mut x, 0, b"3DSX\x2C\0");
+    put(&mut x, 0x20, &0x40u32.to_le_bytes());
+    x.extend(s);
+    let (w, _, px) = icon(&file("a.3dsx", &x), 48).unwrap();
+    assert_eq!((w, &px[..4]), (48, &[0, 0, 255, 255][..]));
+    // GameCube: the banner, opaque white at its corner
+    let mut g = gc();
+    put(&mut g, 0x4020, &[0xFF, 0xFF]);
+    let (w, h, px) = icon(&file("a.gcm", &g), 96).unwrap();
+    assert_eq!((w, h, &px[..4]), (96, 32, &[255, 255, 255, 255][..]));
+    // a PSP disc's ICON0.PNG
+    let mut png = Vec::new();
+    image::RgbaImage::from_pixel(144, 80, image::Rgba([1, 2, 3, 255])).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+    let p = iso("PSP GAME", "", &[("PSP_GAME/ICON0.PNG", &png)]);
+    let (w, h, px) = icon(&file("a.iso", &p), 72).unwrap();
+    assert_eq!((w, h, &px[..4]), (72, 40, &[1, 2, 3, 255][..]));
+    // nothing in a cartridge without one, nor a broken file
+    assert_eq!(icon(&file("a.sfc", &snes_rom()), 64), None);
+    assert_eq!(icon(&file("b.nds", &[0; 100]), 64), None);
+}

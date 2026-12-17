@@ -13,11 +13,14 @@ mod cart;
 mod console;
 mod disc;
 mod handheld;
+mod icon;
 mod source;
 
 use std::path::Path;
 
 use source::Source;
+
+pub use icon::{icon, may_have as may_have_icon};
 
 /// What was read from one file.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

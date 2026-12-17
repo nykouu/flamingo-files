@@ -117,7 +117,7 @@ pub(super) fn gc_disc(s: &mut dyn Source) -> Option<RomInfo> {
 }
 
 /// A file in the disc's root
-fn gc_file(s: &mut dyn Source, name: &str) -> Option<(u64, u64)> {
+pub(super) fn gc_file(s: &mut dyn Source, name: &str) -> Option<(u64, u64)> {
     let b = take(s, 0x424, 8)?;
     let (at, n) = (u64::from(be32(&b, 0)), be32(&b, 4) as usize);
     if at == 0 || !(24..=4 << 20).contains(&n) {
@@ -192,6 +192,32 @@ pub fn wii_wad(s: &mut dyn Source) -> Option<RomInfo> {
         r.add("IOS Version", format!("IOS{ios}"));
     }
     Some(r)
+}
+
+/// A GameCube disc's banner, 96 × 32 (Wii discs keep theirs encrypted)
+pub(super) fn gc_banner(s: &mut dyn Source) -> Option<super::icon::Picture> {
+    let h = take(s, 0, 0x20)?;
+    if be32(&h, 0x1C) != 0xC233_9F3D || be32(&h, 0x18) == 0x5D1C_9EA3 {
+        return None;
+    }
+    let (at, _) = gc_file(s, "opening.bnr")?;
+    let b = take(s, at, 0x1820)?;
+    matches!(&b[..4], b"BNR1" | b"BNR2").then(|| super::icon::rgb5a3(&b[0x20..], 96, 32))
+}
+
+/// The same from any of the ways it is kept (RVZ and WIA keep only the header)
+pub(super) fn gamecube_icon(s: &mut dyn Source) -> Option<super::icon::Picture> {
+    let h = take(s, 0, 0x10)?;
+    match &h[..4] {
+        b"WBFS" => gc_banner(&mut Blocks::wbfs(s)?),
+        b"CISO" => gc_banner(&mut Blocks::gc_ciso(s)?),
+        [0x01, 0xC0, 0x0B, 0xB1] => gc_banner(&mut Blocks::gcz(s)?),
+        [0xAE, 0x0F, 0x38, 0xA2] => {
+            let start = u64::from(be32(&h, 8));
+            gc_banner(&mut Part { of: s, start })
+        }
+        _ => gc_banner(s),
+    }
 }
 
 // ---------------------------------------------------------------- Wii U

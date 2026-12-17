@@ -83,6 +83,9 @@ fn start() -> Service {
                         // AppImages: their own icon (.DirIcon), read out
                         _ if is_appimage(&mime) => appimage_icon(&key.0, key.2.pixels())
                             .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok()),
+                        // games: the icon their menus show (a DS's, a PSP's…)
+                        _ if tuck_core::rom::may_have_icon(&key.0) => tuck_core::rom::icon(&key.0, key.2.pixels())
+                            .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok()),
                         _ if tuck_core::model3d::is_model(&key.0, &mime) => tuck_core::model3d::thumbnail(&key.0, key.2.pixels())
                             .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok()),
                         _ => None,
@@ -162,7 +165,7 @@ pub fn supported(mime: &str) -> bool {
 /// thread if one becomes available; it may run immediately from the cache.
 pub fn request(path: PathBuf, mtime: i64, mime: &str, px: u32, done: impl FnOnce(&gdk::Texture) + 'static) {
     let model = tuck_core::model3d::is_model(&path, mime) && crate::addons_ui::enabled(tuck_core::addons::MODEL_VIEWER);
-    if !model && !supported(mime) {
+    if !model && !supported(mime) && !tuck_core::rom::may_have_icon(&path) {
         return;
     }
     let key = (path, mtime, Size::for_pixels(px));
