@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! 3D model previews: load the triangles of a glTF/GLB, OBJ, STL, binary
-//! FBX or Blender (.blend, see `blend`) file and draw them with a small software renderer (flat shading,
+//! 3D model previews: load the triangles of a glTF/GLB, OBJ, STL, FBX or
+//! Blender (.blend, see `blend`) file, or of the others in `formats` (3MF,
+//! AMF, PLY, OFF, COLLADA, 3DS, X3D, VRML, USD) and draw them with a small software renderer (flat shading,
 //! depth buffer, supersampled edges). No GPU or extra libraries needed, so
 //! it works the same for thumbnails on worker threads and in Quick Look.
 //! Surfaces show their base colour (albedo): a glTF material's base colour
@@ -9,6 +10,8 @@
 use std::path::Path;
 
 use rayon::prelude::*;
+
+mod formats;
 
 #[derive(Debug, Default, Clone)]
 pub struct Mesh {
@@ -65,7 +68,9 @@ pub(crate) fn to_srgb(c: f32) -> f32 {
     if c <= 0.003_130_8 { c * 12.92 } else { 1.055 * c.max(0.0).powf(1.0 / 2.4) - 0.055 }
 }
 
-pub const EXTENSIONS: &[&str] = &["glb", "gltf", "obj", "stl", "fbx", "blend"];
+pub const EXTENSIONS: &[&str] = &[
+    "glb", "gltf", "obj", "stl", "fbx", "blend", "3mf", "amf", "ply", "off", "dae", "3ds", "x3d", "x3dz", "wrl", "wrz", "usda", "usdz", "usd",
+];
 
 /// Files bigger than this aren't loaded (a preview isn't worth the memory).
 pub const MAX_BYTES: u64 = 512 * 1024 * 1024;
@@ -75,8 +80,25 @@ fn ext_of(p: &Path) -> String {
 }
 
 pub fn is_model(path: &Path, mime: &str) -> bool {
-    EXTENSIONS.contains(&ext_of(path).as_str())
-        || matches!(mime, "model/gltf-binary" | "model/gltf+json" | "model/obj" | "model/stl" | "model/x-fbx" | "application/x-blender")
+    let ext = ext_of(path);
+    // .3ds is a 3D Studio model or a Nintendo 3DS game: the first two bytes say
+    if ext == "3ds" || mime == "image/x-3ds" {
+        return is_3d_studio(path);
+    }
+    EXTENSIONS.contains(&ext.as_str())
+        || matches!(mime, "model/gltf-binary" | "model/gltf+json" | "model/obj" | "model/stl" | "model/x-fbx" | "application/x-blender"
+            | "model/3mf" | "application/vnd.ms-package.3dmanufacturing-3dmodel+xml" | "model/x.stl-binary" | "model/vnd.collada+xml"
+            | "model/x3d+xml" | "model/vrml" | "model/vnd.usdz+zip")
+}
+
+/// A .3ds file that is a 3D Studio model (it starts with its main chunk,
+/// 0x4D4D), not a Nintendo 3DS game
+pub fn is_3d_studio(path: &Path) -> bool {
+    if ext_of(path) != "3ds" {
+        return false;
+    }
+    let mut b = [0u8; 2];
+    std::fs::File::open(path).and_then(|mut f| std::io::Read::read_exact(&mut f, &mut b)).is_ok() && b == [0x4D, 0x4D]
 }
 
 pub fn load(path: &Path) -> Result<Mesh, String> {
@@ -88,7 +110,19 @@ pub fn load(path: &Path) -> Result<Mesh, String> {
         "glb" | "gltf" => gltf_mesh(path)?,
         "obj" => obj_mesh_in(&std::fs::read_to_string(path).map_err(|e| e.to_string())?, path.parent()),
         "stl" => stl_mesh(&std::fs::read(path).map_err(|e| e.to_string())?)?,
-        "fbx" => fbx_mesh(&std::fs::read(path).map_err(|e| e.to_string())?)?,
+        "fbx" => {
+            let d = std::fs::read(path).map_err(|e| e.to_string())?;
+            if d.starts_with(b"Kaydara FBX Binary") { fbx_mesh(&d)? } else { formats::fbx_text(&String::from_utf8_lossy(&d))? }
+        }
+        "3mf" => formats::tmf(read(path)?)?,
+        "amf" => formats::amf(read(path)?)?,
+        "ply" => formats::ply(&read(path)?)?,
+        "off" => formats::off(&String::from_utf8_lossy(&read(path)?))?,
+        "dae" => formats::collada(&read(path)?)?,
+        "3ds" => formats::three_ds(&read(path)?)?,
+        "x3d" | "x3dz" => formats::x3d(&read(path)?)?,
+        "wrl" | "wrz" => formats::vrml(&read(path)?)?,
+        "usda" | "usdz" | "usd" => formats::usd(read(path)?)?,
         "blend" => crate::blend::Blend::open(path)?.mesh()?,
         _ => return Err("Not a 3D model this preview knows.".into()),
     };
@@ -96,6 +130,10 @@ pub fn load(path: &Path) -> Result<Mesh, String> {
         return Err("This model has no triangles to show.".into());
     }
     Ok(mesh)
+}
+
+fn read(path: &Path) -> Result<Vec<u8>, String> {
+    std::fs::read(path).map_err(|e| e.to_string())
 }
 
 // ------------------------------------------------------------------- OBJ
@@ -781,6 +819,18 @@ mod tests {
         assert_eq!(m.triangles.len(), 12);
         // Relative indices: -5 is vertex 4 (index 3).
         assert_eq!(m.triangles[6], [3, 2, 6]);
+    }
+
+    #[test]
+    fn three_ds_model_or_game() {
+        let d = tempfile::tempdir().unwrap();
+        let model = d.path().join("box.3DS");
+        let game = d.path().join("game.3ds");
+        std::fs::write(&model, [0x4D, 0x4D, 6, 0, 0, 0]).unwrap();
+        std::fs::write(&game, vec![0u8; 0x200]).unwrap();
+        assert!(is_3d_studio(&model) && is_model(&model, "image/x-3ds"));
+        assert!(!is_3d_studio(&game) && !is_model(&game, "application/x-nintendo-3ds-rom"));
+        assert!(!crate::rom::is_candidate(&model) && crate::rom::is_candidate(&game));
     }
 
     #[test]

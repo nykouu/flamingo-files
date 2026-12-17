@@ -73,6 +73,7 @@ const EXTENSIONS: &[&str] = &[
 /// Whether a file of this name is worth opening for it.
 pub fn is_candidate(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+        && !crate::model3d::is_3d_studio(path)
 }
 
 /// Read a file's game information; `None` when it is not a game this knows.

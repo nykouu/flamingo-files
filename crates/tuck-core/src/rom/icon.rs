@@ -24,6 +24,7 @@ const WITH_ICONS: &[&str] = &[
 /// Whether a file of this name may hold a picture
 pub fn may_have(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| WITH_ICONS.contains(&e.to_ascii_lowercase().as_str()))
+        && !crate::model3d::is_3d_studio(path)
 }
 
 /// The game's picture as RGBA, about `px` across: little pixel art made

@@ -72,7 +72,7 @@ Flamingo Files keeps Tuck's features and changes how it looks and fits in:
 - **Convert Images:** right-click images, or a folder, › Convert Images to WebP, AVIF, JPEG or PNG. Uses ImageMagick.
 - **Compress Video:** right-click › Compress Video with simple presets. Uses FFmpeg.
 - **Convert Audio:** right-click music, or a folder of it, › Convert Audio to MP3, M4A, FLAC, Opus or WAV, keeping tags and cover art. Uses FFmpeg.
-- **3D models:** thumbnails and Quick Look for GLB, glTF, OBJ, STL, binary FBX and Blender (.blend) files, read without Blender (a .blend file's thumbnail is the preview Blender saved in it). Nothing to install.
+- **3D models:** thumbnails and Quick Look for GLB, glTF, OBJ, STL, 3MF, AMF, PLY, OFF, 3DS, COLLADA (.dae), FBX (binary and text), X3D, VRML, USDA/USDZ and Blender (.blend) files, read without Blender, with their colours where the file has them (binary .usdc isn't read yet) (a .blend file's thumbnail is the preview Blender saved in it). Nothing to install.
 
 Every keyboard shortcut can be changed, and Dolphin's service menus work too.
 

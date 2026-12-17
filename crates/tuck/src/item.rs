@@ -80,7 +80,7 @@ impl FileItem {
         imp.parent.set(parent.clone()).expect("set once");
         let mut meta = e.meta;
         let ct = guess_content_type(&meta.name, meta.kind == EntryKind::Directory);
-        meta.type_name = describe_named(&meta.name, &ct);
+        meta.type_name = describe_named(&meta.name, &ct, parent.path().map(|p| p.join(&meta.name)).as_deref());
         imp.hidden.set(meta.is_hidden());
         imp.is_symlink.set(e.is_symlink);
         *imp.link_target.borrow_mut() = e.link_target.map(|p| p.to_string_lossy().into_owned());
@@ -122,7 +122,7 @@ impl FileItem {
             kind,
             info.size().max(0) as u64,
             info.modification_date_time().map(|d| d.to_unix()).unwrap_or(0),
-            describe_named(&info.display_name(), &ct),
+            describe_named(&info.display_name(), &ct, None),
         );
         imp.hidden.set(info.is_hidden() || info.is_backup() || meta.is_hidden());
         imp.is_symlink.set(info.is_symlink());
@@ -365,10 +365,15 @@ fn guess_content_type(name: &str, is_dir: bool) -> String {
 
 /// The type's description, where the name says better than the system's
 /// guess: shared-mime-info calls every .obj Windows object code, and here
-/// .obj is the 3D viewer's Wavefront model.
-fn describe_named(name: &str, content_type: &str) -> String {
-    if name.to_lowercase().ends_with(".obj") {
+/// .obj is the 3D viewer's Wavefront model. A .3ds is a 3D Studio model
+/// or a Nintendo 3DS game, which its first bytes tell apart.
+fn describe_named(name: &str, content_type: &str, path: Option<&std::path::Path>) -> String {
+    let lower = name.to_lowercase();
+    if lower.ends_with(".obj") {
         return "Wavefront .OBJ file".into();
+    }
+    if lower.ends_with(".3ds") && path.is_some_and(tuck_core::model3d::is_3d_studio) {
+        return "3D Studio model".into();
     }
     describe(content_type)
 }

@@ -23,7 +23,8 @@ pub enum Kind {
     Archive,
     /// Installers and app bundles (.deb, .rpm, .AppImage, .flatpakref, .exe…).
     Package,
-    /// 3D models (glTF, OBJ, STL, FBX).
+    /// 3D models (glTF, OBJ, STL, FBX, Blender, 3MF, AMF, PLY, OFF,
+    /// COLLADA, 3DS, X3D, VRML, USD).
     Model,
     Unsupported,
 }

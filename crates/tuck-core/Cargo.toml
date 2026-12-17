@@ -26,6 +26,8 @@ memchr = "2.8.3"
 png = "0.18.1"
 pulldown-cmark = "0.13.6"
 rayon = "1.12.0"
+# The XML 3D formats (3MF, AMF, COLLADA, X3D)
+roxmltree = "0.20.0"
 serde.workspace = true
 serde_json.workspace = true
 sevenz-rust2 = { version = "0.24.2", features = ["zstd", "deflate"] }

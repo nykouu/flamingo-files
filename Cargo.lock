@@ -3365,6 +3365,7 @@ dependencies = [
  "pulldown-cmark",
  "rayon",
  "resvg",
+ "roxmltree 0.20.0",
  "serde",
  "serde_json",
  "sevenz-rust2",

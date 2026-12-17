@@ -73,20 +73,34 @@ fn start() -> Service {
                         }
                     };
                     let (key, mime) = job;
-                    let out = match thumbs.get(&key.0, &mime, key.2) {
+                    // 3D models: drawn by the model viewer first, as a
+                    // system thumbnailer that claims one (a .3ds as an
+                    // image) may only give back a generic picture; one
+                    // already made here is kept
+                    let own = if tuck_core::model3d::is_model(&key.0, &mime) {
+                        let ours = |p: &PathBuf| {
+                            tuck_core::thumbs::png_text(p)
+                                .and_then(|t| t.get("Software").map(|s| s.starts_with("Flamingo Files")))
+                                .unwrap_or(false)
+                        };
+                        thumbs.lookup(&key.0, key.2).filter(ours).or_else(|| {
+                            tuck_core::model3d::thumbnail(&key.0, key.2.pixels())
+                                .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok())
+                        })
+                    } else {
+                        None
+                    };
+                    let out = match own.map_or_else(|| thumbs.get(&key.0, &mime, key.2), Outcome::Ready) {
                         Outcome::Ready(p) => Some(p),
                         // The system PDF thumbnailer is missing or broken:
                         // draw page 1 ourselves with Poppler.
                         _ if mime == "application/pdf" => crate::pdf::first_page_rgba(&key.0, key.2.pixels())
                             .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok()),
-                        // 3D models: drawn by the model viewer addon.
                         // AppImages: their own icon (.DirIcon), read out
                         _ if is_appimage(&mime) => appimage_icon(&key.0, key.2.pixels())
                             .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok()),
                         // games: the icon their menus show (a DS's, a PSP's…)
                         _ if tuck_core::rom::may_have_icon(&key.0) => tuck_core::rom::icon(&key.0, key.2.pixels())
-                            .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok()),
-                        _ if tuck_core::model3d::is_model(&key.0, &mime) => tuck_core::model3d::thumbnail(&key.0, key.2.pixels())
                             .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok()),
                         _ => None,
                     };
