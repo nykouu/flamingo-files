@@ -173,8 +173,9 @@ pub fn hidden_in(text: &str) -> Vec<String> {
 
 /// Service menus that install themselves in every file's menu without being
 /// asked for, left out until Dolphin's settings (kservicemenurc) or Flamingo
-/// Files' own say `true`: the Claude app's "Send to Claude".
-const HIDDEN_AT_FIRST: &[&str] = &["sendToClaude"];
+/// Files' own say `true`: the Claude app's "Send to Claude" and "Open in
+/// Claude Code", and "Open Ghostty Here" (Open in Terminal does it already).
+const HIDDEN_AT_FIRST: &[&str] = &["sendToClaude", "openInClaudeCode", "RunGhosttyDir"];
 
 /// The actions hidden by Dolphin's settings or Flamingo Files' own
 fn hidden() -> std::collections::HashSet<String> {
@@ -329,9 +330,12 @@ mod tests {
 
     #[test]
     fn hidden_actions() {
-        let t = "[Show]\nopenInClaudeCode=false\nfilelight=true\n\n[Other]\nx=false\n";
-        assert_eq!(hidden_in(t), vec!["openInClaudeCode".to_string()]);
-        assert!(hidden_by(&[t.into()]).contains("sendToClaude"));
+        let t = "[Show]\nkonsolerun=false\nfilelight=true\n\n[Other]\nx=false\n";
+        assert_eq!(hidden_in(t), vec!["konsolerun".to_string()]);
+        for id in ["konsolerun", "sendToClaude", "openInClaudeCode", "RunGhosttyDir"] {
+            assert!(hidden_by(&[t.into()]).contains(id), "{id}");
+        }
+        assert!(!hidden_by(&[t.into()]).contains("filelight"));
         assert!(!hidden_by(&[t.into(), "[Show]\nsendToClaude=true\n".into()]).contains("sendToClaude"));
     }
 
