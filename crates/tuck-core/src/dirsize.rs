@@ -60,6 +60,13 @@ const VIRTUAL: &[&str] = &[
     "nsfs",
 ];
 
+/// Is a GVfs mount a server's? (A phone, a camera, an opened archive or an
+/// audio disc is one of GVfs's too, and none of these.)
+pub fn is_network_uri(uri: &str) -> bool {
+    let scheme = uri.split(':').next().unwrap_or("");
+    !matches!(scheme, "" | "file" | "mtp" | "gphoto2" | "afc" | "archive" | "cdda" | "burn" | "admin" | "trash" | "recent" | "computer")
+}
+
 /// (mount point, type) of each mount, from a mounts table's text
 pub fn parse_mounts(table: &str) -> Vec<(PathBuf, String)> {
     table
@@ -134,6 +141,16 @@ mod tests {
         assert_eq!(place_in(Path::new("/mnt/my share/docs"), &m), Place::Network);
         assert_eq!(place_in(Path::new("/mnt/nfs"), &m), Place::Network);
         assert_eq!(place_in(Path::new("/run/user/1000/gvfs/smb-share:server=nas,share=x"), &m), Place::Network);
+    }
+
+    #[test]
+    fn network_uris() {
+        for u in ["smb://nas/share", "nfs://nas/x", "sftp://me@host/", "davs://host/dav", "google-drive://a@b/"] {
+            assert!(is_network_uri(u), "{u}");
+        }
+        for u in ["mtp://phone/", "gphoto2://camera/", "archive://x/", "file:///mnt"] {
+            assert!(!is_network_uri(u), "{u}");
+        }
     }
 
     #[test]

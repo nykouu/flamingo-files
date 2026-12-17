@@ -258,6 +258,8 @@ pub struct AppSettings {
     /// …folders on network shares too (slow: every file is asked for over
     /// the network)
     pub network_folder_sizes: bool,
+    /// The sidebar shows the network shares that are mounted
+    pub show_network_mounts: bool,
     /// Sidebar sections folded away (by id: "favourites", "drives", …).
     pub sidebar_collapsed: Vec<String>,
     /// Addon switches by id (see `addons`); missing = the addon's default.
@@ -284,6 +286,7 @@ impl Default for AppSettings {
             restore_directory: false,
             folder_sizes: true,
             network_folder_sizes: false,
+            show_network_mounts: true,
             sidebar_collapsed: Vec::new(),
             addons: Default::default(),
         }

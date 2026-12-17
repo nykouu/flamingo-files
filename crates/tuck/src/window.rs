@@ -739,6 +739,11 @@ impl Window {
         WINDOWS.with(|list| list.borrow().iter().for_each(|w| w.sync_info()));
     }
 
+    pub fn rebuild_sidebars() {
+        let all: Vec<_> = WINDOWS.with(|list| list.borrow().iter().map(|w| w.0.sidebar.clone()).collect());
+        all.iter().for_each(|s| s.rebuild_public());
+    }
+
     pub fn refresh_all_icons() {
         WINDOWS.with(|list| {
             for w in list.borrow().iter() {

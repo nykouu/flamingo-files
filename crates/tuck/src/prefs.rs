@@ -61,6 +61,19 @@ fn general_page() -> adw::PreferencesPage {
         theme_ui::update_quiet(move |s| s.restore_directory = on);
     });
     start.add(&restore);
+    let sidebar = adw::PreferencesGroup::builder().title("Sidebar").build();
+    page.add(&sidebar);
+    let shares = adw::SwitchRow::builder()
+        .title("Show Mounted Network Drives")
+        .subtitle("List connected network shares with the drives. When off, they stay mounted, and bookmarks to them stay in the sidebar")
+        .active(s.show_network_mounts)
+        .build();
+    shares.connect_active_notify(|r| {
+        let on = r.is_active();
+        theme_ui::update_quiet(move |s| s.show_network_mounts = on);
+        crate::window::Window::rebuild_sidebars();
+    });
+    sidebar.add(&shares);
     let sizes = adw::PreferencesGroup::builder().title("Folder Sizes").build();
     page.add(&sizes);
     let measure = adw::SwitchRow::builder()

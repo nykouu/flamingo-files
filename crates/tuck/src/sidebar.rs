@@ -47,7 +47,7 @@ pub struct Inner {
     bookmark_rows: RefCell<Vec<(gtk::ListBoxRow, String)>>,
     /// Rows that are drives, with their block device (/dev/…) and name:
     /// their menu opens them in Disks or renames them.
-    drive_rows: RefCell<Vec<(gtk::ListBoxRow, String, String)>>,
+    drive_rows: RefCell<Vec<DriveRow>>,
     bookmarks_monitor: RefCell<Option<gio::FileMonitor>>,
     tags: RefCell<Vec<String>>,
     current: RefCell<Option<gio::File>>,
@@ -60,6 +60,17 @@ pub struct Inner {
     dragged: RefCell<Option<String>>,
     drop_mark: RefCell<Option<gtk::ListBoxRow>>,
     building: RefCell<String>,
+}
+
+/// A drive's or a connected server's row, for its menu
+#[derive(Clone)]
+struct DriveRow {
+    row: gtk::ListBoxRow,
+    name: String,
+    /// "/dev/…", when it has one
+    device: Option<String>,
+    /// What "Unmount" unmounts, when it can be
+    mount: Option<gio::Mount>,
 }
 
 #[derive(Clone)]
@@ -248,20 +259,37 @@ impl Sidebar {
         pop.popup();
     }
 
-    /// A drive's menu: open it in Disks (GNOME Disks, when installed) and
+    /// A drive's menu: open it in Disks (GNOME Disks, when installed),
     /// rename it (its file system's label, through UDisks, as Disks does)
-    fn drive_menu(&self, row: &gtk::ListBoxRow, device: String, name: String) -> gtk::Popover {
+    /// and unmount it. A server connected to has only the last.
+    fn drive_menu(&self, drive: DriveRow) -> Option<gtk::Popover> {
+        let DriveRow { row, name, device, mount } = drive;
+        if device.is_none() && mount.is_none() {
+            return None;
+        }
+        let row = &row;
+        let has_device = device.is_some();
+        let device = device.unwrap_or_default();
         let pop = gtk::Popover::builder().has_arrow(true).build();
         let b = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).build();
         let disks = glib::find_program_in_path("gnome-disks");
-        let open = gtk::Button::builder().label("Open in Disks").css_classes(["flat"]).visible(disks.is_some()).build();
-        let rename = gtk::Button::builder().label("Rename…").css_classes(["flat"]).build();
-        for w in [&open, &rename] {
+        let open = gtk::Button::builder().label("Open in Disks").css_classes(["flat"]).visible(has_device && disks.is_some()).build();
+        let rename = gtk::Button::builder().label("Rename…").css_classes(["flat"]).visible(has_device).build();
+        let unmount = gtk::Button::builder().label("Unmount").css_classes(["flat"]).visible(mount.is_some()).build();
+        for w in [&open, &rename, &unmount] {
             w.child().and_downcast::<gtk::Label>().inspect(|l| l.set_xalign(0.0));
             b.append(w);
         }
         pop.set_child(Some(&b));
         pop.set_parent(row);
+        let weak = Rc::downgrade(&self.0);
+        let p2 = pop.clone();
+        unmount.connect_clicked(move |_| {
+            p2.popdown();
+            if let (Some(i), Some(m)) = (weak.upgrade(), mount.clone()) {
+                Sidebar(i).unmount(m);
+            }
+        });
         let weak = Rc::downgrade(&self.0);
         let (p2, d2) = (pop.clone(), device.clone());
         open.connect_clicked(move |_| {
@@ -327,7 +355,18 @@ impl Sidebar {
             glib::idle_add_local_once(move || p.unparent());
         });
         pop.popup();
-        pop
+        Some(pop)
+    }
+
+    /// The menu of a bookmark's, a drive's or a server's row
+    fn row_menu(&self, row: &gtk::ListBoxRow) -> bool {
+        let uri = self.0.bookmark_rows.borrow().iter().find(|(r, _)| r == row).map(|(_, u)| u.clone());
+        if let Some(u) = uri {
+            self.bookmark_menu(row, u);
+            return true;
+        }
+        let drive = self.0.drive_rows.borrow().iter().find(|d| d.row == *row).cloned();
+        drive.and_then(|d| self.drive_menu(d)).is_some()
     }
 
     /// For scripted test runs: press the drive called `name`, not mounted yet
@@ -341,8 +380,8 @@ impl Sidebar {
 
     /// Opens the menu of the drive called `name` (test steps)
     pub fn open_drive_menu(&self, name: &str) -> Option<gtk::Popover> {
-        let found = self.0.drive_rows.borrow().iter().find(|(_, _, n)| n == name).cloned();
-        found.map(|(row, device, name)| self.drive_menu(&row, device, name))
+        let found = self.0.drive_rows.borrow().iter().find(|d| d.name == name).cloned();
+        found.and_then(|d| self.drive_menu(d))
     }
 
     pub fn connect_tag(&self, f: impl Fn(String) + 'static) {
@@ -401,23 +440,24 @@ impl Sidebar {
         let r = refresh;
         self.0.monitor.connect_volume_removed(move |_, _| r());
         // Right-click a bookmark to rename or remove it, a drive to open it
-        // in Disks or rename it.
+        // in Disks, rename or unmount it (or the Menu key, or Shift+F10).
         let click = gtk::GestureClick::builder().button(3).build();
         let weak = Rc::downgrade(&self.0);
         click.connect_pressed(move |_, _, _, y| {
             let Some(i) = weak.upgrade() else { return };
             let Some(row) = i.list.row_at_y(y as i32) else { return };
-            let uri = i.bookmark_rows.borrow().iter().find(|(r, _)| *r == row).map(|(_, u)| u.clone());
-            if let Some(u) = uri {
-                Sidebar(i).bookmark_menu(&row, u);
-                return;
-            }
-            let drive = i.drive_rows.borrow().iter().find(|(r, _, _)| *r == row).map(|(_, d, n)| (d.clone(), n.clone()));
-            if let Some((device, name)) = drive {
-                Sidebar(i).drive_menu(&row, device, name);
-            }
+            Sidebar(i).row_menu(&row);
         });
         self.0.list.add_controller(click);
+        let keys = gtk::EventControllerKey::new();
+        let weak = Rc::downgrade(&self.0);
+        keys.connect_key_pressed(move |_, key, _, state| {
+            let menu = key == gtk::gdk::Key::Menu || (key == gtk::gdk::Key::F10 && state.contains(gtk::gdk::ModifierType::SHIFT_MASK));
+            let Some(i) = weak.upgrade().filter(|_| menu) else { return glib::Propagation::Proceed };
+            let row = i.list.focus_child().and_downcast::<gtk::ListBoxRow>();
+            if row.is_some_and(|r| Sidebar(i).row_menu(&r)) { glib::Propagation::Stop } else { glib::Propagation::Proceed }
+        });
+        self.0.list.add_controller(keys);
         // Drop files on a place to copy/move them there; drop folders
         // elsewhere in the list to add them to Places.
         let drop = gtk::DropTarget::new(gtk::gdk::FileList::static_type(), gtk::gdk::DragAction::COPY | gtk::gdk::DragAction::MOVE);
@@ -701,10 +741,10 @@ impl Sidebar {
         self.section("places");
         let dirs = UserDirs::load();
         let home = tuck_core::paths::home();
-        self.place(&mut rows, "Home", user_dir_icon(UserDir::Home), Target::File(gio::File::for_path(&home)), None);
-        self.place(&mut rows, "Recent", "tuck-recent-symbolic", Target::File(gio::File::for_uri("recent:///")), None);
-        self.place(&mut rows, "Trash", "tuck-trash-symbolic", Target::File(gio::File::for_uri("trash:///")), None);
-        self.place(&mut rows, "Network", "tuck-server-symbolic", Target::File(gio::File::for_uri("network:///")), None);
+        self.place(&mut rows, "Home", user_dir_icon(UserDir::Home), Target::File(gio::File::for_path(&home)));
+        self.place(&mut rows, "Recent", "tuck-recent-symbolic", Target::File(gio::File::for_uri("recent:///")));
+        self.place(&mut rows, "Trash", "tuck-trash-symbolic", Target::File(gio::File::for_uri("trash:///")));
+        self.place(&mut rows, "Network", "tuck-server-symbolic", Target::File(gio::File::for_uri("network:///")));
 
         // The bookmarks (GTK's bookmarks file, shared with other apps)
         self.section("bookmarks");
@@ -720,7 +760,7 @@ impl Sidebar {
             // its symbol, or its picture)
             let own = file.path().and_then(|p| crate::foldericons_ui::sidebar_icon(&p));
             let at = rows.len();
-            self.place(&mut rows, &label, icon, Target::File(file), None);
+            self.place(&mut rows, &label, icon, Target::File(file));
             if let (Some(own), Some((row, _))) = (own, rows.get(at))
                 && let Some(img) = row.child().and_then(|b| b.first_child()).and_downcast::<gtk::Image>()
             {
@@ -733,7 +773,7 @@ impl Sidebar {
             }
         }
         *self.0.bookmark_rows.borrow_mut() = bookmark_rows;
-        self.place(&mut rows, "New bookmark", "bookmark-new-symbolic", Target::NewBookmark, None);
+        self.place(&mut rows, "New bookmark", "bookmark-new-symbolic", Target::NewBookmark);
         if let Some((row, _)) = rows.last() {
             row.set_visible(false);
             row.set_selectable(false);
@@ -746,15 +786,21 @@ impl Sidebar {
         // /home, a data disk: GIO hides those), then GIO's local mounts and
         // drives that aren't mounted yet, then the servers connected to.
         self.section("drives");
-        let mut drive_rows = Vec::new();
-        let note_drive = |rows: &Vec<(gtk::ListBoxRow, Option<Target>)>, drive_rows: &mut Vec<(gtk::ListBoxRow, String, String)>, device: Option<String>, name: &str| {
-            if let (Some((row, _)), Some(d)) = (rows.last(), device.filter(|d| d.starts_with("/dev/"))) {
-                drive_rows.push((row.clone(), d, name.to_string()));
+        let show_network = crate::theme_ui::settings().show_network_mounts;
+        let mut drive_rows: Vec<DriveRow> = Vec::new();
+        let note_drive = |rows: &Vec<(gtk::ListBoxRow, Option<Target>)>, drive_rows: &mut Vec<DriveRow>, device: Option<String>, name: &str, mount: Option<gio::Mount>| {
+            if let Some((row, _)) = rows.last() {
+                drive_rows.push(DriveRow {
+                    row: row.clone(),
+                    name: name.to_string(),
+                    device: device.filter(|d| d.starts_with("/dev/")),
+                    mount: mount.filter(|m| m.can_unmount() || m.can_eject()),
+                });
             }
         };
         let root = gio::File::for_path("/");
-        self.place_drive(&mut rows, "Computer", "tuck-drive-symbolic", Target::File(root.clone()), None, Some(root), None);
-        note_drive(&rows, &mut drive_rows, device_of_mount(std::path::Path::new("/")), "Computer");
+        self.place_drive(&mut rows, "Computer", "tuck-drive-symbolic", Target::File(root.clone()), Some(root), None);
+        note_drive(&rows, &mut drive_rows, device_of_mount(std::path::Path::new("/")), "Computer", None);
         let mut shown: Vec<std::path::PathBuf> = vec!["/".into()];
         for p in tuck_core::drives::list() {
             let name = if home.starts_with(&p.mount) {
@@ -763,8 +809,8 @@ impl Sidebar {
                 p.mount.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.mount.display().to_string())
             };
             let f = gio::File::for_path(&p.mount);
-            self.place_drive(&mut rows, &name, "tuck-drive-symbolic", Target::File(f.clone()), None, Some(f), None);
-            note_drive(&rows, &mut drive_rows, Some(p.device.clone()), &name);
+            self.place_drive(&mut rows, &name, "tuck-drive-symbolic", Target::File(f.clone()), Some(f), None);
+            note_drive(&rows, &mut drive_rows, Some(p.device.clone()), &name, None);
             shown.push(p.mount);
         }
         let mut network: Vec<(String, String, gio::File, gio::Mount)> = Vec::new();
@@ -777,14 +823,17 @@ impl Sidebar {
             let local = root.path().filter(|p| !p.to_string_lossy().contains("/gvfs/"));
             match local {
                 Some(p) if shown.contains(&p) => continue,
+                // (a share mounted as a folder: fstab's NFS or SMB)
+                Some(p) if !show_network && tuck_core::dirsize::place(&p) == tuck_core::dirsize::Place::Network => continue,
                 Some(p) => {
                     let icon = icon_name(&m.symbolic_icon()).unwrap_or_else(|| "tuck-removable-symbolic".into());
                     let device = m.volume().and_then(|v| v.identifier("unix-device")).map(|d| d.to_string())
                         .or_else(|| device_of_mount(&p));
-                    self.place_drive(&mut rows, &name, &icon, Target::File(root.clone()), Some(m), Some(root), None);
-                    note_drive(&rows, &mut drive_rows, device, &name);
+                    self.place_drive(&mut rows, &name, &icon, Target::File(root.clone()), Some(root), None);
+                    note_drive(&rows, &mut drive_rows, device, &name, Some(m));
                     shown.push(p);
                 }
+                None if !show_network && tuck_core::dirsize::is_network_uri(&root.uri()) => continue,
                 None => {
                     let icon = icon_name(&m.symbolic_icon()).unwrap_or_else(|| "tuck-server-symbolic".into());
                     network.push((name, icon, root, m));
@@ -796,20 +845,21 @@ impl Sidebar {
                 continue;
             }
             let icon = icon_name(&v.symbolic_icon()).unwrap_or_else(|| "tuck-drive-symbolic".into());
-            self.place_drive(&mut rows, &v.name(), &icon, Target::Volume(v.clone()), None, None, Some("Not mounted"));
-            note_drive(&rows, &mut drive_rows, v.identifier("unix-device").map(|d| d.to_string()), &v.name());
+            self.place_drive(&mut rows, &v.name(), &icon, Target::Volume(v.clone()), None, Some("Not mounted"));
+            note_drive(&rows, &mut drive_rows, v.identifier("unix-device").map(|d| d.to_string()), &v.name(), None);
         }
-        *self.0.drive_rows.borrow_mut() = drive_rows;
         for (name, icon, root, m) in network {
             let name = server_name(&root).unwrap_or(name);
-            self.place(&mut rows, &name, &icon, Target::File(root), Some(m));
+            self.place(&mut rows, &name, &icon, Target::File(root));
+            note_drive(&rows, &mut drive_rows, None, &name, Some(m));
         }
+        *self.0.drive_rows.borrow_mut() = drive_rows;
 
         let tags = self.0.tags.borrow().clone();
         if !tags.is_empty() {
             self.section("tags");
             for t in tags {
-                self.place(&mut rows, &t, "tuck-tag-symbolic", Target::Tag(t.clone()), None);
+                self.place(&mut rows, &t, "tuck-tag-symbolic", Target::Tag(t.clone()));
             }
         }
 
@@ -852,9 +902,8 @@ impl Sidebar {
         label: &str,
         icon: &str,
         target: Target,
-        mount: Option<gio::Mount>,
     ) {
-        self.place_drive(rows, label, icon, target, mount, None, None);
+        self.place_drive(rows, label, icon, target, None, None);
     }
 
     /// A row; with `usage`, a drive row that also shows how full it is.
@@ -865,7 +914,6 @@ impl Sidebar {
         label: &str,
         icon: &str,
         target: Target,
-        mount: Option<gio::Mount>,
         usage: Option<gio::File>,
         note: Option<&str>,
     ) {
@@ -896,22 +944,6 @@ impl Sidebar {
                 }
                 None => b.append(&name),
             },
-        }
-        if let Some(m) = mount.filter(|m| m.can_unmount() || m.can_eject()) {
-            let eject = gtk::Button::builder()
-                .icon_name("tuck-eject-symbolic")
-                .tooltip_text(format!("Unmount {label}"))
-                .css_classes(["flat", "circular", "eject"])
-                .valign(gtk::Align::Center)
-                .build();
-            eject.update_property(&[gtk::accessible::Property::Label(&format!("Unmount {label}"))]);
-            let weak = Rc::downgrade(&self.0);
-            eject.connect_clicked(move |_| {
-                if let Some(inner) = weak.upgrade() {
-                    Sidebar(inner).unmount(m.clone());
-                }
-            });
-            b.append(&eject);
         }
         let row = gtk::ListBoxRow::builder().child(&b).tooltip_text(label).build();
         row.update_property(&[gtk::accessible::Property::Label(label)]);
