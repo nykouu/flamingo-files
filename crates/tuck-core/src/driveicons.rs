@@ -1,14 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! A drive's own symbol in the sidebar (its menu's Change Icon…), kept in
-//! Flamingo Files' drive-icons.json. A drive is known by its file system's
-//! UUID, so the symbol follows it to another port or another /dev name; a
-//! drive without one by where it is mounted, a server by its address.
+//! A drive's own look (its Properties › Customization): a symbolic icon,
+//! or a picture, in place of its icon in the sidebar and in Preferences ›
+//! Storage. Kept in Flamingo Files' drive-icons.json: a symbol by its icon
+//! name, a picture by the path of its copy in drive-images/ (so moving or
+//! deleting the original does not lose it). A drive is known by its file
+//! system's UUID, so its look follows it to another port or another /dev
+//! name; a drive without one by where it is mounted, a server by its
+//! address.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 fn file() -> PathBuf {
     crate::paths::config_dir().join("drive-icons.json")
+}
+
+fn images_dir() -> PathBuf {
+    crate::paths::config_dir().join("drive-images")
+}
+
+/// Whether a kept look is a picture (a path), not an icon name
+pub fn is_image(look: &str) -> bool {
+    look.starts_with('/')
 }
 
 /// Every drive's symbol, by key
@@ -25,8 +38,33 @@ pub fn set(key: &str, icon: Option<&str>) -> std::io::Result<()> {
     set_in(&file(), key, icon)
 }
 
+/// Puts a picture in place of a drive's icon: `picture` is copied, and the
+/// copy is what is kept
+pub fn set_image(key: &str, picture: &Path) -> std::io::Result<PathBuf> {
+    set_image_in(&file(), &images_dir(), key, picture)
+}
+
+fn set_image_in(f: &Path, dir: &Path, key: &str, picture: &Path) -> std::io::Result<PathBuf> {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    key.hash(&mut h);
+    std::time::SystemTime::now().hash(&mut h);
+    let ext = picture.extension().and_then(|e| e.to_str()).unwrap_or("png").to_ascii_lowercase();
+    std::fs::create_dir_all(dir)?;
+    let copy = dir.join(format!("{:016x}.{ext}", h.finish()));
+    std::fs::copy(picture, &copy)?;
+    set_in(f, key, Some(&copy.to_string_lossy()))?;
+    Ok(copy)
+}
+
 fn set_in(f: &Path, key: &str, icon: Option<&str>) -> std::io::Result<()> {
     let mut all = load_from(f);
+    // (a picture it had goes, when it was a copy kept here)
+    if let Some(old) = all.get(key).filter(|o| is_image(o) && Some(o.as_str()) != icon)
+        && Path::new(old).parent().and_then(|p| p.file_name()) == Some(std::ffi::OsStr::new("drive-images"))
+    {
+        let _ = std::fs::remove_file(old);
+    }
     match icon {
         Some(i) => all.insert(key.to_string(), i.to_string()),
         None => all.remove(key),
@@ -82,5 +120,14 @@ mod tests {
         let all = load_from(&f);
         assert_eq!(all.len(), 1);
         assert_eq!(all["uuid:AB-12"], "tabler-device-gamepad-symbolic");
+
+        // a picture: copied, and its copy goes when it is replaced
+        let pic = d.path().join("me.png");
+        std::fs::write(&pic, b"png").unwrap();
+        let imgs = d.path().join("cfg").join("drive-images");
+        let copy = set_image_in(&f, &imgs, "uuid:AB-12", &pic).unwrap();
+        assert!(copy.is_file() && is_image(&load_from(&f)["uuid:AB-12"]));
+        set_in(&f, "uuid:AB-12", Some("tabler-database-symbolic")).unwrap();
+        assert!(!copy.exists() && !is_image(&load_from(&f)["uuid:AB-12"]));
     }
 }

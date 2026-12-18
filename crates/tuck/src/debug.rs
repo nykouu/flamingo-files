@@ -130,6 +130,15 @@ fn step_once(app: &adw::Application, s: &str) {
         }
         return;
     }
+    // drive-props:Name opens that drive's Properties
+    if let Some(name) = s.strip_prefix("drive-props:") {
+        if let Some(w) = win.as_ref().and_then(crate::window::Window::find)
+            && !w.sidebar().open_drive_props(name)
+        {
+            eprintln!("drive-props: no drive called {name:?}");
+        }
+        return;
+    }
     // mount-drive:Name presses a drive that is not mounted
     if let Some(name) = s.strip_prefix("mount-drive:") {
         if let Some(w) = win.as_ref().and_then(crate::window::Window::find)

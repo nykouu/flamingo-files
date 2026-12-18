@@ -67,7 +67,7 @@ Flamingo Files keeps Tuck's features and changes how it looks and fits in:
 - Bookmarks, network shares (SFTP, SMB, FTP, WebDAV), mounting and ejecting drives
 - **Cleaner:** free space by clearing caches that are safe to delete; it never touches your files
 - How full each drive is, in the sidebar and in Preferences › Storage
-- A symbol of your choice for any drive or server (right-click it › Change Icon…), kept by the drive's UUID so it follows the drive to another port
+- Properties for drives and servers (right-click one in the sidebar): where it is mounted, its device, UUID, file system and free space, and a symbol or picture of your choice in place of its icon, kept by the drive's UUID so it follows the drive to another port
 
 **Built-in tools** (each appears when the program it uses is installed)
 - **Convert Images:** right-click images, or a folder, › Convert Images to WebP, AVIF, JPEG or PNG. Uses ImageMagick.

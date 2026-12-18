@@ -16,7 +16,7 @@ struct Drive {
 }
 
 /// The system drive, the home drive if it's separate, and every mount,
-/// each with the symbol chosen for it in the sidebar, if any.
+/// each with the look chosen in its Properties, if any.
 fn drives() -> Vec<Drive> {
     let chosen = tuck_core::driveicons::load();
     let icon_for = |key: Option<String>, own: String| key.and_then(|k| chosen.get(&k).cloned()).unwrap_or(own);
@@ -119,7 +119,7 @@ fn drive_group(d: Drive) -> adw::PreferencesGroup {
     let percent = gtk::Label::builder().xalign(1.0).css_classes(["title-3", "numeric"]).build();
     let summary = gtk::Label::builder().xalign(0.0).hexpand(true).css_classes(["heading"]).label("Measuring…").build();
     let top = gtk::Box::builder().spacing(10).build();
-    top.append(&gtk::Image::builder().icon_name(&d.icon).pixel_size(24).build());
+    top.append(&gtk::Image::builder().gicon(&crate::properties::drive_gicon(Some(&d.icon), "tuck-drive-symbolic")).pixel_size(24).build());
     top.append(&summary);
     top.append(&percent);
     let facts = gtk::Grid::builder().column_spacing(24).row_spacing(4).build();

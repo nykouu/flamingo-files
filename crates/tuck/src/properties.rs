@@ -98,20 +98,7 @@ pub fn show(parent: &gtk::Widget, items: &[FileItem]) {
         let drive = adw::PreferencesGroup::builder().title("Drive").build();
         let r = row(&drive, "Free Space", "…");
         page.add(&drive);
-        let f = gio::File::for_path(&probe);
-        glib::MainContext::default().spawn_local(async move {
-            if let Ok(info) = f.query_filesystem_info_future("filesystem::size,filesystem::free,filesystem::type", glib::Priority::LOW).await {
-                let size = info.attribute_uint64("filesystem::size");
-                let free = info.attribute_uint64("filesystem::free");
-                let fs = info.attribute_string("filesystem::type").map(|s| s.to_string()).unwrap_or_default();
-                r.set_subtitle(&format!("{} free of {}{}", format::size(free), format::size(size), if fs.is_empty() { String::new() } else { format!(" · {fs}") }));
-                let bar = gtk::LevelBar::builder().value(if size > 0 { (size - free) as f64 / size as f64 } else { 0.0 }).width_request(90).valign(gtk::Align::Center).css_classes(["storage-bar"]).build();
-                bar.remove_offset_value(Some(gtk::LEVEL_BAR_OFFSET_LOW));
-                bar.remove_offset_value(Some(gtk::LEVEL_BAR_OFFSET_HIGH));
-                bar.remove_offset_value(Some(gtk::LEVEL_BAR_OFFSET_FULL));
-                r.add_suffix(&bar);
-            }
-        });
+        free_space_into(&r, gio::File::for_path(&probe), None);
     }
 
     // Customization: a folder's symbol, drawn over its icon in every view
@@ -130,6 +117,219 @@ pub fn show(parent: &gtk::Widget, items: &[FileItem]) {
             }
 
     dialog.present(Some(parent));
+}
+
+/// Fills a "Free Space" row: how much is free of how much (and the file
+/// system, or with `fs_row` there instead), with a bar of how full it is
+fn free_space_into(r: &adw::ActionRow, f: gio::File, fs_row: Option<adw::ActionRow>) {
+    let r = r.clone();
+    glib::MainContext::default().spawn_local(async move {
+        let Ok(info) = f.query_filesystem_info_future("filesystem::size,filesystem::free,filesystem::type", glib::Priority::LOW).await else {
+            r.set_subtitle("Unknown");
+            return;
+        };
+        let size = info.attribute_uint64("filesystem::size");
+        let free = info.attribute_uint64("filesystem::free");
+        let fs = info.attribute_string("filesystem::type").map(|s| s.to_string()).unwrap_or_default();
+        let inline = if fs.is_empty() || fs_row.is_some() { String::new() } else { format!(" · {fs}") };
+        if let Some(fr) = &fs_row {
+            fr.set_subtitle(if fs.is_empty() { "Unknown" } else { &fs });
+        }
+        r.set_subtitle(&format!("{} free of {}{inline}", format::size(free), format::size(size)));
+        let bar = gtk::LevelBar::builder().value(if size > 0 { (size - free) as f64 / size as f64 } else { 0.0 }).width_request(90).valign(gtk::Align::Center).css_classes(["storage-bar"]).build();
+        bar.remove_offset_value(Some(gtk::LEVEL_BAR_OFFSET_LOW));
+        bar.remove_offset_value(Some(gtk::LEVEL_BAR_OFFSET_HIGH));
+        bar.remove_offset_value(Some(gtk::LEVEL_BAR_OFFSET_FULL));
+        r.add_suffix(&bar);
+    });
+}
+
+/// What a drive's Properties shows (from the sidebar's row)
+pub struct DriveProps {
+    pub name: String,
+    /// Its own icon's name, shown when no look was chosen
+    pub own_icon: String,
+    /// What its look is kept by (tuck_core::driveicons)
+    pub key: Option<String>,
+    /// "/dev/…"
+    pub device: Option<String>,
+    /// Where it is, when it is mounted
+    pub root: Option<gio::File>,
+}
+
+/// A drive's icon: the look chosen for it (a symbol or a picture), else
+/// `own`
+pub fn drive_gicon(look: Option<&str>, own: &str) -> gio::Icon {
+    match look {
+        Some(l) if tuck_core::driveicons::is_image(l) && std::path::Path::new(l).is_file() => {
+            gio::FileIcon::new(&gio::File::for_path(l)).upcast()
+        }
+        Some(l) if !tuck_core::driveicons::is_image(l) => gio::ThemedIcon::new(l).upcast(),
+        _ => gio::ThemedIcon::new(own).upcast(),
+    }
+}
+
+/// A drive's Properties: what and where it is, how full, and its look
+/// (Customization), as a folder's has. `changed` runs when the look does.
+pub fn show_drive(parent: &gtk::Widget, d: DriveProps, changed: impl Fn() + 'static) {
+    let dialog = adw::PreferencesDialog::builder().title("Properties").search_enabled(false).content_width(440).build();
+    let page = adw::PreferencesPage::new();
+    dialog.add(&page);
+    let look = || d.key.as_ref().and_then(|k| tuck_core::driveicons::load().get(k).cloned());
+
+    let head = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).margin_bottom(6).build();
+    let icon = gtk::Image::builder().gicon(&drive_gicon(look().as_deref(), &d.own_icon)).pixel_size(96).build();
+    let local = d.root.as_ref().and_then(|r| r.path());
+    let kind = match (&d.root, &local) {
+        (None, _) => "Drive, not mounted",
+        (Some(_), None) => "Network share",
+        (Some(_), Some(_)) if d.device.is_some() => "Drive",
+        _ => "Mounted folder",
+    };
+    head.append(&icon);
+    head.append(&gtk::Label::builder().label(&d.name).wrap(true).justify(gtk::Justification::Center).css_classes(["title-2"]).build());
+    head.append(&gtk::Label::builder().label(kind).css_classes(["dim-label"]).build());
+    let head_group = adw::PreferencesGroup::new();
+    head_group.add(&head);
+    page.add(&head_group);
+
+    let general = adw::PreferencesGroup::builder().title("General").build();
+    page.add(&general);
+    if let Some(root) = &d.root {
+        let (title, value) = match &local {
+            Some(p) => ("Mounted At", p.display().to_string()),
+            None => ("Address", crate::address::text(root)),
+        };
+        let r = row(&general, title, &value);
+        let open = gtk::Button::builder()
+            .icon_name("tuck-open-folder-symbolic")
+            .tooltip_text("Open")
+            .valign(gtk::Align::Center)
+            .css_classes(["flat"])
+            .build();
+        open.update_property(&[gtk::accessible::Property::Label("Open")]);
+        let (f, dlg) = (root.clone(), dialog.clone());
+        open.connect_clicked(move |b| {
+            let launcher = gtk::FileLauncher::new(Some(&f));
+            launcher.launch(b.root().and_downcast_ref::<gtk::Window>(), gio::Cancellable::NONE, |_| {});
+            dlg.close();
+        });
+        r.add_suffix(&open);
+    }
+    if let Some(dev) = &d.device {
+        row(&general, "Device", dev);
+    }
+    if let Some(uuid) = d.key.as_deref().and_then(|k| k.strip_prefix("uuid:")) {
+        row(&general, "UUID", uuid);
+    }
+    match &d.root {
+        Some(root) => {
+            let fs = row(&general, "File System", "…");
+            let space = adw::PreferencesGroup::builder().title("Space").build();
+            page.add(&space);
+            let free = row(&space, "Free Space", "…");
+            free_space_into(&free, root.clone(), Some(fs));
+        }
+        None => {
+            row(&general, "Status", "Not mounted");
+        }
+    }
+
+    if let Some(key) = d.key.clone() {
+        page.add(&drive_customization(&dialog, key, &icon, d.own_icon.clone(), std::rc::Rc::new(changed)));
+    }
+    dialog.present(Some(parent));
+}
+
+/// A drive's Customization: a Symbol or an Image in place of its icon, in
+/// the sidebar and Preferences › Storage; choosing one replaces the other
+fn drive_customization(dialog: &adw::PreferencesDialog, key: String, head: &gtk::Image, own: String, changed: std::rc::Rc<dyn Fn()>) -> adw::PreferencesGroup {
+    let g = adw::PreferencesGroup::builder()
+        .title("Customization")
+        .description("Shown for this drive in the sidebar and in Storage")
+        .build();
+    let (sym_row, sym_prev, sym_clear) = look_row("Symbol", "An icon in place of the drive's own");
+    let (img_row, img_prev, img_clear) = look_row("Image", "A picture in place of the drive's icon");
+    img_prev.set_pixel_size(24);
+    let show = {
+        let (key, head, own) = (key.clone(), head.clone(), own.clone());
+        let (sym_prev, sym_clear, img_prev, img_clear) = (sym_prev.clone(), sym_clear.clone(), img_prev.clone(), img_clear.clone());
+        move || {
+            let look = tuck_core::driveicons::load().get(&key).cloned();
+            let image = look.as_deref().is_some_and(tuck_core::driveicons::is_image);
+            let sym = look.as_deref().filter(|_| !image);
+            sym_prev.set_icon_name(sym);
+            sym_prev.set_visible(sym.is_some());
+            sym_clear.set_visible(sym.is_some());
+            match look.as_deref().filter(|_| image) {
+                Some(p) => img_prev.set_from_gicon(&gio::FileIcon::new(&gio::File::for_path(p))),
+                None => img_prev.clear(),
+            }
+            img_prev.set_visible(image);
+            img_clear.set_visible(image);
+            head.set_from_gicon(&drive_gicon(look.as_deref(), &own));
+        }
+    };
+    show();
+    let done = {
+        let (d, show, changed) = (dialog.clone(), show.clone(), changed.clone());
+        move |r: std::io::Result<()>| {
+            if let Err(e) = r {
+                d.add_toast(adw::Toast::new(&format!("Couldn't change the drive's look: {e}")));
+            }
+            show();
+            changed();
+        }
+    };
+    {
+        let (d, key, done) = (dialog.clone(), key.clone(), done.clone());
+        sym_row.connect_activated(move |_| {
+            let (key, done) = (key.clone(), done.clone());
+            crate::foldericons_ui::choose(&d, move |name| done(tuck_core::driveicons::set(&key, Some(&name))));
+        });
+    }
+    {
+        let (d, key, done) = (dialog.clone(), key.clone(), done.clone());
+        img_row.connect_activated(move |_| {
+            let filter = gtk::FileFilter::new();
+            filter.set_name(Some("Images"));
+            filter.add_pixbuf_formats();
+            filter.add_mime_type("image/svg+xml");
+            let filters = gio::ListStore::new::<gtk::FileFilter>();
+            filters.append(&filter);
+            let chooser = gtk::FileDialog::builder().title("Choose an Image").modal(true).filters(&filters).default_filter(&filter).build();
+            let window = d.root().and_downcast::<gtk::Window>();
+            let (key, done) = (key.clone(), done.clone());
+            chooser.open(window.as_ref(), gio::Cancellable::NONE, move |res| {
+                let Some(pic) = res.ok().and_then(|f| f.path()) else { return };
+                done(tuck_core::driveicons::set_image(&key, &pic).map(|_| ()));
+            });
+        });
+    }
+    for clear in [&sym_clear, &img_clear] {
+        let (key, done) = (key.clone(), done.clone());
+        clear.connect_clicked(move |_| done(tuck_core::driveicons::set(&key, None)));
+    }
+    g.add(&sym_row);
+    g.add(&img_row);
+    g
+}
+
+/// A Customization row: its preview and its Remove button
+fn look_row(title: &str, subtitle: &str) -> (adw::ActionRow, gtk::Image, gtk::Button) {
+    let r = adw::ActionRow::builder().title(title).subtitle(subtitle).activatable(true).build();
+    let preview = gtk::Image::builder().pixel_size(16).valign(gtk::Align::Center).build();
+    let clear = gtk::Button::builder()
+        .icon_name("edit-clear-symbolic")
+        .tooltip_text(format!("Remove {title}"))
+        .valign(gtk::Align::Center)
+        .css_classes(["flat"])
+        .build();
+    clear.update_property(&[gtk::accessible::Property::Label(&format!("Remove {title}"))]);
+    r.add_suffix(&preview);
+    r.add_suffix(&clear);
+    r.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+    (r, preview, clear)
 }
 
 fn row(group: &adw::PreferencesGroup, title: &str, value: &str) -> adw::ActionRow {
