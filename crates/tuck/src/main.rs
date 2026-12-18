@@ -3,6 +3,7 @@
 
 mod address;
 mod appchooser;
+mod searchprov;
 mod addons_ui;
 mod appearance_ui;
 mod archives_ui;
@@ -119,6 +120,11 @@ pub const VIEW_SHORTCUTS: &[(&str, &[&str], &str, &str)] = &[
 fn main() -> glib::ExitCode {
     // Settings from Tuck, which Flamingo Files was forked from.
     tuck_core::paths::migrate_old_name();
+    // `--search-provider`: files in the desktop's search (started by D-Bus),
+    // no window
+    if std::env::args().any(|a| a == "--search-provider") {
+        return searchprov::run();
+    }
     // `tuck --portal`: other apps' file picker (started by D-Bus).
     let portal = std::env::args().any(|a| a == "--portal");
     if portal {
@@ -211,6 +217,20 @@ fn main() -> glib::ExitCode {
         }
     });
 
+    // app.search(TEXT): a window searching for it (the desktop's search's
+    // "more results", searchprov.rs)
+    let fv = folder_views.clone();
+    let search = gio::SimpleAction::new("search", Some(glib::VariantTy::STRING));
+    let a = app.clone();
+    search.connect_activate(move |_, p| {
+        let text = p.and_then(|v| v.get::<String>()).unwrap_or_default();
+        let w = window::Window::new(&a, fv.clone());
+        w.open_tab(gio::File::for_path(paths::home()), true);
+        w.present();
+        w.set_search_text(&text);
+    });
+    app.add_action(&search);
+
     let fv = folder_views.clone();
     let new_window = gio::SimpleAction::new("new-window", None);
     let a = app.clone();
@@ -228,6 +248,13 @@ fn main() -> glib::ExitCode {
             return;
         }
         if filemanager1::wait_if_started(app) {
+            return;
+        }
+        // (started for the desktop's search's "more results": that search)
+        if let Ok(text) = std::env::var(searchprov::SEARCH_VAR) {
+            // SAFETY: on the main thread, before anything else reads it.
+            unsafe { std::env::remove_var(searchprov::SEARCH_VAR) };
+            app.activate_action("search", Some(&text.to_variant()));
             return;
         }
         let w = window::Window::new(app, fv.clone());

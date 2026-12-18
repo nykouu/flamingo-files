@@ -105,6 +105,10 @@ fi
 put 0644 "$HERE/data/portal/flamingofiles.portal" "$SHARE/xdg-desktop-portal/portals/flamingofiles.portal"
 put 0644 "$HERE/data/portal/org.freedesktop.impl.portal.desktop.flamingofiles.service" "$SHARE/dbus-1/services/org.freedesktop.impl.portal.desktop.flamingofiles.service"
 sed -i "s|^Exec=.*|Exec=$PREFIX/bin/flamingo-files --portal|" "$SHARE/dbus-1/services/org.freedesktop.impl.portal.desktop.flamingofiles.service"
+# Files in the desktop's search (GNOME Shell's, Flamingo's overview)
+put 0644 "$HERE/data/search-provider/$APP_ID.search-provider.ini" "$SHARE/gnome-shell/search-providers/$APP_ID.search-provider.ini"
+put 0644 "$HERE/data/search-provider/$APP_ID.SearchProvider.service" "$SHARE/dbus-1/services/$APP_ID.SearchProvider.service"
+sed -i "s|^Exec=.*|Exec=$PREFIX/bin/flamingo-files --search-provider|" "$SHARE/dbus-1/services/$APP_ID.SearchProvider.service"
 put 0644 "$HERE/data/desktop/$APP_ID.metainfo.xml" "$SHARE/metainfo/$APP_ID.metainfo.xml"
 put 0644 "$HERE/data/icons/app/$APP_ID.svg" "$SHARE/icons/hicolor/scalable/apps/$APP_ID.svg"
 for size in 16 24 32 48 64 128 256 512; do

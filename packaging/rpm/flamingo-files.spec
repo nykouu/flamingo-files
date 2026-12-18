@@ -95,6 +95,8 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.nykouu.Flam
 %{_datadir}/metainfo/io.github.nykouu.FlamingoFiles.metainfo.xml
 %{_datadir}/xdg-desktop-portal/portals/flamingofiles.portal
 %{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.flamingofiles.service
+%{_datadir}/dbus-1/services/io.github.nykouu.FlamingoFiles.SearchProvider.service
+%{_datadir}/gnome-shell/search-providers/io.github.nykouu.FlamingoFiles.search-provider.ini
 %{_datadir}/icons/hicolor/*/apps/io.github.nykouu.FlamingoFiles.*
 
 %changelog

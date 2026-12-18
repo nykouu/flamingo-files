@@ -65,6 +65,7 @@ Flamingo Files keeps Tuck's features and changes how it looks and fits in:
 - Git status dots on changed files
 - Undo and redo for every file operation; nothing is ever deleted by an undo
 - Bookmarks, network shares (SFTP, SMB, FTP, WebDAV), mounting and ejecting drives
+- **In the desktop's search:** your files show up in GNOME's (and Flamingo's) overview search, from Flamingo Files' own index; "more results" opens its search. Turn it off in the desktop's Search settings
 - **Cleaner:** free space by clearing caches that are safe to delete; it never touches your files
 - How full each drive is, in the sidebar and in Preferences › Storage
 - Properties for drives and servers (right-click one in the sidebar): where it is mounted, its device, UUID, file system and free space, and a symbol or picture of your choice in place of its icon, kept by the drive's UUID so it follows the drive to another port
