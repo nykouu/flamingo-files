@@ -49,6 +49,15 @@ fn general_page() -> adw::PreferencesPage {
         theme_ui::update_quiet(move |s| s.extract_opened_archives = on);
     });
     opening.add(&extract);
+    let thumbs = adw::SwitchRow::builder()
+        .title("Thumbnails in Lists")
+        .subtitle("Show previews of pictures, videos and documents in the List, Compact and Columns views, not only in the grid")
+        .active(s.list_thumbnails)
+        .build();
+    thumbs.connect_active_notify(|r| crate::thumbs_ui::set_in_lists(r.is_active()));
+    let previews = adw::PreferencesGroup::builder().title("Thumbnails").build();
+    previews.add(&thumbs);
+    page.add(&previews);
     let start = adw::PreferencesGroup::builder().title("Starting").build();
     page.add(&start);
     let restore = adw::SwitchRow::builder()

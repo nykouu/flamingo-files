@@ -1014,7 +1014,8 @@ impl Window {
             .title(glib::markup_escape_text(text))
             .button_label("_Undo")
             .action_name("win.undo")
-            .timeout(6)
+            // (time to reach Undo, no more: the owner's, 2026-12-18)
+            .timeout(3)
             .build();
         self.0.toasts.add_toast(t);
     }
@@ -1034,7 +1035,8 @@ impl Window {
     }
 
     pub fn toast(&self, text: &str) {
-        let t = adw::Toast::builder().title(glib::markup_escape_text(text)).timeout(5).build();
+        // (a glance: the owner's, 2026-12-18; was 5 s)
+        let t = adw::Toast::builder().title(glib::markup_escape_text(text)).timeout(2).build();
         self.0.toasts.add_toast(t);
     }
 

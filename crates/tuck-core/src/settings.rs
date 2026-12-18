@@ -265,6 +265,9 @@ pub struct AppSettings {
     pub sidebar_collapsed: Vec<String>,
     /// Addon switches by id (see `addons`); missing = the addon's default.
     pub addons: std::collections::BTreeMap<String, bool>,
+    /// Thumbnails in the list views too (List, Compact, Columns), not only
+    /// in the grid
+    pub list_thumbnails: bool,
 }
 
 impl Default for AppSettings {
@@ -290,6 +293,7 @@ impl Default for AppSettings {
             show_network_mounts: false,
             sidebar_collapsed: Vec::new(),
             addons: Default::default(),
+            list_thumbnails: true,
         }
     }
 }

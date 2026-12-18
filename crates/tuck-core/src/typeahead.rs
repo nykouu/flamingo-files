@@ -18,6 +18,28 @@ pub fn find<S: AsRef<str>>(names: &[S], prefix: &str, start: usize) -> Option<us
         .or_else(|| order.into_iter().find(|&i| lowered[i].contains(&needle)))
 }
 
+/// What typing `query` picks, with `selected` the item selected now: one
+/// letter goes to the next name starting with it (through folders and
+/// files alike, wrapping); more letters narrow from the current item. The
+/// same letter pressed again quickly ("dd") cycles like a single one does,
+/// unless a name really starts with "dd".
+pub fn select<S: AsRef<str>>(names: &[S], query: &str, selected: Option<usize>) -> Option<usize> {
+    let mut chars = query.chars();
+    let first = chars.next()?;
+    let repeated = query.chars().count() > 1 && chars.all(|c| c == first);
+    let next = selected.map_or(0, |s| s + 1);
+    if repeated {
+        let q = query.to_lowercase();
+        if !names.iter().any(|n| n.as_ref().to_lowercase().starts_with(&q)) {
+            return find(names, &first.to_string(), next);
+        }
+    }
+    if query.chars().count() == 1 {
+        return find(names, query, next);
+    }
+    find(names, query, selected.unwrap_or(0))
+}
+
 /// Accumulates keystrokes and resets after a pause, like Dolphin.
 #[derive(Debug, Default)]
 pub struct Buffer {
@@ -62,6 +84,22 @@ mod tests {
         assert_eq!(find(&names, "ERR", 0), Some(2), "substring fallback");
         assert_eq!(find(&names, "zz", 0), None);
         assert_eq!(find::<&str>(&[], "a", 0), None);
+    }
+
+    #[test]
+    fn letters_go_through_folders_and_files() {
+        // (folders first, then files)
+        let names = ["Desktop", "Documents", "Music", "debug.log", "draft.txt", "notes.md"];
+        assert_eq!(select(&names, "d", None), Some(0));
+        assert_eq!(select(&names, "d", Some(1)), Some(3), "from the last folder on to a file");
+        assert_eq!(select(&names, "d", Some(4)), Some(0), "and round to the folders");
+        // (the same letter quickly: still the next one, not stuck)
+        assert_eq!(select(&names, "dd", Some(1)), Some(3));
+        assert_eq!(select(&names, "ddd", Some(3)), Some(4));
+        // (letters that make a name: narrowing from where it is)
+        assert_eq!(select(&names, "dr", Some(0)), Some(4));
+        assert_eq!(select(&names, "do", Some(1)), Some(1));
+        assert_eq!(select(&["Addams", "add.txt", "b"], "dd", Some(2)), Some(0), "a name with the letters itself");
     }
 
     #[test]

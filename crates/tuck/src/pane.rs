@@ -1887,14 +1887,8 @@ impl Pane {
         // Start at the current item so repeated letters cycle forward.
         let sel = if details { self.details_sel() } else { &self.0.flat_sel };
         let set = sel.selection();
-        let start = if set.is_empty() {
-            0
-        } else if query.chars().count() == 1 {
-            set.minimum() + 1
-        } else {
-            set.minimum()
-        };
-        let Some(pos) = typeahead::find(&names, query, start as usize) else { return };
+        let selected = (!set.is_empty()).then(|| set.minimum() as usize);
+        let Some(pos) = typeahead::select(&names, query, selected) else { return };
         let flags = gtk::ListScrollFlags::FOCUS | gtk::ListScrollFlags::SELECT;
         match self.settings().mode {
             ViewMode::Icons => self.0.icons.scroll_to(pos as u32, flags, None),
@@ -2082,7 +2076,7 @@ impl Pane {
             }
             image.set_from_gicon(&item.icon());
             crate::thumbs_ui::reset(&image);
-            if previews && csize >= 32 {
+            if previews && crate::thumbs_ui::in_lists() {
                 crate::thumbs_ui::apply(&image, &item, csize as u32);
             }
             label.set_label(&item.display_name());
@@ -2305,6 +2299,59 @@ fn bind_item(widget: &gtk::Widget, item: &FileItem) {
         widget.set_data("tuck-item", item.downgrade());
     }
     widget.set_opacity(if item.is_hidden() { 0.6 } else { 1.0 });
+    mark_cut(widget, item);
+}
+
+thread_local! {
+    /// The files cut to the clipboard (their URIs), shown greyed out until
+    /// they are pasted or something else is put on the clipboard
+    static CUT: RefCell<std::collections::HashSet<String>> = RefCell::default();
+    static CUT_WATCHED: Cell<bool> = const { Cell::new(false) };
+}
+
+fn mark_cut(widget: &gtk::Widget, item: &FileItem) {
+    let cut = CUT.with(|c| {
+        let c = c.borrow();
+        !c.is_empty() && c.contains(item.target().uri().as_str())
+    });
+    if cut {
+        widget.add_css_class("cut");
+    } else {
+        widget.remove_css_class("cut");
+    }
+}
+
+/// These files are cut now (none: nothing is): their names grey out in
+/// every window
+pub(crate) fn set_cut(uris: Vec<String>) {
+    CUT.with(|c| *c.borrow_mut() = uris.into_iter().collect());
+    if !CUT_WATCHED.with(|w| w.replace(true))
+        && let Some(d) = gdk::Display::default()
+    {
+        // (another app's copy, or ours of something else, ends the cut)
+        d.clipboard().connect_changed(|cb| {
+            if !cb.is_local() && CUT.with(|c| !c.borrow().is_empty()) {
+                set_cut(Vec::new());
+            }
+        });
+    }
+    for w in gtk::Window::list_toplevels() {
+        refresh_cut(&w);
+    }
+}
+
+fn refresh_cut(w: &gtk::Widget) {
+    // SAFETY: only ever set to WeakRef<FileItem> in bind_item.
+    if let Some(item) = unsafe { w.data::<glib::WeakRef<FileItem>>("tuck-item") }
+        && let Some(item) = unsafe { item.as_ref() }.upgrade()
+    {
+        mark_cut(w, &item);
+    }
+    let mut c = w.first_child();
+    while let Some(ch) = c {
+        refresh_cut(&ch);
+        c = ch.next_sibling();
+    }
 }
 
 fn dummy_sorter() -> gtk::CustomSorter {
@@ -2314,6 +2361,7 @@ fn dummy_sorter() -> gtk::CustomSorter {
 
 fn name_column_factory(size: i32, pane: Weak<Inner>) -> gtk::SignalListItemFactory {
     let f = gtk::SignalListItemFactory::new();
+    let pane_b = pane.clone();
     f.connect_setup(move |_, obj| {
         let li = obj.downcast_ref::<gtk::ColumnViewCell>().expect("ColumnViewCell");
         let image = gtk::Image::builder().pixel_size(size).build();
@@ -2332,7 +2380,7 @@ fn name_column_factory(size: i32, pane: Weak<Inner>) -> gtk::SignalListItemFacto
         let expander = gtk::TreeExpander::builder().child(&b).indent_for_icon(true).build();
         li.set_child(Some(&expander));
     });
-    f.connect_bind(|_, obj| {
+    f.connect_bind(move |_, obj| {
         let li = obj.downcast_ref::<gtk::ColumnViewCell>().expect("ColumnViewCell");
         let Some(obj) = li.item() else { return };
         let Some(item) = unwrap_item(&obj) else { return };
@@ -2352,6 +2400,10 @@ fn name_column_factory(size: i32, pane: Weak<Inner>) -> gtk::SignalListItemFacto
             crate::foldericons_ui::bind_symbol(&sym, &item, image.pixel_size());
         }
         image.set_from_gicon(&item.icon());
+        crate::thumbs_ui::reset(&image);
+        if crate::thumbs_ui::in_lists() && Pane::from_weak(&pane_b).is_some_and(|p| p.settings().previews) {
+            crate::thumbs_ui::apply(&image, &item, image.pixel_size().max(16) as u32);
+        }
         label.set_label(&item.display_name());
     });
     f
@@ -2476,12 +2528,13 @@ pub fn folder_title(file: &gio::File) -> String {
         if p == home {
             return "Home".into();
         }
-        if p.as_os_str() == "/" {
-            return "Computer".into();
-        }
-        // (a drive's own folder, by the drive's name: not its UUID)
+        // (a drive's own folder, by the drive's name: not its UUID; the
+        // system drive's label, else Computer)
         if let Some(name) = crate::breadcrumb::drive_named(&p) {
             return name;
+        }
+        if p.as_os_str() == "/" {
+            return "Computer".into();
         }
     }
     match file.uri_scheme().as_deref() {

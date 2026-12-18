@@ -231,6 +231,28 @@ pub fn apply(image: &gtk::Image, item: &crate::item::FileItem, px: u32) {
     });
 }
 
+thread_local! {
+    static IN_LISTS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Preferences › Thumbnails in Lists: thumbnails in the views that aren't
+/// the grid (read once, then kept here)
+pub fn in_lists() -> bool {
+    IN_LISTS.with(|c| {
+        c.get().unwrap_or_else(|| {
+            let on = crate::theme_ui::settings().list_thumbnails;
+            c.set(Some(on));
+            on
+        })
+    })
+}
+
+pub fn set_in_lists(on: bool) {
+    IN_LISTS.with(|c| c.set(Some(on)));
+    crate::theme_ui::update_quiet(move |s| s.list_thumbnails = on);
+    crate::window::Window::reload_all();
+}
+
 /// Forget any pending thumbnail for a recycled cell.
 pub fn reset(image: &gtk::Image) {
     // SAFETY: only ever Rc<()> under this key.

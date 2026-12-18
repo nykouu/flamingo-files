@@ -591,3 +591,8 @@ dropdown.flat-dropdown > button:checked.keyboard-activating { background: color-
 .places row.drop-before { box-shadow: inset 0 2px 0 0 var(--accent-bg-color); }
 .places row.drop-after { box-shadow: inset 0 -2px 0 0 var(--accent-bg-color); }
 
+
+/* a file cut to the clipboard: its name greyed out until it is pasted */
+.cut label {
+  opacity: 0.5;
+}

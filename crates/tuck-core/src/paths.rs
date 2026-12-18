@@ -222,7 +222,8 @@ pub fn breadcrumbs_on(path: &Path, home: &Path, drives: &[(PathBuf, String)]) ->
     let drive = drives
         .iter()
         .enumerate()
-        .filter(|(_, (m, _))| m != Path::new("/") && path.starts_with(m))
+        // (the system drive "/" too, when it is named: the rest of the computer)
+        .filter(|(_, (m, _))| path.starts_with(m))
         .filter(|(_, (m, _))| !(under_home && home.starts_with(m)))
         .max_by_key(|(_, (m, _))| m.components().count());
     if let Some((i, (m, name))) = drive {
@@ -425,5 +426,12 @@ mod drive_crumbs {
         // (the drive's mount point itself, and the rest of the computer)
         assert_eq!(breadcrumbs_on(Path::new("/run/media/me/Stick"), home, &drives).0.len(), 1);
         assert_eq!(breadcrumbs_on(Path::new("/etc"), home, &drives).0[0].label, "Computer");
+        // (a named system drive: Alpha / etc; Home still Home)
+        let mut named = drives.clone();
+        named.push((PathBuf::from("/"), "Alpha".to_string()));
+        let (c, d) = breadcrumbs_on(Path::new("/etc"), home, &named);
+        assert_eq!((c[0].label.as_str(), c[1].label.as_str(), d), ("Alpha", "etc", Some(2)));
+        assert_eq!(breadcrumbs_on(Path::new("/"), home, &named).0.len(), 1);
+        assert_eq!(breadcrumbs_on(Path::new("/home/me/x"), home, &named).0[0].label, "Home");
     }
 }

@@ -130,6 +130,10 @@ impl Columns {
             let label = icon.next_sibling().and_downcast::<gtk::Label>().expect("label");
             let chevron = row.last_child().expect("chevron");
             icon.set_from_gicon(&item.icon());
+            crate::thumbs_ui::reset(&icon);
+            if crate::thumbs_ui::in_lists() {
+                crate::thumbs_ui::apply(&icon, &item, icon.pixel_size().max(16) as u32);
+            }
             label.set_label(&item.display_name());
             chevron.set_opacity(if item.is_dir() { 1.0 } else { 0.0 });
             row.set_tooltip_text(Some(&item.display_name()));

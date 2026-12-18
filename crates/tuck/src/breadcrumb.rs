@@ -518,6 +518,17 @@ fn local_drives() -> Vec<(std::path::PathBuf, String, String)> {
     };
     let home = paths::home();
     let mut out: Vec<(std::path::PathBuf, String, String)> = Vec::new();
+    // the system drive, by its label: Alpha / etc (only when it has one)
+    let root = std::path::Path::new("/");
+    if let Some(dev) = crate::sidebar::device_of_mount(root)
+        && let Some(name) = tuck_core::drives::label(&dev)
+    {
+        let key = tuck_core::driveicons::key(None, Some(&dev), Some(root), None);
+        out.push((root.to_path_buf(), name, look(key, "drive-harddisk-symbolic".into())));
+    }
+    // (disks in /run/media, from the mount table: known before GIO says them)
+    let table = std::fs::read_to_string("/proc/self/mounts").unwrap_or_default();
+    let mounted = tuck_core::drives::removable_mounts(&table);
     for p in tuck_core::drives::list() {
         let name = tuck_core::drives::label(&p.device).unwrap_or_else(|| {
             if home.starts_with(&p.mount) {
@@ -543,6 +554,15 @@ fn local_drives() -> Vec<(std::path::PathBuf, String, String)> {
         let device = m.volume().and_then(|v| v.identifier("unix-device")).map(|d| d.to_string());
         let key = tuck_core::driveicons::key(uuid.as_deref(), device.as_deref(), Some(&p), None);
         out.push((p, m.name().to_string(), look(key, own)));
+    }
+    for p in mounted {
+        if out.iter().any(|(q, _, _)| *q == p.mount) {
+            continue;
+        }
+        let name = tuck_core::drives::label(&p.device)
+            .unwrap_or_else(|| p.mount.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+        let key = tuck_core::driveicons::key(None, Some(&p.device), Some(&p.mount), None);
+        out.push((p.mount, name, look(key, "drive-removable-media-symbolic".into())));
     }
     out
 }

@@ -460,6 +460,18 @@ impl Window {
     fn spawn_in(&self, dir: &Path, cmd: &tuck_core::terminal::Command) {
         let launcher = gio::SubprocessLauncher::new(gio::SubprocessFlags::NONE);
         launcher.set_cwd(dir);
+        // A terminal starts as one opened from the desktop would, not with
+        // what this app was started with: the systemd service's marks (a
+        // terminal reading INVOCATION_ID and JOURNAL_STREAM takes itself for
+        // a service), our desktop file's, and a shell's own (SHLVL, the
+        // prompt's session) from the shell this app was started from.
+        for v in [
+            "INVOCATION_ID", "JOURNAL_STREAM", "SYSTEMD_EXEC_PID", "MANAGERPID", "MANAGERPIDFDID", "MEMORY_PRESSURE_WATCH",
+            "MEMORY_PRESSURE_WRITE", "GIO_LAUNCHED_DESKTOP_FILE", "GIO_LAUNCHED_DESKTOP_FILE_PID", "SHLVL", "STARSHIP_SESSION_KEY",
+            "STARSHIP_SHELL", "TUCK_ACTIONS", "TUCK_DEBUG_KEYS",
+        ] {
+            launcher.unsetenv(v);
+        }
         let mut argv: Vec<&std::ffi::OsStr> = vec![cmd.program.as_ref()];
         argv.extend(cmd.args.iter().map(|a| std::ffi::OsStr::new(a.as_str())));
         if let Err(e) = launcher.spawn(&argv) {
@@ -511,6 +523,7 @@ impl Window {
             gdk::ContentProvider::for_bytes("text/plain;charset=utf-8", &glib::Bytes::from_owned(paths.join("\n").into_bytes())),
         ];
         self.gtk_window().clipboard().set_content(Some(&gdk::ContentProvider::new_union(&providers))).ok();
+        crate::pane::set_cut(if cut { uris.clone() } else { Vec::new() });
         let what = if cut { "Cut" } else { "Copied" };
         self.toast(&format!("{what} {}. Paste with Ctrl+V.", count(sel.len())));
     }
@@ -553,6 +566,7 @@ impl Window {
                 if cut {
                     // Cut items have moved; don't paste them twice.
                     cb2.set_content(None::<&gdk::ContentProvider>).ok();
+                    crate::pane::set_cut(Vec::new());
                 }
             });
         });

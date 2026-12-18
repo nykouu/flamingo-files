@@ -61,6 +61,22 @@ pub fn user_partitions(table: &str) -> Vec<Partition> {
     out
 }
 
+/// Disks mounted for the user in /run/media or /media (USB sticks, other
+/// drives mounted from the sidebar), which GIO shows in the sidebar: read
+/// here too, so a path on one is known before GIO has said them
+pub fn removable_mounts(table: &str) -> Vec<Partition> {
+    let mut out: Vec<Partition> = Vec::new();
+    for line in table.lines() {
+        let mut f = line.split_whitespace();
+        let (Some(dev), Some(mnt)) = (f.next(), f.next()) else { continue };
+        let mount = PathBuf::from(unescape(mnt));
+        if dev.starts_with("/dev/") && (mount.starts_with("/run/media") || mount.starts_with("/media")) && !out.iter().any(|p| p.mount == mount) {
+            out.push(Partition { device: dev.to_string(), mount });
+        }
+    }
+    out
+}
+
 /// The user's partitions on this machine.
 pub fn list() -> Vec<Partition> {
     std::fs::read_to_string("/proc/self/mounts").map(|t| user_partitions(&t)).unwrap_or_default()
@@ -69,6 +85,13 @@ pub fn list() -> Vec<Partition> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_removable_mounts() {
+        let t = "/dev/nvme0n1p2 / btrfs rw 0 0\n/dev/sda1 /run/media/u/e62d8abe-aa23 ext4 rw 0 0\ntmpfs /run/user/1000 tmpfs rw 0 0\n/dev/sdc1 /media/Stick\\040One vfat rw 0 0\n";
+        let m = removable_mounts(t);
+        assert_eq!(m.iter().map(|p| p.mount.to_string_lossy().into_owned()).collect::<Vec<_>>(), ["/run/media/u/e62d8abe-aa23", "/media/Stick One"]);
+    }
 
     #[test]
     fn finds_a_separate_home_and_data_disk() {
