@@ -28,9 +28,17 @@ fn rows(items: &[(&str, String)]) -> gtk::Grid {
     g
 }
 
+/// Runs an AppImage (made runnable first), or says why it couldn't
+fn launch(w: &Window, p: &Path, name: &str) {
+    if let Err(e) = crate::ops_ui::run_appimage(p) {
+        w.toast(&format!("Couldn't start {name}: {e}"));
+    }
+}
+
 enum Msg {
     Line(String),
-    Done(Result<String, (String, String)>),
+    /// The note to show, and where an AppImage now is (to launch it)
+    Done(Result<(String, Option<PathBuf>), (String, String)>),
 }
 
 impl Window {
@@ -66,16 +74,24 @@ impl Window {
                 };
                 let d = adw::AlertDialog::new(Some(&format!("Install “{name}”?")), Some(body));
                 d.set_extra_child(Some(&rows(&info)));
-                d.add_responses(&[("cancel", "_Cancel"), ("install", "_Install")]);
+                d.add_response("cancel", "_Cancel");
+                // (an AppImage can also just run, where it is: Open, as opening it in the folder does)
+                if method == Method::AppImage {
+                    d.add_response("open", "_Open");
+                }
+                d.add_response("install", "_Install");
                 d.set_response_appearance("install", adw::ResponseAppearance::Suggested);
                 d.set_default_response(Some("install"));
                 d.set_close_response("cancel");
                 let weak = self.downgrade();
                 glib::MainContext::default().spawn_local(async move {
-                    if d.choose_future(Some(&parent)).await == "install"
-                        && let Some(w) = Window::from_weak(&weak) {
-                            w.run_install(path, ty, method);
-                        }
+                    let answer = d.choose_future(Some(&parent)).await;
+                    let Some(w) = Window::from_weak(&weak) else { return };
+                    match answer.as_str() {
+                        "install" => w.run_install(path, ty, method),
+                        "open" => launch(&w, &path, &name),
+                        _ => {}
+                    }
                 });
             }
         }
@@ -133,7 +149,7 @@ impl Window {
                     let _ = writeln!(log, "{l}");
                 }
                 match r {
-                    Ok(done) => Ok(format!("Find {} in your app menu.", done.name)),
+                    Ok(done) => Ok((format!("Find {} in your app menu.", done.name), Some(done.dest))),
                     Err(e) => {
                         let _ = writeln!(log, "{} {}", e.message, e.hint);
                         Err((format!("Install failed: {}", e.message), e.hint))
@@ -143,7 +159,7 @@ impl Window {
                 let argv = install::command(method, &p).expect("system installs have a command");
                 let _ = writeln!(log, "$ {}", argv.join(" "));
                 let code = install::run(&argv, &mut log, &mut |l| send(l));
-                if code == 0 { Ok(String::new()) } else { Err(install::failure(method, code)) }
+                if code == 0 { Ok((String::new(), None)) } else { Err(install::failure(method, code)) }
             };
             let _ = tx.send_blocking(Msg::Done(result));
         });
@@ -174,15 +190,26 @@ impl Window {
             let Some(w) = Window::from_weak(&weak) else { return };
             let parent = w.gtk_window().upcast::<gtk::Widget>();
             match result {
-                Ok(note) => {
+                Ok((note, installed)) => {
                     install::history_add(&state, "ok", ty.id(), &path);
                     let d = adw::AlertDialog::new(Some(&format!("Installed “{name}”")), Some(if note.is_empty() { "It's ready to use from your app menu." } else { &note }));
-                    d.add_responses(&[("log", "Show _Log"), ("done", "_Done")]);
+                    d.add_response("log", "Show _Log");
+                    // (an installed AppImage: Open starts it from where it now is)
+                    if installed.is_some() {
+                        d.add_response("open", "_Open");
+                    }
+                    d.add_response("done", "_Done");
                     d.set_response_appearance("done", adw::ResponseAppearance::Suggested);
                     d.set_default_response(Some("done"));
                     d.set_close_response("done");
-                    if d.choose_future(Some(&parent)).await == "log" {
-                        show_log(&parent, &log_path);
+                    match d.choose_future(Some(&parent)).await.as_str() {
+                        "log" => show_log(&parent, &log_path),
+                        "open" => {
+                            if let Some(dest) = installed {
+                                launch(&w, &dest, &name);
+                            }
+                        }
+                        _ => {}
                     }
                 }
                 Err((headline, hint)) => {

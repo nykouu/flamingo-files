@@ -1234,7 +1234,7 @@ fn file_head(p: &Path) -> Vec<u8> {
 }
 
 /// Starts an AppImage where it is, made runnable first (a download is not)
-fn run_appimage(p: &Path) -> std::io::Result<()> {
+pub(crate) fn run_appimage(p: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     let mut perm = std::fs::metadata(p)?.permissions();
     if perm.mode() & 0o100 == 0 {

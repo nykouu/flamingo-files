@@ -130,6 +130,13 @@ fn step_once(app: &adw::Application, s: &str) {
         }
         return;
     }
+    // install:/path asks to install that file (its first dialog)
+    if let Some(p) = s.strip_prefix("install:") {
+        if let Some(w) = win.as_ref().and_then(crate::window::Window::find) {
+            w.install_file(std::path::PathBuf::from(p));
+        }
+        return;
+    }
     // drive-props:Name opens that drive's Properties
     if let Some(name) = s.strip_prefix("drive-props:") {
         if let Some(w) = win.as_ref().and_then(crate::window::Window::find)

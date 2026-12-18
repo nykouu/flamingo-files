@@ -58,7 +58,7 @@ Flamingo Files keeps Tuck's features and changes how it looks and fits in:
 **Archives and apps**
 - Double-click a `.zip`, `.tar.gz`, `.7z`, `.rar`… to extract it safely next to itself; password-protected archives too
 - Right-click › Compress to make ZIP, tar or 7z archives, with optional encryption
-- Double-click a `.deb`, `.rpm`, `.flatpakref` or AppImage to install it
+- Double-click a `.deb`, `.rpm`, `.flatpakref` or AppImage to install it (an AppImage can also just be opened from there, or after it is installed)
 
 **Organise**
 - Tags, star ratings and comments, shared with Dolphin; find everything with a tag from the sidebar
