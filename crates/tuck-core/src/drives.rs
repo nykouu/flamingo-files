@@ -98,3 +98,41 @@ tmpfs /tmp tmpfs rw 0 0
         assert!(user_partitions(table).is_empty());
     }
 }
+
+/// A device's file-system label, as udev names it in /dev/disk/by-label (what
+/// Rename… sets through UDisks), or None when it has none
+pub fn label(device: &str) -> Option<String> {
+    let want = std::fs::canonicalize(device).ok()?;
+    std::fs::read_dir("/dev/disk/by-label").ok()?.flatten().find_map(|e| {
+        (std::fs::canonicalize(e.path()).ok()? == want).then(|| unescape_label(&e.file_name().to_string_lossy()))
+    })
+    .filter(|l| !l.trim().is_empty())
+}
+
+/// udev writes a label's spaces and the like as \xHH
+fn unescape_label(s: &str) -> String {
+    let mut out = Vec::new();
+    let b = s.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'\\' && i + 3 < b.len() && b[i + 1] == b'x'
+            && let Ok(v) = u8::from_str_radix(&s[i + 2..i + 4], 16)
+        {
+            out.push(v);
+            i += 4;
+            continue;
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg(test)]
+mod label_tests {
+    #[test]
+    fn labels_lose_udevs_escapes() {
+        assert_eq!(super::unescape_label(r"My\x20Disk"), "My Disk");
+        assert_eq!(super::unescape_label("Games"), "Games");
+    }
+}

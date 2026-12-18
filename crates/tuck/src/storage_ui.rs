@@ -24,7 +24,8 @@ fn drives() -> Vec<Drive> {
         tuck_core::driveicons::key(None, crate::sidebar::device_of_mount(p).as_deref(), Some(p), None)
     };
     let slash = std::path::Path::new("/");
-    let mut out = vec![Drive { name: "Computer".into(), icon: icon_for(root_key(slash), "tuck-drive-symbolic".into()), root: gio::File::for_path("/"), mount: None }];
+    let root_name = crate::sidebar::device_of_mount(slash).as_deref().and_then(tuck_core::drives::label).unwrap_or_else(|| "Computer".into());
+    let mut out = vec![Drive { name: root_name, icon: icon_for(root_key(slash), "tuck-drive-symbolic".into()), root: gio::File::for_path("/"), mount: None }];
     let dev = |p: &std::path::Path| std::fs::metadata(p).map(|m| m.dev()).ok();
     let home = tuck_core::paths::home();
     let mut seen: Vec<u64> = dev(std::path::Path::new("/")).into_iter().collect();
@@ -33,7 +34,9 @@ fn drives() -> Vec<Drive> {
         if let Some(d) = dev(&p.mount) {
             seen.push(d);
         }
-        let name = if home.starts_with(&p.mount) {
+        let name = if let Some(l) = tuck_core::drives::label(&p.device) {
+            l
+        } else if home.starts_with(&p.mount) {
             "Home Disk".to_string()
         } else {
             p.mount.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.mount.display().to_string())

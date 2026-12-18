@@ -847,11 +847,15 @@ impl Sidebar {
         let root = gio::File::for_path("/");
         let device = device_of_mount(std::path::Path::new("/"));
         let key = tuck_core::driveicons::key(None, device.as_deref(), Some(std::path::Path::new("/")), None);
-        self.place_drive(&mut rows, "Computer", &icon_for(&key, "tuck-drive-symbolic"), Target::File(root.clone()), Some(root.clone()), None);
-        note_drive(&rows, &mut drive_rows, device, "Computer", None, key, Some(root), "tuck-drive-symbolic");
+        // (its label once it has one: Rename… gives it one)
+        let root_name = device.as_deref().and_then(tuck_core::drives::label).unwrap_or_else(|| "Computer".into());
+        self.place_drive(&mut rows, &root_name, &icon_for(&key, "tuck-drive-symbolic"), Target::File(root.clone()), Some(root.clone()), None);
+        note_drive(&rows, &mut drive_rows, device, &root_name, None, key, Some(root), "tuck-drive-symbolic");
         let mut shown: Vec<std::path::PathBuf> = vec!["/".into()];
         for p in tuck_core::drives::list() {
-            let name = if home.starts_with(&p.mount) {
+            let name = if let Some(l) = tuck_core::drives::label(&p.device) {
+                l
+            } else if home.starts_with(&p.mount) {
                 "Home Disk".to_string()
             } else {
                 p.mount.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.mount.display().to_string())
