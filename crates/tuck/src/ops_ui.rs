@@ -452,12 +452,30 @@ impl Window {
         let executable = std::fs::metadata(path).is_ok_and(|m| m.permissions().mode() & 0o111 != 0);
         let line = tuck_core::terminal::script_command(&name.to_string_lossy(), executable, &file_head(path));
         if let Some(cmd) = self.terminal_command(dir) {
-            let cmd = tuck_core::terminal::with_command(cmd, &tuck_core::terminal::prefilled(&line));
-            self.spawn_in(dir, &cmd);
+            // (in the user's own shell, its startup files read: their
+            // prompt, aliases and PATH; another shell: a bash line first)
+            let shell = std::env::var("SHELL").unwrap_or_default();
+            let rc = glib::user_runtime_dir().join("flamingo-files").join("prefill");
+            let wrote = tuck_core::terminal::prefill_files().into_iter().all(|(name, text)| {
+                let p = rc.join(name);
+                p.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok()) && std::fs::write(&p, text).is_ok()
+            });
+            let argv = tuck_core::terminal::prefilled_in(&shell, &rc)
+                .filter(|_| wrote)
+                .unwrap_or_else(|| tuck_core::terminal::prefilled(&line));
+            let cmd = tuck_core::terminal::with_command(cmd, &argv);
+            self.spawn_with(dir, &cmd, &[
+                (tuck_core::terminal::PREFILL_VAR, line.as_str()),
+                ("FLAMINGO_FILES_ZDOTDIR", std::env::var("ZDOTDIR").unwrap_or_default().as_str()),
+            ]);
         }
     }
 
     fn spawn_in(&self, dir: &Path, cmd: &tuck_core::terminal::Command) {
+        self.spawn_with(dir, cmd, &[]);
+    }
+
+    fn spawn_with(&self, dir: &Path, cmd: &tuck_core::terminal::Command, env: &[(&str, &str)]) {
         let launcher = gio::SubprocessLauncher::new(gio::SubprocessFlags::NONE);
         launcher.set_cwd(dir);
         // A terminal starts as one opened from the desktop would, not with
@@ -471,6 +489,13 @@ impl Window {
             "STARSHIP_SHELL", "TUCK_ACTIONS", "TUCK_DEBUG_KEYS",
         ] {
             launcher.unsetenv(v);
+        }
+        for (k, v) in env {
+            if v.is_empty() {
+                launcher.unsetenv(k);
+            } else {
+                launcher.setenv(k, v, true);
+            }
         }
         let mut argv: Vec<&std::ffi::OsStr> = vec![cmd.program.as_ref()];
         argv.extend(cmd.args.iter().map(|a| std::ffi::OsStr::new(a.as_str())));

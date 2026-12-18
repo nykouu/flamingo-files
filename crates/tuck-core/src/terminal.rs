@@ -240,9 +240,66 @@ pub fn script_command(name: &str, executable: bool, head: &[u8]) -> String {
     }
 }
 
-/// What the terminal runs to offer `line` ready to edit: bash's line
-/// editor starts with it typed in, Enter runs it, and the user's own shell
-/// takes over afterwards (in the same folder).
+/// The line typed in for the user, in their own shell (`PREFILL_VAR`)
+pub const PREFILL_VAR: &str = "FLAMINGO_FILES_PREFILL";
+
+/// What the terminal runs to offer a line ready to edit in the user's own
+/// shell (`shell`, their login shell's path), with its own startup files
+/// read first: the line is in `PREFILL_VAR`, and Enter runs it. fish takes
+/// it from an init command; bash and zsh from small startup files in
+/// `rc_dir` (`prefill_files`) that read the user's own and then type the
+/// line in. Another shell: None (use `prefilled`).
+pub fn prefilled_in(shell: &str, rc_dir: &Path) -> Option<Vec<String>> {
+    let name = Path::new(shell).file_name()?.to_string_lossy().into_owned();
+    let dir = rc_dir.to_string_lossy().into_owned();
+    match name.as_str() {
+        // (on the first prompt: config.fish has been read by then)
+        "fish" => Some(vec![
+            shell.into(),
+            "-C".into(),
+            format!("function __flamingo_prefill --on-event fish_prompt; functions -e __flamingo_prefill; commandline -r -- \"${PREFILL_VAR}\"; set -e {PREFILL_VAR}; end"),
+        ]),
+        "bash" => Some(vec![shell.into(), "--rcfile".into(), format!("{dir}/bashrc"), "-i".into()]),
+        // (zsh reads its startup files from ZDOTDIR: ours, which reads theirs)
+        "zsh" => Some(vec!["env".into(), format!("ZDOTDIR={dir}/zsh"), shell.into(), "-i".into()]),
+        _ => None,
+    }
+}
+
+/// The startup files `prefilled_in` points bash and zsh at, to write in
+/// `rc_dir`: (path in it, text)
+pub fn prefill_files() -> Vec<(&'static str, String)> {
+    // bash: ~/.bashrc, then the line put in the history and typed in (the
+    // terminal's answer to a status request, \e[0n, is bound to type it)
+    let bash = r#"[ -f ~/.bashrc ] && . ~/.bashrc
+if [ -n "$VAR" ]; then
+  history -s "$VAR"
+  __ff=$(printf '%s' "$VAR" | sed 's/[\\"]/\\&/g')
+  bind "\"\\e[0n\": \"$__ff\""
+  printf '\e[5n'
+  unset VAR __ff
+fi
+"#;
+    // zsh: their own ZDOTDIR's files (FLAMINGO_FILES_ZDOTDIR: the one they
+    // had), then the line on the editing buffer stack
+    let zshenv = r#"__ff_dir=$ZDOTDIR
+ZDOTDIR=${FLAMINGO_FILES_ZDOTDIR:-$HOME}
+[ -f "$ZDOTDIR/.zshenv" ] && . "$ZDOTDIR/.zshenv"
+ZDOTDIR=$__ff_dir
+unset __ff_dir
+"#;
+    let zshrc = r#"ZDOTDIR=${FLAMINGO_FILES_ZDOTDIR:-$HOME}
+unset FLAMINGO_FILES_ZDOTDIR
+[ -f "$ZDOTDIR/.zshrc" ] && . "$ZDOTDIR/.zshrc"
+[ -n "$VAR" ] && print -z -- "$VAR"
+unset VAR
+"#;
+    [("bashrc", bash), ("zsh/.zshenv", zshenv), ("zsh/.zshrc", zshrc)].into_iter().map(|(n, t)| (n, t.replace("VAR", PREFILL_VAR))).collect()
+}
+
+/// What the terminal runs to offer `line` ready to edit where the user's
+/// shell is none of those: bash's line editor starts with it typed in,
+/// Enter runs it, and the user's own shell takes over afterwards.
 pub fn prefilled(line: &str) -> Vec<String> {
     vec![
         "bash".into(),
@@ -303,5 +360,10 @@ mod tests {
         let c = with_command(Command { program: "tilix".into(), args: vec![] }, &["echo".into(), "a b".into()]);
         assert_eq!(c.args, ["-e", "echo 'a b'"]);
         assert_eq!(prefilled("./x.sh")[4], "./x.sh");
+        let d = Path::new("/run/u/ff");
+        assert_eq!(prefilled_in("/bin/fish", d).unwrap()[1], "-C");
+        assert_eq!(prefilled_in("/usr/bin/bash", d).unwrap()[2], "/run/u/ff/bashrc");
+        assert_eq!(prefilled_in("/bin/zsh", d).unwrap()[1], "ZDOTDIR=/run/u/ff/zsh");
+        assert!(prefilled_in("/bin/nu", d).is_none());
     }
 }
