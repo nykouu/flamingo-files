@@ -213,6 +213,14 @@ pub fn is_script(name: &str, head: &[u8]) -> bool {
     INTERPRETERS.iter().any(|(e, _)| *e == ext) || head.starts_with(b"#!")
 }
 
+/// A file with no extension to run like a script (in the terminal, typed
+/// in for Enter): a program (ELF) or a file marked executable. One that is
+/// neither (README, LICENSE, Makefile) opens as it did.
+pub fn is_program(name: &str, head: &[u8], executable: bool) -> bool {
+    let bare = crate::entry::extension_of(name).is_empty();
+    bare && (head.starts_with(b"\x7fELF") || executable)
+}
+
 /// The command that runs a script from its own folder, as typed: `./name`
 /// when it is executable and says its interpreter (`#!`), else that
 /// interpreter (from `#!`, then the suffix) with `./name`.
@@ -224,6 +232,10 @@ pub fn script_command(name: &str, executable: bool, head: &[u8]) -> String {
     });
     if executable && shebang.is_some() {
         return file;
+    }
+    // (a program: as it is, or made runnable first)
+    if head.starts_with(b"\x7fELF") {
+        return if executable { file } else { format!("chmod +x {file} && {file}") };
     }
     // "#!/usr/bin/env python3" → python3, "#!/bin/bash -e" → bash
     let from_bang = shebang.and_then(|l| {
@@ -360,6 +372,12 @@ mod tests {
         let c = with_command(Command { program: "tilix".into(), args: vec![] }, &["echo".into(), "a b".into()]);
         assert_eq!(c.args, ["-e", "echo 'a b'"]);
         assert_eq!(prefilled("./x.sh")[4], "./x.sh");
+        assert!(is_program("tool", b"\x7fELF\x02", false));
+        assert!(is_program("run-me", b"echo hi", true));
+        assert!(!is_program("README", b"# Read me", false));
+        assert!(!is_program("tool.png", b"\x7fELF", true));
+        assert_eq!(script_command("tool", false, b"\x7fELF"), "chmod +x ./tool && ./tool");
+        assert_eq!(script_command("tool", true, b"\x7fELF"), "./tool");
         let d = Path::new("/run/u/ff");
         assert_eq!(prefilled_in("/bin/fish", d).unwrap()[1], "-C");
         assert_eq!(prefilled_in("/usr/bin/bash", d).unwrap()[2], "/run/u/ff/bashrc");

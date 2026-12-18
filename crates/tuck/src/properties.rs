@@ -92,6 +92,34 @@ pub fn show(parent: &gtk::Widget, items: &[FileItem]) {
             }
     }
 
+    // Hidden in Flamingo Files only: not renamed, other apps still show it
+    // (Show Hidden Files shows it here too, faded)
+    if !paths.is_empty() && paths.len() == items.len() {
+        let dotted = items.iter().all(|i| i.name().starts_with('.'));
+        let mine = paths.iter().all(|p| tuck_core::hiddenset::contains(p));
+        let hidden = adw::SwitchRow::builder()
+            .title("Hidden")
+            .subtitle(if dotted {
+                "Its name starts with a dot, which hides it everywhere"
+            } else {
+                "Hide it in Flamingo Files, without renaming it. Other apps still show it"
+            })
+            .active(dotted || mine)
+            .sensitive(!dotted)
+            .build();
+        let paths = paths.clone();
+        hidden.connect_active_notify(move |r| {
+            let on = r.is_active();
+            for p in &paths {
+                if let Err(e) = tuck_core::hiddenset::set_hidden(p, on) {
+                    eprintln!("hidden: {}: {e}", p.display());
+                }
+            }
+            crate::window::Window::reload_all();
+        });
+        general.add(&hidden);
+    }
+
     // Drive.
     if let Some(first) = paths.first() {
         let probe = if first.is_dir() { first.clone() } else { first.parent().map(PathBuf::from).unwrap_or_else(|| first.clone()) };

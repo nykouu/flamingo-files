@@ -892,6 +892,7 @@ impl Window {
                 let Some(new) = crate::dialogs::ask_name(&w.parent_widget(), "Rename", "_Rename", &current, is_dir, false, validate).await else { return };
                 match ops::rename(&path, &new) {
                     Ok(to) => {
+                        tuck_core::hiddenset::moved(&path, &to);
                         record(Action::Renamed(vec![(path, to.clone())]));
                         w.select_results(&[to]);
                     }
@@ -1304,8 +1305,15 @@ pub(crate) fn run_appimage(p: &Path) -> std::io::Result<()> {
 
 /// A script to run (see `tuck_core::terminal::is_script`).
 pub fn is_script(p: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
     let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    p.is_file() && tuck_core::terminal::is_script(&name, &file_head(p))
+    if !p.is_file() {
+        return false;
+    }
+    let head = file_head(p);
+    // (and a file with no extension that is a program or marked executable)
+    let executable = std::fs::metadata(p).is_ok_and(|m| m.permissions().mode() & 0o111 != 0);
+    tuck_core::terminal::is_script(&name, &head) || tuck_core::terminal::is_program(&name, &head, executable)
 }
 
 pub fn looks_like_archive(item: &FileItem) -> bool {

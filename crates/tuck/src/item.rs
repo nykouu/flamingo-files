@@ -81,7 +81,7 @@ impl FileItem {
         let mut meta = e.meta;
         let ct = guess_content_type(&meta.name, meta.kind == EntryKind::Directory);
         meta.type_name = describe_named(&meta.name, &ct, parent.path().map(|p| p.join(&meta.name)).as_deref());
-        imp.hidden.set(meta.is_hidden());
+        imp.hidden.set(meta.is_hidden() || parent.path().is_some_and(|d| tuck_core::hiddenset::contains(&d.join(&e.name))));
         imp.is_symlink.set(e.is_symlink);
         *imp.link_target.borrow_mut() = e.link_target.map(|p| p.to_string_lossy().into_owned());
         imp.created.set(e.created);
@@ -124,7 +124,12 @@ impl FileItem {
             info.modification_date_time().map(|d| d.to_unix()).unwrap_or(0),
             describe_named(&info.display_name(), &ct, None),
         );
-        imp.hidden.set(info.is_hidden() || info.is_backup() || meta.is_hidden());
+        imp.hidden.set(
+            info.is_hidden()
+                || info.is_backup()
+                || meta.is_hidden()
+                || imp.file.get().and_then(|f| f.path()).is_some_and(|p| tuck_core::hiddenset::contains(&p)),
+        );
         imp.is_symlink.set(info.is_symlink());
         *imp.link_target.borrow_mut() = if info.is_symlink() {
             attr(info, "standard::symlink-target")
