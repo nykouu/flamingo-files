@@ -73,7 +73,7 @@ The test hooks can now also select items, type into dialogs, answer dialogs, ope
 | Feature | Status | Notes |
 |---|---|---|
 | Open with default app | 🟡 | Double-click / Enter → `GtkFileLauncher` (portal-aware); untested by click |
-| Open With (and set default) | 🟡 | Asks through the portal: with Pick Files With Flamingo Files on, that is Flamingo Files' own Open With dialog (`appchooser.rs`, xdg-desktop-portal-gnome's layout: three apps, the last chosen first, a row for the rest, Cancel/Open), for every app that asks the portal, not only this one. Tested with the `open-with:/path` step (list, more, pick, answer); the portal round trip itself is untested. |
+| Open With (and set default) | 🟡 | Asks through the portal: with Pick Files With Flamingo Files on, that is Flamingo Files' own Open With dialog (`appchooser.rs`, xdg-desktop-portal-gnome's layout: three apps, the last chosen first, a row for the rest, Cancel/Open, and a Set as default check box), for every app that asks the portal, not only this one. Tested with the `open-with:/path` step (list, more, pick, answer); the portal round trip itself is untested. |
 | Open in Terminal | ✅ | Uses `$TERMINAL`, then the desktop's own terminal (Konsole on KDE, Ptyxis/Console/GNOME Terminal on GNOME, …), then 15 known terminals, each with the right working-folder flag. Tested with a stand-in terminal (it started in the right folder). |
 | Copy Path / Copy Location | 🟡 | Implemented (Ctrl+Alt+C); the clipboard can't be checked from unfocused test windows |
 | Context menus | ✅ | Item menu (common actions at the top level), background menu (New Folder, New Document, Paste, Open in Terminal, Show Hidden, Properties) and a Trash menu (Restore, Delete Permanently, Empty Trash) |

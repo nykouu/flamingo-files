@@ -156,6 +156,20 @@ pub fn choose(
     let list = gtk::ListBox::builder().css_classes(["boxed-list"]).activate_on_single_click(false).build();
     let group = adw::PreferencesGroup::new();
     group.add(&list);
+    // "Set as default": the app picked opens this kind of file from now on
+    // (not in GNOME's dialog: the owner's, 2026-12-18); only with a type
+    let kind = content_type.as_deref().filter(|c| !c.is_empty()).map(|c| gio::content_type_get_description(c).to_string());
+    let default_check = gtk::CheckButton::builder()
+        .label(match &kind {
+            Some(k) => format!("_Set as default for “{k}”"),
+            None => "_Set as default".to_string(),
+        })
+        .use_underline(true)
+        .visible(kind.is_some())
+        .build();
+    let check_group = adw::PreferencesGroup::new();
+    check_group.add(&default_check);
+    check_group.set_visible(kind.is_some());
     let short = location.as_deref().map(shorten);
     let page = adw::PreferencesPage::builder()
         .description(match &short {
@@ -165,6 +179,7 @@ pub fn choose(
         .description_centered(true)
         .build();
     page.add(&group);
+    page.add(&check_group);
 
     // with none: GNOME's sends to Software; Flamingo Store here
     let find = gtk::Button::builder()
@@ -238,8 +253,18 @@ pub fn choose(
         }
     };
     let picked = {
-        let list = list.clone();
-        move || list.selected_row().map(|r| r.widget_name().to_string())
+        let (list, check, ct) = (list.clone(), default_check.clone(), content_type.clone());
+        move || {
+            let id = list.selected_row().map(|r| r.widget_name().to_string())?;
+            if check.is_active()
+                && let Some(ct) = ct.as_deref().filter(|c| !c.is_empty())
+                && let Some(info) = app_info(&id)
+                && let Err(e) = info.set_as_default_for_type(ct)
+            {
+                eprintln!("open with: couldn't make {id} the default for {ct}: {e}");
+            }
+            Some(id)
+        }
     };
 
     {
