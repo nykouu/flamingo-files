@@ -9,7 +9,8 @@
 //!     open dialog), "go:/path" (navigate the active pane),
 //!     "extract-archives:off" (Preferences › General, for this run's
 //!     settings: dev/look.sh runs on a copy), "reduce-motion:on" (still
-//!     pictures of what animates)
+//!     pictures of what animates), "open-with:/path" (the portal's Open
+//!     With dialog for that file; prints the app chosen)
 //! TUCK_SCREENSHOT=/path/out.png                          capture, then quit
 //! TUCK_STEP_MS=500                                       delay between steps
 //! TUCK_DEBUG_TIMING=1                                    print listing timings
@@ -134,6 +135,30 @@ fn step_once(app: &adw::Application, s: &str) {
     if let Some(p) = s.strip_prefix("install:") {
         if let Some(w) = win.as_ref().and_then(crate::window::Window::find) {
             w.install_file(std::path::PathBuf::from(p));
+        }
+        return;
+    }
+    // open-with:/path shows the portal's Open With dialog for that file, as
+    // an app asking through xdg-desktop-portal would (the apps for its type)
+    if let Some(p) = s.strip_prefix("open-with:") {
+        {
+            let f = gtk::gio::File::for_path(p);
+            let ct = f
+                .query_info("standard::content-type", gtk::gio::FileQueryInfoFlags::NONE, gtk::gio::Cancellable::NONE)
+                .ok()
+                .and_then(|i| i.content_type())
+                .map(|c| c.to_string())
+                .unwrap_or_default();
+            let ids: Vec<String> =
+                gtk::gio::AppInfo::all_for_type(&ct).iter().filter_map(|a| a.id()).map(|i| i.trim_end_matches(".desktop").to_string()).collect();
+            let last = gtk::gio::AppInfo::default_for_type(&ct, false).and_then(|a| a.id()).map(|i| i.trim_end_matches(".desktop").to_string());
+            let o = glib::VariantDict::new(None);
+            o.insert("filename", p);
+            o.insert("content_type", ct.as_str());
+            if let Some(l) = last {
+                o.insert("last_choice", l.as_str());
+            }
+            crate::appchooser::choose(app, "/debug/open_with", ids, &o, |c| eprintln!("open-with: chose {c:?}"));
         }
         return;
     }

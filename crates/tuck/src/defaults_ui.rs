@@ -114,11 +114,11 @@ fn picker_row() -> adw::SwitchRow {
     use tuck_core::portal;
     let row = adw::SwitchRow::builder().title("Pick Files With Flamingo Files").subtitle_lines(0).build();
     if !portal::installed() {
-        row.set_subtitle("Open and Save dialogs in other apps can be Flamingo Files windows. Needs Flamingo Files installed from a package (.deb, .rpm, Arch), not the AppImage.");
+        row.set_subtitle("Open, Save and Open With dialogs in other apps can be Flamingo Files windows. Needs Flamingo Files installed from a package (.deb, .rpm, Arch), not the AppImage.");
         row.set_sensitive(false);
         return row;
     }
-    row.set_subtitle("Open and Save dialogs in other apps become Flamingo Files windows. Apps already open pick it up once restarted.");
+    row.set_subtitle("Open, Save and Open With dialogs in other apps become Flamingo Files windows. Apps already open pick it up once restarted.");
     row.set_active(portal::is_enabled());
     row.connect_active_notify(|r| {
         let on = r.is_active();

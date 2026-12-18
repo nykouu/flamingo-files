@@ -160,7 +160,7 @@ dev/pick.sh [open|save|folder] [DIR] # ask it for a file as an app does (the fil
 
 - `crates/tuck-core`: UI-free logic (files, archives, search, updates, …) with its own tests
 - `crates/tuck`: the GTK 4 / libadwaita app (the `flamingo-files` package)
-- `data/`: desktop entry, AppStream metadata, icons and the file-picker portal files
+- `data/`: desktop entry, AppStream metadata, icons and the portal files (file picker and Open With)
 - `packaging/`: `.deb`, RPM, AppImage and Arch packaging, version scripts
 - `docs/`: Tuck's [Dolphin parity checklist](docs/PARITY.md), [plan](docs/PLAN.md) and [benchmarks](docs/BENCHMARKS.md)
 

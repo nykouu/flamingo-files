@@ -7,7 +7,8 @@
 //! `<desktop>-portals.conf` (for each name in `XDG_CURRENT_DESKTOP`), then
 //! `portals.conf`, in the user's config folder, then the system folders.
 //! So to pick Flamingo Files we copy the file in effect into the user's folder with a
-//! `org.freedesktop.impl.portal.FileChooser=flamingofiles` line added.
+//! `org.freedesktop.impl.portal.FileChooser=flamingofiles` line added, and
+//! the same for `AppChooser` (the Open With dialog).
 
 use std::path::{Path, PathBuf};
 
@@ -15,6 +16,8 @@ use std::path::{Path, PathBuf};
 pub const NAME: &str = "flamingofiles";
 pub const BUS_NAME: &str = "org.freedesktop.impl.portal.desktop.flamingofiles";
 const KEY: &str = "org.freedesktop.impl.portal.FileChooser";
+/// The Open With dialog, served by the same backend.
+const APP_KEY: &str = "org.freedesktop.impl.portal.AppChooser";
 /// First line of a file Flamingo Files created, so turning it off can delete it.
 const MARK: &str = "# Made by Flamingo Files to use it as the file picker. Delete this file to undo.";
 
@@ -55,6 +58,16 @@ pub fn user_config(dirs: &[PathBuf], desktops: &[String]) -> PathBuf {
 
 /// `text` with the FileChooser line set to `backend` (None removes it).
 pub fn with_file_chooser(text: &str, backend: Option<&str>) -> String {
+    with_line(text, KEY, backend)
+}
+
+/// Both lines Flamingo Files serves, FileChooser and AppChooser.
+pub fn with_tuck(text: &str, backend: Option<&str>) -> String {
+    with_line(&with_line(text, KEY, backend), APP_KEY, backend)
+}
+
+/// `text` with `KEY`'s line in [preferred] set to `backend` (None removes it).
+fn with_line(text: &str, key: &str, backend: Option<&str>) -> String {
     let mut out: Vec<String> = Vec::new();
     let mut in_preferred = false;
     let mut seen_preferred = false;
@@ -64,15 +77,15 @@ pub fn with_file_chooser(text: &str, backend: Option<&str>) -> String {
         if t.starts_with('[') {
             if in_preferred && !done {
                 if let Some(b) = backend {
-                    out.push(format!("{KEY}={b};"));
+                    out.push(format!("{key}={b};"));
                 }
                 done = true;
             }
             in_preferred = t == "[preferred]";
             seen_preferred |= in_preferred;
-        } else if in_preferred && t.split('=').next().map(str::trim) == Some(KEY) {
+        } else if in_preferred && t.split('=').next().map(str::trim) == Some(key) {
             if let (Some(b), false) = (backend, done) {
-                out.push(format!("{KEY}={b};"));
+                out.push(format!("{key}={b};"));
             }
             done = true;
             continue;
@@ -83,7 +96,7 @@ pub fn with_file_chooser(text: &str, backend: Option<&str>) -> String {
         if !seen_preferred {
             out.push("[preferred]".into());
         }
-        out.push(format!("{KEY}={b};"));
+        out.push(format!("{key}={b};"));
     }
     let mut s = out.join("\n");
     s.push('\n');
@@ -119,7 +132,7 @@ pub fn set_enabled_in(dirs: &[PathBuf], desktops: &[String], on: bool) -> std::i
     let text = base.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
     if on {
         // Keep everything the desktop set; only the picker changes.
-        let mut new = with_file_chooser(&text, Some(NAME));
+        let mut new = with_tuck(&text, Some(NAME));
         if base.as_deref() != Some(target.as_path()) {
             new = format!("{MARK}\n{new}");
         }
@@ -129,7 +142,7 @@ pub fn set_enabled_in(dirs: &[PathBuf], desktops: &[String], on: bool) -> std::i
         if text.starts_with(MARK) {
             std::fs::remove_file(&p)?;
         } else {
-            std::fs::write(&p, with_file_chooser(&text, None))?;
+            std::fs::write(&p, with_tuck(&text, None))?;
         }
         return Ok(p);
     }
@@ -168,7 +181,7 @@ mod tests {
         let written = set_enabled_in(&dirs, &desk, true).unwrap();
         assert_eq!(written, user.join("ubuntu-portals.conf"));
         let text = std::fs::read_to_string(&written).unwrap();
-        assert!(text.contains("default=gnome;gtk;") && uses_tuck(&text));
+        assert!(text.contains("default=gnome;gtk;") && uses_tuck(&text) && text.contains("AppChooser=flamingofiles;"));
         assert_eq!(current_config(&dirs, &desk), Some(written.clone()));
         // Off: our own file goes away; the system file is untouched.
         set_enabled_in(&dirs, &desk, false).unwrap();

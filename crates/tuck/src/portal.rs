@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! `tuck --portal`: the xdg-desktop-portal FileChooser backend, so other
-//! apps' Open and Save dialogs are Flamingo Files windows. Started by D-Bus on demand
+//! apps' Open and Save dialogs are Flamingo Files windows; and its
+//! AppChooser, their Open With dialog (crate::appchooser). Started by D-Bus on demand
 //! (`org.freedesktop.impl.portal.desktop.flamingofiles.service`); picked as the file
 //! chooser in Preferences › General (see `tuck_core::portal`). It quits a
 //! few minutes after the last picker closes.
@@ -142,6 +143,7 @@ pub fn start(app: &adw::Application, folder_views: Rc<RefCell<tuck_core::setting
 
 fn register(conn: &gio::DBusConnection, app: &adw::Application, fv: Rc<RefCell<tuck_core::settings::FolderViews>>) {
     let info = gio::DBusNodeInfo::for_xml(FILE_CHOOSER_XML).expect("interface XML").lookup_interface("org.freedesktop.impl.portal.FileChooser").expect("interface");
+    let app2 = app.clone();
     let app = app.clone();
     let res = conn
         .register_object(PATH, &info)
@@ -158,6 +160,74 @@ fn register(conn: &gio::DBusConnection, app: &adw::Application, fv: Rc<RefCell<t
         .build();
     if let Err(e) = res {
         eprintln!("flamingo-files --portal: {e}");
+    }
+
+    let info = gio::DBusNodeInfo::for_xml(crate::appchooser::XML).expect("interface XML").lookup_interface("org.freedesktop.impl.portal.AppChooser").expect("interface");
+    let app = app2;
+    let res = conn
+        .register_object(PATH, &info)
+        .method_call(move |conn, _sender, _path, _iface, method, params, invocation| match method {
+            "ChooseApplication" => {
+                let handle = params.child_value(0).str().unwrap_or_default().to_string();
+                let choices: Vec<String> = params.child_value(3).get().unwrap_or_default();
+                let options = glib::VariantDict::new(Some(&params.child_value(4)));
+                choose_app(&conn, &app, &handle, choices, &options, invocation);
+            }
+            "UpdateChoices" => {
+                let handle = params.child_value(0).str().unwrap_or_default().to_string();
+                let choices: Vec<String> = params.child_value(1).get().unwrap_or_default();
+                if crate::appchooser::update(&handle, choices) {
+                    invocation.return_value(None);
+                } else {
+                    invocation.return_dbus_error("org.freedesktop.portal.Error.NotFound", "Request not found");
+                }
+            }
+            _ => invocation.return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", "Unknown method"),
+        })
+        .build();
+    if let Err(e) = res {
+        eprintln!("flamingo-files --portal: {e}");
+    }
+}
+
+/// One ChooseApplication call: the Open With dialog, answered 0 and the
+/// chosen app's id, or 1 when it is cancelled; the app can withdraw it
+fn choose_app(conn: &gio::DBusConnection, app: &adw::Application, handle: &str, choices: Vec<String>, options: &glib::VariantDict, invocation: gio::DBusMethodInvocation) {
+    OPEN.with(|n| n.set(n.get() + 1));
+    let inv = Rc::new(RefCell::new(Some(invocation)));
+    let request_id: Rc<Cell<Option<gio::RegistrationId>>> = Rc::default();
+    let (conn2, rid) = (conn.clone(), request_id.clone());
+    let window = crate::appchooser::choose(app, handle, choices, options, move |chosen: Option<String>| {
+        if let Some(i) = inv.borrow_mut().take() {
+            let results = glib::VariantDict::new(None);
+            let code: u32 = match chosen {
+                Some(id) => {
+                    results.insert_value("choice", &id.to_variant());
+                    0
+                }
+                None => 1,
+            };
+            i.return_value(Some(&glib::Variant::tuple_from_iter([code.to_variant(), results.end()])));
+        }
+        if let Some(id) = rid.take() {
+            let _ = conn2.unregister_object(id);
+        }
+        OPEN.with(|n| n.set(n.get().saturating_sub(1)));
+        idle_later();
+    });
+    let info = gio::DBusNodeInfo::for_xml(REQUEST_XML).expect("request XML").lookup_interface("org.freedesktop.impl.portal.Request").expect("interface");
+    let weak = window.downgrade();
+    if let Ok(id) = conn
+        .register_object(handle, &info)
+        .method_call(move |_, _, _, _, _, _, invocation| {
+            if let Some(w) = weak.upgrade() {
+                w.close();
+            }
+            invocation.return_value(None);
+        })
+        .build()
+    {
+        request_id.set(Some(id));
     }
 }
 

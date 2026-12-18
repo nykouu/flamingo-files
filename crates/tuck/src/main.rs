@@ -2,6 +2,7 @@
 //! Flamingo Files — a fast, friendly file manager for Linux.
 
 mod address;
+mod appchooser;
 mod addons_ui;
 mod appearance_ui;
 mod archives_ui;
