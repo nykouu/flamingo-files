@@ -558,7 +558,7 @@ impl InfoPanel {
             self.row("Link to", &t);
         }
         if let Some(parent) = item.file().parent() {
-            self.row("Where", &crate::address::text(&parent));
+            self.row("Where", &crate::breadcrumb::place_text(&parent));
         }
     }
 
@@ -617,8 +617,11 @@ impl InfoPanel {
                     panel.row("Modified", &format::date_full(m.to_unix()));
                 }
             }
-            if let Some(parent) = folder.parent() {
-                panel.row("Where", &crate::address::text(&parent));
+            // (a drive's own folder is a place, as a server is: no Where)
+            if let Some(parent) = folder.parent()
+                && !folder.path().is_some_and(|p| crate::breadcrumb::drive_named(&p).is_some())
+            {
+                panel.row("Where", &crate::breadcrumb::place_text(&parent));
             }
         });
         *self.0.task.borrow_mut() = Some(task);

@@ -209,6 +209,33 @@ pub struct Crumb {
 
 /// Breadcrumb segments. Paths under $HOME start at "Home" like Finder/Dolphin.
 pub fn breadcrumbs(path: &Path, home: &Path) -> Vec<Crumb> {
+    breadcrumbs_on(path, home, &[]).0
+}
+
+/// Breadcrumb segments starting at the drive that holds `path` (`drives`:
+/// each mount point and its name), as a server's start at the server: a USB
+/// stick's folder is "Stick / Photos", not "Computer / run / media / me /
+/// Stick / Photos". The deepest place wins, Home included (a /home of its
+/// own still starts at Home). Also says which drive it started at.
+pub fn breadcrumbs_on(path: &Path, home: &Path, drives: &[(PathBuf, String)]) -> (Vec<Crumb>, Option<usize>) {
+    let under_home = home != Path::new("/") && path.starts_with(home);
+    let drive = drives
+        .iter()
+        .enumerate()
+        .filter(|(_, (m, _))| m != Path::new("/") && path.starts_with(m))
+        .filter(|(_, (m, _))| !(under_home && home.starts_with(m)))
+        .max_by_key(|(_, (m, _))| m.components().count());
+    if let Some((i, (m, name))) = drive {
+        let mut out = vec![Crumb { label: name.clone(), path: m.clone() }];
+        let mut acc = m.clone();
+        for comp in path.strip_prefix(m).unwrap_or(Path::new("")).components() {
+            if let Component::Normal(n) = comp {
+                acc.push(n);
+                out.push(Crumb { label: n.to_string_lossy().into_owned(), path: acc.clone() });
+            }
+        }
+        return (out, Some(i));
+    }
     let mut out = Vec::new();
     let (mut acc, rest) = match path.strip_prefix(home) {
         Ok(rest) if home != Path::new("/") => {
@@ -226,7 +253,7 @@ pub fn breadcrumbs(path: &Path, home: &Path) -> Vec<Crumb> {
             out.push(Crumb { label: name.to_string_lossy().into_owned(), path: acc.clone() });
         }
     }
-    out
+    (out, None)
 }
 
 /// Path for display: "$HOME/x" becomes "~/x".
@@ -374,5 +401,29 @@ XDG_PUBLICSHARE_DIR="$HOME/"
         assert_eq!(expand_input("../b", Path::new("/a/c"), home), Path::new("/a/b"));
         assert_eq!(expand_input("file:///etc", Path::new("/"), home), Path::new("/etc"));
         assert_eq!(normalize(Path::new("/../..")), Path::new("/"));
+    }
+}
+
+#[cfg(test)]
+mod drive_crumbs {
+    use super::*;
+
+    #[test]
+    fn start_at_the_drive() {
+        let home = Path::new("/home/me");
+        let drives = vec![(PathBuf::from("/run/media/me/Stick"), "Stick".to_string()), (PathBuf::from("/home"), "Home Disk".to_string())];
+        let (c, d) = breadcrumbs_on(Path::new("/run/media/me/Stick/Photos/2026"), home, &drives);
+        assert_eq!(d, Some(0));
+        assert_eq!(c.iter().map(|c| c.label.as_str()).collect::<Vec<_>>(), ["Stick", "Photos", "2026"]);
+        assert_eq!(c[1].path, Path::new("/run/media/me/Stick/Photos"));
+        // (Home is deeper than a /home of its own)
+        let (c, d) = breadcrumbs_on(Path::new("/home/me/Music"), home, &drives);
+        assert_eq!((c[0].label.as_str(), d), ("Home", None));
+        // (another user's folder on that /home: the drive)
+        let (c, _) = breadcrumbs_on(Path::new("/home/other"), home, &drives);
+        assert_eq!(c[0].label, "Home Disk");
+        // (the drive's mount point itself, and the rest of the computer)
+        assert_eq!(breadcrumbs_on(Path::new("/run/media/me/Stick"), home, &drives).0.len(), 1);
+        assert_eq!(breadcrumbs_on(Path::new("/etc"), home, &drives).0[0].label, "Computer");
     }
 }

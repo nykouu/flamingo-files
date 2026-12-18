@@ -2479,6 +2479,10 @@ pub fn folder_title(file: &gio::File) -> String {
         if p.as_os_str() == "/" {
             return "Computer".into();
         }
+        // (a drive's own folder, by the drive's name: not its UUID)
+        if let Some(name) = crate::breadcrumb::drive_named(&p) {
+            return name;
+        }
     }
     match file.uri_scheme().as_deref() {
         Some("trash") if file.parent().is_none() => return "Trash".into(),

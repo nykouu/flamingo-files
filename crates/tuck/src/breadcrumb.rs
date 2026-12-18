@@ -221,17 +221,25 @@ impl Breadcrumb {
             }
             Some(steps)
         });
+        // (a folder on a drive starts at the drive, by its sidebar name)
+        let mut drive_icon: Option<String> = None;
         let segments: Vec<(String, gio::File)> = match file.path() {
             // a folder on another computer: its server, then its folders
             _ if steps.is_some() => steps.into_iter().flatten().map(|(label, uri)| (label, gio::File::for_uri(&uri))).collect(),
             // (an archive opened as a folder shows under its own path)
-            Some(p) => paths::breadcrumbs(&crate::archives_ui::shown_path(&p).unwrap_or(p), &home)
+            Some(p) => {
+                let drives = local_drives();
+                let names: Vec<(std::path::PathBuf, String)> = drives.iter().map(|(m, n, _)| (m.clone(), n.clone())).collect();
+                let (crumbs, on) = paths::breadcrumbs_on(&crate::archives_ui::shown_path(&p).unwrap_or(p), &home, &names);
+                drive_icon = on.map(|i| drives[i].2.clone());
+                crumbs
                 .into_iter()
                 .map(|c| {
                     let real = crate::archives_ui::working_path(&c.path).unwrap_or(c.path);
                     (c.label, gio::File::for_path(real))
                 })
-                .collect(),
+                .collect()
+            }
             None => remote_segments(file),
         };
         let last = segments.len().saturating_sub(1);
@@ -241,6 +249,7 @@ impl Breadcrumb {
             // The first is a place: Home, the computer's root (its icon
             // alone), Trash, Recent, or a server
             let icon = (i == 0).then_some(match (label.as_str(), scheme.as_deref()) {
+                _ if drive_icon.is_some() => drive_icon.as_deref().unwrap_or_default(),
                 ("Home", Some("file")) => "user-home-symbolic",
                 ("Computer", Some("file")) => "drive-harddisk-symbolic",
                 (_, Some("trash")) => "user-trash-symbolic",
@@ -259,7 +268,7 @@ impl Breadcrumb {
                 dim(img.upcast_ref());
                 content.append(&img);
             }
-            if !(i == 0 && label == "Computer" && scheme.as_deref() == Some("file")) {
+            if !(i == 0 && label == "Computer" && scheme.as_deref() == Some("file") && drive_icon.is_none()) {
                 let l = gtk::Label::builder().label(&label).single_line_mode(true).build();
                 let attrs = gtk::pango::AttrList::new();
                 attrs.insert(gtk::pango::AttrInt::new_weight(gtk::pango::Weight::Bold));
@@ -481,6 +490,63 @@ impl Breadcrumb {
 }
 
 /// Segments for non-local locations: one crumb per URI path component.
+/// The drive mounted at `path` exactly, by its sidebar name
+pub(crate) fn drive_named(path: &Path) -> Option<String> {
+    local_drives().into_iter().find(|(m, _, _)| m == path).map(|(_, n, _)| n)
+}
+
+/// Where a folder is, as the bar shows it: "Beta/Photos" for one on a
+/// drive (not under Home), else its usual address
+pub(crate) fn place_text(file: &gio::File) -> String {
+    if let Some(p) = file.path() {
+        let drives: Vec<(PathBuf, String)> = local_drives().into_iter().map(|(m, n, _)| (m, n)).collect();
+        if let (crumbs, Some(_)) = paths::breadcrumbs_on(&p, &paths::home(), &drives) {
+            return crumbs.iter().map(|c| c.label.as_str()).collect::<Vec<_>>().join("/");
+        }
+    }
+    crate::address::text(file)
+}
+
+/// The drives a local folder can be on, as the sidebar names them: the
+/// user's other partitions (their label, else Home Disk or their folder's
+/// name) and the mounts (a USB stick, a disk mounted in /run/media), each
+/// with its icon (a symbol chosen in its Properties, else its own)
+fn local_drives() -> Vec<(std::path::PathBuf, String, String)> {
+    let chosen = tuck_core::driveicons::load();
+    let look = |key: Option<String>, own: String| {
+        key.and_then(|k| chosen.get(&k).cloned()).filter(|l| !tuck_core::driveicons::is_image(l)).unwrap_or(own)
+    };
+    let home = paths::home();
+    let mut out: Vec<(std::path::PathBuf, String, String)> = Vec::new();
+    for p in tuck_core::drives::list() {
+        let name = tuck_core::drives::label(&p.device).unwrap_or_else(|| {
+            if home.starts_with(&p.mount) {
+                "Home Disk".to_string()
+            } else {
+                p.mount.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.mount.display().to_string())
+            }
+        });
+        let key = tuck_core::driveicons::key(None, Some(&p.device), Some(&p.mount), None);
+        out.push((p.mount.clone(), name, look(key, "drive-harddisk-symbolic".into())));
+    }
+    for m in gio::VolumeMonitor::get().mounts() {
+        let Some(p) = m.root().path().filter(|p| !p.to_string_lossy().contains("/gvfs/")) else { continue };
+        if m.is_shadowed() || p == std::path::Path::new("/") || out.iter().any(|(q, _, _)| *q == p) {
+            continue;
+        }
+        let own = m
+            .symbolic_icon()
+            .downcast_ref::<gio::ThemedIcon>()
+            .and_then(|t| t.names().first().map(|s| s.to_string()))
+            .unwrap_or_else(|| "drive-removable-media-symbolic".into());
+        let uuid = m.volume().and_then(|v| v.identifier("uuid")).map(|u| u.to_string());
+        let device = m.volume().and_then(|v| v.identifier("unix-device")).map(|d| d.to_string());
+        let key = tuck_core::driveicons::key(uuid.as_deref(), device.as_deref(), Some(&p), None);
+        out.push((p, m.name().to_string(), look(key, own)));
+    }
+    out
+}
+
 fn remote_segments(file: &gio::File) -> Vec<(String, gio::File)> {
     let mut chain = Vec::new();
     let mut cur = Some(file.clone());
