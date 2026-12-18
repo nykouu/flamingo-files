@@ -267,7 +267,7 @@ impl Sidebar {
 
     /// A drive's menu: open it in Disks (GNOME Disks, when installed),
     /// rename it (its file system's label, through UDisks, as Disks does),
-    /// unmount it, and its Properties (where its look is chosen). A server
+    /// unmount it, format it (not one the system lives on) and its Properties (where its look is chosen). A server
     /// connected to has the last two.
     fn drive_menu(&self, drive: DriveRow) -> Option<gtk::Popover> {
         let DriveRow { row, name, device, mount, key, root, own_icon } = drive;
@@ -284,8 +284,14 @@ impl Sidebar {
         let open = gtk::Button::builder().label("Open in Disks").css_classes(["flat"]).visible(has_device && disks.is_some()).build();
         let rename = gtk::Button::builder().label("Rename…").css_classes(["flat"]).visible(has_device).build();
         let unmount = gtk::Button::builder().label("Unmount").css_classes(["flat"]).visible(mount.is_some()).build();
+        // (never a drive the running system lives on: its root, /home, swap…)
+        let system = has_device && {
+            let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
+            tuck_core::casefold::is_system_device(&device, &read("/proc/self/mounts"), &read("/proc/swaps"))
+        };
+        let format = gtk::Button::builder().label("Format…").css_classes(["flat"]).visible(has_device && !system).build();
         let props = gtk::Button::builder().label("Properties").css_classes(["flat"]).build();
-        for w in [&open, &rename, &unmount, &props] {
+        for w in [&open, &rename, &unmount, &format, &props] {
             w.child().and_downcast::<gtk::Label>().inspect(|l| l.set_xalign(0.0));
             b.append(w);
         }
@@ -311,6 +317,16 @@ impl Sidebar {
                         Sidebar(i).rebuild();
                     }
                 });
+            });
+        }
+        {
+            let weak = Rc::downgrade(&self.0);
+            let (p2, row2, device, name) = (pop.clone(), row.clone(), device.clone(), name.clone());
+            format.connect_clicked(move |_| {
+                p2.popdown();
+                if let Some(i) = weak.upgrade() {
+                    format_drive(Sidebar(i), row2.clone(), device.clone(), name.clone());
+                }
             });
         }
         let weak = Rc::downgrade(&self.0);
@@ -1247,6 +1263,136 @@ async fn udisks_set_label(object: &str, label: &str) -> Result<(), String> {
         .await
         .map(|_| ())
         .map_err(udisks_words)
+}
+
+/// UDisks can make this file system here (Manager.CanFormat: its mkfs is installed)
+async fn udisks_can_format(kind: &str) -> bool {
+    let Ok(bus) = gio::bus_get_future(gio::BusType::System).await else { return false };
+    bus.call_future(Some(UDISKS), "/org/freedesktop/UDisks2/Manager", "org.freedesktop.UDisks2.Manager", "CanFormat",
+                    Some(&(kind,).to_variant()), Some(glib::VariantTy::new("((bs))").unwrap()), gio::DBusCallFlags::NONE, 10_000)
+        .await
+        .ok()
+        .and_then(|r| r.child_value(0).child_value(0).get::<bool>())
+        .unwrap_or(false)
+}
+
+/// Its file system unmounted (Filesystem.Unmount), wherever it is mounted
+async fn udisks_unmount(object: &str) -> Result<(), String> {
+    let bus = gio::bus_get_future(gio::BusType::System).await.map_err(|e| e.message().to_string())?;
+    let params = glib::Variant::tuple_from_iter([glib::VariantDict::new(None).end()]);
+    match bus
+        .call_future(Some(UDISKS), object, "org.freedesktop.UDisks2.Filesystem", "Unmount", Some(&params), None,
+                     gio::DBusCallFlags::ALLOW_INTERACTIVE_AUTHORIZATION, 120_000)
+        .await
+    {
+        Ok(_) => Ok(()),
+        // (not mounted, or no file system on it at all: nothing to do)
+        Err(e) if e.message().contains("NotMounted") || e.message().contains("No such interface") => Ok(()),
+        Err(e) => Err(udisks_words(e)),
+    }
+}
+
+/// Makes a new, empty file system on it (Block.Format, as GNOME Disks
+/// does: the partition's type updated, the new top folder the user's), with
+/// mkfs's extra arguments when there are any (UDisks 2.10's `mkfs-args`)
+async fn udisks_format(object: &str, kind: &str, label: &str, mkfs_args: &[&str]) -> Result<(), String> {
+    let bus = gio::bus_get_future(gio::BusType::System).await.map_err(|e| e.message().to_string())?;
+    let options = glib::VariantDict::new(None);
+    options.insert("label", label);
+    options.insert("update-partition-type", true);
+    if matches!(kind, "ext4" | "btrfs" | "f2fs" | "xfs") {
+        options.insert("take-ownership", true);
+    }
+    if !mkfs_args.is_empty() {
+        options.insert("mkfs-args", mkfs_args.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    }
+    let params = glib::Variant::tuple_from_iter([kind.to_variant(), options.end()]);
+    bus.call_future(Some(UDISKS), object, "org.freedesktop.UDisks2.Block", "Format", Some(&params), None,
+                    gio::DBusCallFlags::ALLOW_INTERACTIVE_AUTHORIZATION, 30 * 60_000)
+        .await
+        .map(|_| ())
+        .map_err(udisks_words)
+}
+
+/// The drive's Format…: a name, a file system (those UDisks can make here)
+/// and, for ext4 and F2FS, Case-Insensitive Folders (made with casefold, so
+/// a folder can be set so in its Properties); then, once confirmed, it is
+/// unmounted and formatted (polkit asks for a password when it needs one)
+fn format_drive(sb: Sidebar, row: gtk::ListBoxRow, device: String, name: String) {
+    glib::MainContext::default().spawn_local(async move {
+        let object = match udisks_block(&device).await {
+            Ok(o) => o,
+            Err(e) => {
+                sb.message(format!("Could not format the drive: {e}"));
+                return;
+            }
+        };
+        let mut choices = Vec::new();
+        for c in tuck_core::casefold::FS_CHOICES {
+            if udisks_can_format(c.udisks).await {
+                choices.push(c);
+            }
+        }
+        if choices.is_empty() {
+            sb.message("No file system can be made here: UDisks found none of their tools".into());
+            return;
+        }
+        let current = udisks_label(&object).await.filter(|l| !l.is_empty()).unwrap_or_else(|| name.clone());
+        let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).build();
+        let label_row = adw::EntryRow::builder().title("Name").text(&current).build();
+        let labels: Vec<&str> = choices.iter().map(|c| c.label).collect();
+        let kind_row = adw::ComboRow::builder().title("Type").model(&gtk::StringList::new(&labels)).build();
+        let cf_row = adw::SwitchRow::builder()
+            .title("Case-Insensitive Folders")
+            .subtitle("Folders can then be set to match names whatever their case, in their Properties")
+            .build();
+        list.append(&label_row);
+        list.append(&kind_row);
+        list.append(&cf_row);
+        let choices = std::rc::Rc::new(choices);
+        let show_cf = {
+            let (choices, cf_row) = (choices.clone(), cf_row.clone());
+            move |k: &adw::ComboRow| cf_row.set_visible(choices.get(k.selected() as usize).is_some_and(|c| c.casefold))
+        };
+        show_cf(&kind_row);
+        kind_row.connect_selected_notify(show_cf);
+        let dialog = adw::AlertDialog::builder()
+            .heading("Format Drive")
+            .body(format!("Everything on “{name}” ({device}) will be erased. This cannot be undone."))
+            .extra_child(&list)
+            .default_response("cancel")
+            .close_response("cancel")
+            .build();
+        dialog.add_responses(&[("cancel", "Cancel"), ("format", "Format")]);
+        dialog.set_response_appearance("format", adw::ResponseAppearance::Destructive);
+        dialog.connect_response(None, move |_, r| {
+            if r != "format" {
+                return;
+            }
+            let Some(choice) = choices.get(kind_row.selected() as usize) else { return };
+            let max = choice.label_max;
+            let label: String = label_row.text().trim().chars().take(max).collect();
+            let args = if choice.casefold && cf_row.is_active() { tuck_core::casefold::casefold_args(choice.udisks) } else { vec![] };
+            let (sb, object, name, kind) = (sb.clone(), object.clone(), name.clone(), choice.udisks);
+            glib::MainContext::default().spawn_local(async move {
+                sb.message(format!("Formatting “{name}”…"));
+                let result = match udisks_unmount(&object).await {
+                    Ok(()) => udisks_format(&object, kind, &label, &args).await,
+                    Err(e) => Err(format!("it could not be unmounted ({e})")),
+                };
+                match result {
+                    Ok(()) => {
+                        let shown = if label.is_empty() { name.clone() } else { label.clone() };
+                        sb.message(format!("“{shown}” is formatted."));
+                        let sb2 = sb.clone();
+                        glib::timeout_add_local_once(std::time::Duration::from_millis(800), move || sb2.rebuild());
+                    }
+                    Err(e) => sb.message(format!("Could not format “{name}”: {e}")),
+                }
+            });
+        });
+        dialog.present(Some(&row));
+    });
 }
 
 fn user_dir_icon(d: UserDir) -> &'static str {

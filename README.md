@@ -69,6 +69,7 @@ Flamingo Files keeps Tuck's features and changes how it looks and fits in:
 - **Cleaner:** free space by clearing caches that are safe to delete; it never touches your files
 - How full each drive is, in the sidebar and in Preferences › Storage
 - Properties for drives and servers (right-click one in the sidebar): where it is mounted, its device, UUID, file system and free space, and a symbol or picture of your choice in place of its icon, kept by the drive's UUID so it follows the drive to another port
+- Format a drive from its menu (ext4, Btrfs, F2FS, XFS, exFAT, NTFS, FAT32, whichever your system can make; never the one the system runs from), with Case-Insensitive Folders for ext4 and F2FS; a folder on such a drive can then be made case-insensitive in its Properties (only while it is empty)
 
 **Built-in tools** (each appears when the program it uses is installed)
 - **Convert Images:** right-click images, or a folder, › Convert Images to WebP, AVIF, JPEG or PNG. Uses ImageMagick, or FFmpeg when that is what is installed.

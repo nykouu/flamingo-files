@@ -120,6 +120,40 @@ pub fn show(parent: &gtk::Widget, items: &[FileItem]) {
         general.add(&hidden);
     }
 
+    // Case-insensitive names (ext4 or F2FS made with casefold: the folder's
+    // own flag, chattr +F; set or cleared only while it is empty)
+    if let ([item], [path]) = (items, paths.as_slice())
+        && item.is_dir()
+        && tuck_core::casefold::can_casefold(path)
+    {
+        let on = tuck_core::casefold::is_casefolded(path);
+        let empty = std::fs::read_dir(path).map(|mut d| d.next().is_none()).unwrap_or(false);
+        let cf = adw::SwitchRow::builder()
+            .title("Case-Insensitive")
+            .subtitle(if empty {
+                "Names in it match whatever their case, as on Windows"
+            } else {
+                "Names in it match whatever their case. Only an empty folder can change this"
+            })
+            .active(on)
+            .sensitive(empty)
+            .build();
+        let (path, dlg) = (path.clone(), dialog.clone());
+        let undoing = std::rc::Rc::new(std::cell::Cell::new(false));
+        cf.connect_active_notify(move |r| {
+            if undoing.get() {
+                return;
+            }
+            if let Err(e) = tuck_core::casefold::set_casefold(&path, r.is_active()) {
+                dlg.add_toast(adw::Toast::new(&e.to_string()));
+                undoing.set(true);
+                r.set_active(!r.is_active());
+                undoing.set(false);
+            }
+        });
+        general.add(&cf);
+    }
+
     // Drive.
     if let Some(first) = paths.first() {
         let probe = if first.is_dir() { first.clone() } else { first.parent().map(PathBuf::from).unwrap_or_else(|| first.clone()) };

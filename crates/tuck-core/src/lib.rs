@@ -12,6 +12,7 @@ pub mod filemanager;
 pub mod netdiscover;
 pub mod textscheme;
 pub mod bookmarks;
+pub mod casefold;
 pub mod cleaner;
 pub mod dirsize;
 pub mod foldericons;
