@@ -51,6 +51,11 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.8" date="2026-12-17">
+      <description>
+        <p>Game details and icons for ROMs, more 3D model formats</p>
+      </description>
+    </release>
     <release version="0.2.7" date="2026-12-17">
       <description>
         <p>Unmount moved to a drive's right-click menu; mounted network drives are left out of the sidebar unless turned on in Preferences</p>
