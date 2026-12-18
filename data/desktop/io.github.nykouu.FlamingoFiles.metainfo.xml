@@ -51,6 +51,11 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.10" date="2026-12-18">
+      <description>
+        <p>Open With dialog with Set as default; drives named by their label</p>
+      </description>
+    </release>
     <release version="0.2.9" date="2026-12-17">
       <description>
         <p>Drive Properties, Open in the AppImage install dialogs</p>
