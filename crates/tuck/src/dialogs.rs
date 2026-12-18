@@ -316,7 +316,7 @@ pub struct CompressChoice {
 /// Name, format and optional password for a new archive.
 pub async fn ask_compress(parent: &gtk::Widget, base: &str, dir: std::path::PathBuf) -> Option<CompressChoice> {
     use tuck_core::archive::CompressFormat;
-    let d = adw::AlertDialog::new(Some("Compress"), None);
+    let d = adw::AlertDialog::new(Some("Add to Archive"), None);
     let name = gtk::Entry::builder().text(format!("{base}.zip")).activates_default(true).build();
     name.update_property(&[gtk::accessible::Property::Label("Archive name")]);
     let labels: Vec<&str> = CompressFormat::ALL.iter().map(|f| f.label()).collect();
@@ -330,7 +330,7 @@ pub async fn ask_compress(parent: &gtk::Widget, base: &str, dir: std::path::Path
         col.append(w);
     }
     d.set_extra_child(Some(&col));
-    d.add_responses(&[("cancel", "_Cancel"), ("ok", "_Compress")]);
+    d.add_responses(&[("cancel", "_Cancel"), ("ok", "_Create")]);
     d.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
     d.set_default_response(Some("ok"));
     d.set_close_response("cancel");

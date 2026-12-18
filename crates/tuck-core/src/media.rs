@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Media addons: convert or compress images with ImageMagick, compress
-//! videos with FFmpeg. Results are written next to the originals under a
+//! Media addons: convert or compress images with ImageMagick (or FFmpeg),
+//! convert videos and audio with FFmpeg. Results are written next to the originals under a
 //! free name; originals are never touched.
 
 use std::ffi::OsString;
@@ -135,8 +135,41 @@ pub fn image_args(input: &Path, output: &Path, o: &ImageOptions) -> Vec<OsString
     a
 }
 
+/// FFmpeg arguments for one image, where ImageMagick is not installed
+/// (FFmpeg reads and writes every format offered; camera data dropped)
+pub fn image_args_ffmpeg(input: &Path, output: &Path, o: &ImageOptions) -> Vec<OsString> {
+    let q = o.quality.clamp(1, 100) as u32;
+    let mut a: Vec<OsString> = ["-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i"].map(OsString::from).to_vec();
+    a.push(input.into());
+    a.extend(["-frames:v".into(), "1".into(), "-map_metadata".into(), "-1".into()]);
+    if let Some(n) = o.max_side {
+        // (never larger: only when a side is longer than n)
+        a.extend(["-vf".into(), format!("scale='if(gt(iw,ih),min({n},iw),-2)':'if(gt(iw,ih),-2,min({n},ih))'").into()]);
+    }
+    match o.format {
+        ImageFormat::Webp => a.extend(["-c:v", "libwebp", "-quality", &q.to_string()].map(OsString::from)),
+        // (AV1 still image: quality 100 → crf 0, 1 → 63)
+        ImageFormat::Avif => a.extend(["-c:v", "libaom-av1", "-still-picture", "1", "-crf", &(63 - q * 63 / 100).to_string(), "-cpu-used", "6"].map(OsString::from)),
+        // (JPEG's scale: 2 best to 31)
+        ImageFormat::Jpeg => a.extend(["-q:v", &(2 + (100 - q) * 29 / 100).to_string()].map(OsString::from)),
+        ImageFormat::Png => a.extend(["-compression_level", "9"].map(OsString::from)),
+    }
+    // (the format whatever the name says; JPEG and PNG as single pictures)
+    a.extend(["-f".into(), match o.format {
+        ImageFormat::Webp => "webp",
+        ImageFormat::Avif => "avif",
+        ImageFormat::Jpeg | ImageFormat::Png => "image2",
+    }
+    .into()]);
+    if matches!(o.format, ImageFormat::Jpeg | ImageFormat::Png) {
+        a.extend(["-c:v".into(), if o.format == ImageFormat::Png { "png" } else { "mjpeg" }.into(), "-update".into(), "1".into()]);
+    }
+    a.push(output.into());
+    a
+}
+
 /// Convert `files` with ImageMagick (`program` is `magick` or `convert`),
-/// a few at a time.
+/// or FFmpeg when that is what there is (`ffmpeg`), a few at a time.
 pub fn convert_images(program: &str, files: &[PathBuf], o: &ImageOptions, obs: &mut dyn Observer, cancel: &Cancel) -> Outcome {
     let total = files.len() as u64;
     let next = AtomicUsize::new(0);
@@ -163,7 +196,8 @@ pub fn convert_images(program: &str, files: &[PathBuf], o: &ImageOptions, obs: &
                 if i >= files.len() || cancel.is_cancelled() {
                     return;
                 }
-                let r = run(Command::new(program).args(image_args(&files[i], &outputs[i], o)), cancel);
+                let args = if program == "ffmpeg" { image_args_ffmpeg(&files[i], &outputs[i], o) } else { image_args(&files[i], &outputs[i], o) };
+                let r = run(Command::new(program).args(args), cancel);
                 if r.is_err() {
                     let _ = std::fs::remove_file(&outputs[i]);
                 }
@@ -262,8 +296,47 @@ impl VideoQuality {
     }
 }
 
+/// What a video becomes
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VideoFormat {
+    Mp4H264,
+    Mp4H265,
+    WebmVp9,
+    WebmAv1,
+    MkvH264,
+    MovH264,
+    Gif,
+}
+
+impl VideoFormat {
+    pub const ALL: [VideoFormat; 7] = [Self::Mp4H264, Self::Mp4H265, Self::WebmVp9, Self::WebmAv1, Self::MkvH264, Self::MovH264, Self::Gif];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Mp4H264 => "MP4 (H.264)",
+            Self::Mp4H265 => "MP4 (H.265)",
+            Self::WebmVp9 => "WebM (VP9)",
+            Self::WebmAv1 => "WebM (AV1)",
+            Self::MkvH264 => "MKV (H.264)",
+            Self::MovH264 => "MOV (H.264)",
+            Self::Gif => "GIF",
+        }
+    }
+
+    pub fn ext(self) -> &'static str {
+        match self {
+            Self::Mp4H264 | Self::Mp4H265 => "mp4",
+            Self::WebmVp9 | Self::WebmAv1 => "webm",
+            Self::MkvH264 => "mkv",
+            Self::MovH264 => "mov",
+            Self::Gif => "gif",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VideoOptions {
+    pub format: VideoFormat,
     pub quality: VideoQuality,
     /// Scale down to this height (never up).
     pub max_height: Option<u32>,
@@ -275,18 +348,41 @@ pub fn is_video(p: &Path) -> bool {
     VIDEO_EXTS.contains(&ext_of(p).as_str())
 }
 
-/// FFmpeg arguments: H.264 + AAC in MP4, which plays everywhere.
+/// FFmpeg arguments for `o.format` (MP4 H.264 + AAC plays everywhere)
 pub fn video_args(input: &Path, output: &Path, o: &VideoOptions) -> Vec<OsString> {
     let (crf, audio) = o.quality.crf_audio();
     let mut a: Vec<OsString> = ["-hide_banner", "-nostdin", "-y", "-i"].map(OsString::from).to_vec();
     a.push(input.into());
-    if let Some(h) = o.max_height {
-        // Even width (H.264 needs it), never upscale.
-        a.extend(["-vf".into(), format!("scale=-2:'min({h},ih)'").into()]);
+    // Even width (the codecs need it), never upscale.
+    let scale = o.max_height.map(|h| format!("scale=-2:'min({h},ih)'"));
+    let s = |v: &[&str]| v.iter().map(OsString::from).collect::<Vec<_>>();
+    if o.format == VideoFormat::Gif {
+        // (a GIF: 15 frames a second, its own 256-colour palette, no sound;
+        // 480 px tall unless a size was chosen)
+        let h = o.max_height.unwrap_or(480);
+        a.extend(s(&["-vf", &format!("fps=15,scale=-2:'min({h},ih)':flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4"), "-an", "-loop", "0"]));
+    } else {
+        if let Some(v) = &scale {
+            a.extend(s(&["-vf", v]));
+        }
+        // (each codec's own scale for the same three steps)
+        let c = crf as i32;
+        match o.format {
+            VideoFormat::Mp4H265 => a.extend(s(&["-c:v", "libx265", "-preset", "medium", "-crf", &(c + 4).to_string(), "-tag:v", "hvc1"])),
+            VideoFormat::WebmVp9 => a.extend(s(&["-c:v", "libvpx-vp9", "-crf", &(c + 10).to_string(), "-b:v", "0", "-row-mt", "1"])),
+            VideoFormat::WebmAv1 => a.extend(s(&["-c:v", "libsvtav1", "-preset", "8", "-crf", &(c + 10).to_string()])),
+            _ => a.extend(s(&["-c:v", "libx264", "-preset", "medium", "-crf", &crf.to_string()])),
+        }
+        a.extend(s(&["-pix_fmt", "yuv420p"]));
+        match o.format {
+            VideoFormat::WebmVp9 | VideoFormat::WebmAv1 => a.extend(s(&["-c:a", "libopus", "-b:a", audio])),
+            _ => a.extend(s(&["-c:a", "aac", "-b:a", audio])),
+        }
+        if matches!(o.format, VideoFormat::Mp4H264 | VideoFormat::Mp4H265 | VideoFormat::MovH264) {
+            a.extend(s(&["-movflags", "+faststart"]));
+        }
     }
-    for s in ["-c:v", "libx264", "-preset", "medium", "-crf", &crf.to_string(), "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", audio, "-movflags", "+faststart", "-progress", "pipe:1", "-nostats"] {
-        a.push(s.into());
-    }
+    a.extend(s(&["-progress", "pipe:1", "-nostats"]));
     a.push(output.into());
     a
 }
@@ -302,9 +398,9 @@ pub fn parse_duration(line: &str) -> Option<f64> {
     Some(secs)
 }
 
-/// Compress `files` one after another (FFmpeg already uses every core).
-pub fn compress_videos(files: &[PathBuf], o: &VideoOptions, obs: &mut dyn Observer, cancel: &Cancel) -> Outcome {
-    ffmpeg_each(files, "mp4", &|i, out| video_args(i, out, o), obs, cancel)
+/// Convert `files` one after another (FFmpeg already uses every core).
+pub fn convert_videos(files: &[PathBuf], o: &VideoOptions, obs: &mut dyn Observer, cancel: &Cancel) -> Outcome {
+    ffmpeg_each(files, o.format.ext(), &|i, out| video_args(i, out, o), obs, cancel)
 }
 
 /// Run FFmpeg on each file, writing `<name>.<ext>` beside it.
@@ -539,12 +635,18 @@ mod tests {
 
     #[test]
     fn video_arguments_and_duration() {
-        let o = VideoOptions { quality: VideoQuality::Balanced, max_height: Some(720) };
+        let o = VideoOptions { format: VideoFormat::Mp4H264, quality: VideoQuality::Balanced, max_height: Some(720) };
         let a: Vec<String> = video_args(Path::new("/v/in.mov"), Path::new("/v/in.mp4"), &o).iter().map(|s| s.to_string_lossy().into_owned()).collect();
         assert_eq!(&a[..5], ["-hide_banner", "-nostdin", "-y", "-i", "/v/in.mov"]);
         assert!(a.windows(2).any(|w| w == ["-vf", "scale=-2:'min(720,ih)'"]));
         assert!(a.windows(2).any(|w| w == ["-crf", "24"]));
         assert_eq!(a.last().unwrap(), "/v/in.mp4");
+        let w: Vec<String> = video_args(Path::new("/v/in.mov"), Path::new("/v/in.webm"), &VideoOptions { format: VideoFormat::WebmVp9, ..o })
+            .iter().map(|s| s.to_string_lossy().into_owned()).collect();
+        assert!(w.windows(2).any(|x| x == ["-c:v", "libvpx-vp9"]) && w.windows(2).any(|x| x == ["-c:a", "libopus"]));
+        let g: Vec<String> = video_args(Path::new("/v/in.mov"), Path::new("/v/in.gif"), &VideoOptions { format: VideoFormat::Gif, ..o })
+            .iter().map(|s| s.to_string_lossy().into_owned()).collect();
+        assert!(g.iter().any(|x| x == "-an") && g.iter().any(|x| x.contains("palettegen")));
         assert_eq!(parse_duration("  Duration: 00:01:02.50, start: 0.000000, bitrate: 1 kb/s"), Some(62.5));
         assert_eq!(parse_duration("  Duration: N/A, bitrate: N/A"), None);
         assert_eq!(parse_duration("Stream #0:0"), None);
@@ -566,6 +668,29 @@ mod tests {
         let a = s(audio_args(Path::new("/m/clip.mp4"), Path::new("/m/clip.m4a"), &AudioOptions { format: AudioFormat::AacM4a, bitrate: 256 }));
         assert!(a.iter().any(|x| x == "-vn"));
         assert!(is_audio(Path::new("x.FLAC")) && !is_audio(Path::new("x.mp4")));
+    }
+
+    /// Real conversion with FFmpeg when it is installed (no ImageMagick).
+    #[test]
+    fn converts_images_with_ffmpeg() {
+        if !crate::terminal::on_path("ffmpeg") {
+            return;
+        }
+        let d = tempfile::tempdir().unwrap();
+        let src = d.path().join("red.png");
+        image::RgbImage::from_pixel(64, 48, image::Rgb([200, 30, 30])).save(&src).unwrap();
+        for f in [ImageFormat::Jpeg, ImageFormat::Png, ImageFormat::Webp, ImageFormat::Avif] {
+            let o = ImageOptions { format: f, quality: 70, max_side: Some(32) };
+            let out = convert_images("ffmpeg", std::slice::from_ref(&src), &o, &mut crate::ops::Fixed(crate::ops::Resolution::Skip), &Cancel::new());
+            assert!(out.errors.is_empty(), "{f:?}: {:?}", out.errors);
+            if f == ImageFormat::Avif {
+                // (the image crate here reads no AVIF: a file was made)
+                assert!(std::fs::metadata(&out.made[0]).unwrap().len() > 0);
+                continue;
+            }
+            let img = image::open(&out.made[0]).unwrap();
+            assert_eq!((img.width(), img.height()), (32, 24), "{f:?}");
+        }
     }
 
     /// Real conversion when ImageMagick is installed.

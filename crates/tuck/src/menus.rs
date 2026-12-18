@@ -98,7 +98,7 @@ pub fn item_menu(sel: &Selection) -> gio::Menu {
     if sel.has_archive {
         manage.append(Some("E_xtract Here"), Some("win.extract"));
     }
-    manage.append(Some("Co_mpress…"), Some("win.compress"));
+    manage.append(Some("Add to Arc_hive…"), Some("win.compress"));
     for (label, action) in &sel.addon_items {
         manage.append(Some(label), Some(action));
     }

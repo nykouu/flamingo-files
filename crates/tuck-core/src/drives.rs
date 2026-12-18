@@ -136,3 +136,93 @@ mod label_tests {
         assert_eq!(super::unescape_label("Games"), "Games");
     }
 }
+
+/// What a drive is: its model and kind, from the kernel's sysfs
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hardware {
+    /// "Samsung SSD 990 PRO 2TB"
+    pub model: Option<String>,
+    /// "Solid State Drive", "Hard Disk Drive", "USB Drive"…
+    pub kind: Option<&'static str>,
+}
+
+/// The model and kind of the disk `device` ("/dev/sda1", a partition, or a
+/// mapper device over one) is on
+pub fn hardware(device: &str) -> Option<Hardware> {
+    let name = std::fs::canonicalize(device).ok()?.file_name()?.to_string_lossy().into_owned();
+    hardware_in(Path::new("/sys/class/block"), &name, 0)
+}
+
+fn hardware_in(class: &Path, name: &str, depth: u8) -> Option<Hardware> {
+    let mut node = std::fs::canonicalize(class.join(name)).ok()?;
+    // (a partition: its disk is the folder above it)
+    if node.join("partition").exists() {
+        node = node.parent()?.to_path_buf();
+    }
+    // (an encrypted or LVM device: the disk under it)
+    if depth < 4
+        && let Some(under) = std::fs::read_dir(node.join("slaves")).ok().and_then(|mut d| d.next()).and_then(|e| e.ok())
+    {
+        return hardware_in(class, &under.file_name().to_string_lossy(), depth + 1);
+    }
+    let read = |p: &str| std::fs::read_to_string(node.join(p)).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let disk = node.file_name()?.to_string_lossy().into_owned();
+    let vendor = read("device/vendor").filter(|v| !matches!(v.as_str(), "ATA" | "NVMe" | "Generic"));
+    let model = read("device/model").map(|m| match vendor {
+        Some(v) if !m.to_lowercase().starts_with(&v.to_lowercase()) => format!("{v} {m}"),
+        _ => m,
+    });
+    let path = node.to_string_lossy().into_owned();
+    let usb = path.contains("/usb");
+    let rotational = read("queue/rotational").as_deref() == Some("1");
+    let kind = if disk.starts_with("nvme") {
+        Some("NVMe Solid State Drive")
+    } else if disk.starts_with("mmcblk") {
+        Some("Memory Card")
+    } else if disk.starts_with("loop") {
+        Some("Disk Image")
+    } else if usb && read("removable").as_deref() == Some("1") {
+        // (USB sticks often say they spin: not worth believing)
+        Some("USB Drive")
+    } else if rotational {
+        Some(if usb { "External Hard Disk Drive" } else { "Hard Disk Drive" })
+    } else if read("queue/rotational").is_some() {
+        Some(if usb { "External Solid State Drive" } else { "Solid State Drive" })
+    } else {
+        None
+    };
+    Some(Hardware { model, kind })
+}
+
+#[cfg(test)]
+mod hardware_tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_disk_under_a_partition() {
+        let d = tempfile::tempdir().unwrap();
+        let disk = d.path().join("devices/pci/nvme0n1");
+        std::fs::create_dir_all(disk.join("nvme0n1p2")).unwrap();
+        std::fs::write(disk.join("nvme0n1p2/partition"), "2").unwrap();
+        std::fs::create_dir_all(disk.join("device")).unwrap();
+        std::fs::create_dir_all(disk.join("queue")).unwrap();
+        std::fs::write(disk.join("device/model"), "Samsung SSD 990 PRO 4TB\n").unwrap();
+        std::fs::write(disk.join("queue/rotational"), "0\n").unwrap();
+        let sda = d.path().join("devices/ata/sda");
+        std::fs::create_dir_all(sda.join("sda1")).unwrap();
+        std::fs::write(sda.join("sda1/partition"), "1").unwrap();
+        std::fs::create_dir_all(sda.join("device")).unwrap();
+        std::fs::create_dir_all(sda.join("queue")).unwrap();
+        std::fs::write(sda.join("device/vendor"), "ATA     \n").unwrap();
+        std::fs::write(sda.join("device/model"), "WDC WD40EFRX-68N\n").unwrap();
+        std::fs::write(sda.join("queue/rotational"), "1\n").unwrap();
+        let class = d.path().join("class");
+        std::fs::create_dir_all(&class).unwrap();
+        std::os::unix::fs::symlink(disk.join("nvme0n1p2"), class.join("nvme0n1p2")).unwrap();
+        std::os::unix::fs::symlink(sda.join("sda1"), class.join("sda1")).unwrap();
+        let n = hardware_in(&class, "nvme0n1p2", 0).unwrap();
+        assert_eq!((n.model.as_deref(), n.kind), (Some("Samsung SSD 990 PRO 4TB"), Some("NVMe Solid State Drive")));
+        let h = hardware_in(&class, "sda1", 0).unwrap();
+        assert_eq!((h.model.as_deref(), h.kind), (Some("WDC WD40EFRX-68N"), Some("Hard Disk Drive")));
+    }
+}

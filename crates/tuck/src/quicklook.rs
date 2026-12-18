@@ -384,6 +384,7 @@ impl QuickLook {
         let media = gtk::MediaFile::for_file(&file);
         media.set_loop(false);
         let stream: gtk::MediaStream = media.clone().upcast();
+        sound_sync(&stream);
         let child: gtk::Widget = if video {
             let v = gtk::Video::builder().media_stream(&stream).autoplay(true).vexpand(true).hexpand(true).build();
             // autoplay only applies to files GtkVideo opens itself.
@@ -912,6 +913,7 @@ pub fn panel_preview(item: &FileItem, ready: impl FnOnce(gtk::Widget, Option<gtk
             media.set_loop(true);
             media.set_muted(true);
             let stream: gtk::MediaStream = media.upcast();
+            sound_sync(&stream);
             // (as tall as its shape needs at the panel's width, as a
             // picture is, up to the preview's height: no black bars over and
             // under it. It took the preview's whole height before, and was
@@ -965,6 +967,7 @@ pub fn panel_preview(item: &FileItem, ready: impl FnOnce(gtk::Widget, Option<gtk
         Kind::Audio => {
             // (plays only when asked)
             let stream: gtk::MediaStream = gtk::MediaFile::for_file(&item.target()).upcast();
+            sound_sync(&stream);
             let b = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).build();
             b.append(&gtk::Image::builder().gicon(&item.icon()).pixel_size(128).css_classes(["info-icon"]).build());
             b.append(&gtk::MediaControls::new(Some(&stream)));
@@ -975,6 +978,35 @@ pub fn panel_preview(item: &FileItem, ready: impl FnOnce(gtk::Widget, Option<gtk
     true
 }
 
+
+/// Tell the sound server the stream's volume and mute once it plays. The
+/// sound server (PipeWire's stream restore) gives a new stream the volume
+/// and mute this app's last one had: after a muted video preview, the next
+/// sound started muted, while GTK, thinking it was not, sent nothing until
+/// the volume was moved. So both are sent again, changed and put back
+/// (GTK only sends a change), as each stream is ready and starts.
+fn sound_sync(stream: &gtk::MediaStream) {
+    let push = |s: &gtk::MediaStream| {
+        let (v, m) = (s.volume(), s.is_muted());
+        s.set_muted(!m);
+        s.set_muted(m);
+        s.set_volume(if v > 0.5 { v - 0.01 } else { v + 0.01 });
+        s.set_volume(v);
+    };
+    stream.connect_prepared_notify(move |s| {
+        if s.is_prepared() {
+            push(s);
+        }
+    });
+    let once = Cell::new(false);
+    stream.connect_playing_notify(move |s| {
+        if s.is_playing() && !once.replace(true) {
+            // (the sound server's stream exists by now)
+            let s = s.clone();
+            glib::timeout_add_local_once(Duration::from_millis(150), move || push(&s));
+        }
+    });
+}
 
 enum PanelLoad {
     Texture(gdk::Texture),

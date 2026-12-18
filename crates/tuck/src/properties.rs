@@ -216,6 +216,15 @@ pub fn show_drive(parent: &gtk::Widget, d: DriveProps, changed: impl Fn() + 'sta
         });
         r.add_suffix(&open);
     }
+    // (what the disk is: its model, and solid state or spinning, from sysfs)
+    if let Some(hw) = d.device.as_deref().and_then(tuck_core::drives::hardware) {
+        if let Some(m) = &hw.model {
+            row(&general, "Model", m);
+        }
+        if let Some(k) = hw.kind {
+            row(&general, "Type", k);
+        }
+    }
     if let Some(dev) = &d.device {
         row(&general, "Device", dev);
     }

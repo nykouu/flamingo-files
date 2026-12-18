@@ -1039,7 +1039,7 @@ impl Window {
             let Some(w) = Window::from_weak(&weak) else { return };
             let Some(choice) = crate::dialogs::ask_compress(&w.parent_widget(), &base, dir.clone()).await else { return };
             let weak = w.downgrade();
-            let title = format!("Compressing {}", count(paths.len()));
+            let title = format!("Adding {} to an archive", count(paths.len()));
             let name = choice.name.clone();
             w.jobs().run(
                 &w.parent_widget(),
@@ -1055,10 +1055,10 @@ impl Window {
                             w.toast_undo(&format!("Created “{}”", name_of(&p)));
                             record(Action::Created(vec![p]));
                         }
-                        Err(tuck_core::archive::ArchiveError::Cancelled) => w.toast("Compression cancelled. Nothing was left behind."),
+                        Err(tuck_core::archive::ArchiveError::Cancelled) => w.toast("Archive cancelled. Nothing was left behind."),
                         Err(e) => {
                             let err = OpError { path: PathBuf::from(&name), message: e.message(&name), hint: e.hint() };
-                            crate::dialogs::show_errors(&w.parent_widget(), "Couldn't Compress", &[err]);
+                            crate::dialogs::show_errors(&w.parent_widget(), "Couldn't Create the Archive", &[err]);
                         }
                     }
                 },

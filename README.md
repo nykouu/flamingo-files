@@ -35,7 +35,7 @@ Flamingo Files keeps Tuck's features and changes how it looks and fits in:
 
 - **Your desktop's style:** colours, accent colour and icons all come from the desktop. Flamingo's Settings choose them, so there are no theme, accent or icon options of its own.
 - **A Nautilus-style layout:** the sidebar's header has Search, "Files" and the main menu, as in GNOME Files. The rest of the window is being reworked the same way.
-- **Every tool built in:** Convert Images, Compress Video, Convert Audio and the 3D model viewer are always there when the program they use is installed. There's no Addons page to turn them on.
+- **Every tool built in:** Convert Images, Convert Video, Convert Audio and the 3D model viewer are always there when the program they use is installed. There's no Addons page to turn them on.
 - **Its own name and settings:** the app is `flamingo-files` (`io.github.nykouu.FlamingoFiles`), with its settings in `~/.config/flamingo-files`. On first start it copies Tuck's settings and session, so a Tuck that's still installed keeps its own.
 
 ---
@@ -57,7 +57,7 @@ Flamingo Files keeps Tuck's features and changes how it looks and fits in:
 
 **Archives and apps**
 - Double-click a `.zip`, `.tar.gz`, `.7z`, `.rar`… to extract it safely next to itself; password-protected archives too
-- Right-click › Compress to make ZIP, tar or 7z archives, with optional encryption
+- Right-click › Add to Archive to make ZIP, tar or 7z archives, with optional encryption
 - Double-click a `.deb`, `.rpm`, `.flatpakref` or AppImage to install it (an AppImage can also just be opened from there, or after it is installed)
 
 **Organise**
@@ -70,8 +70,8 @@ Flamingo Files keeps Tuck's features and changes how it looks and fits in:
 - Properties for drives and servers (right-click one in the sidebar): where it is mounted, its device, UUID, file system and free space, and a symbol or picture of your choice in place of its icon, kept by the drive's UUID so it follows the drive to another port
 
 **Built-in tools** (each appears when the program it uses is installed)
-- **Convert Images:** right-click images, or a folder, › Convert Images to WebP, AVIF, JPEG or PNG. Uses ImageMagick.
-- **Compress Video:** right-click › Compress Video with simple presets. Uses FFmpeg.
+- **Convert Images:** right-click images, or a folder, › Convert Images to WebP, AVIF, JPEG or PNG. Uses ImageMagick, or FFmpeg when that is what is installed.
+- **Convert Video:** right-click › Convert Video to MP4 (H.264 or H.265), WebM (VP9 or AV1), MKV, MOV or GIF, with simple quality and size presets. Uses FFmpeg.
 - **Convert Audio:** right-click music, or a folder of it, › Convert Audio to MP3, M4A, FLAC, Opus or WAV, keeping tags and cover art. Uses FFmpeg.
 - **3D models:** thumbnails and Quick Look for GLB, glTF, OBJ, STL, 3MF, AMF, PLY, OFF, 3DS, COLLADA (.dae), FBX (binary and text), X3D, VRML, USDA/USDZ and Blender (.blend) files, read without Blender, with their colours where the file has them (binary .usdc isn't read yet) (a .blend file's thumbnail is the preview Blender saved in it). Nothing to install.
 

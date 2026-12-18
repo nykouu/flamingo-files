@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The built-in tools (`tuck_core::addons`, once Tuck's addons): the Image
-//! Converter, Video Compressor and Audio Converter dialogs and jobs. The 3D
+//! Converter, Video Converter and Audio Converter dialogs and jobs. The 3D
 //! viewer lives in Quick Look and thumbnails. Each is there whenever the
 //! program it runs is installed; there is no switch for them.
 
@@ -10,7 +10,7 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 use tuck_core::addons;
 use tuck_core::format;
-use tuck_core::media::{self, AudioFormat, AudioOptions, ImageFormat, ImageOptions, VideoOptions, VideoQuality};
+use tuck_core::media::{self, AudioFormat, AudioOptions, ImageFormat, ImageOptions, VideoFormat, VideoOptions, VideoQuality};
 
 use crate::theme_ui;
 use crate::window::Window;
@@ -24,11 +24,11 @@ pub fn enabled(id: &str) -> bool {
 pub fn menu_items(paths: &[PathBuf], has_dir: bool) -> Vec<(&'static str, &'static str)> {
     let mut out = Vec::new();
     if enabled(addons::IMAGE_CONVERTER) && (has_dir || paths.iter().any(|p| media::is_image(p))) {
-        out.push(("Con_vert Images…", "win.convert-images"));
+        out.push(("Convert Ima_ges…", "win.convert-images"));
     }
     // Videos only when picked: folders of them are rare, and the menu is long.
     if enabled(addons::VIDEO_COMPRESSOR) && paths.iter().any(|p| media::is_video(p)) {
-        out.push(("Compress _Video…", "win.compress-video"));
+        out.push(("Convert _Video…", "win.convert-video"));
     }
     if enabled(addons::AUDIO_CONVERTER) && (has_dir || paths.iter().any(|p| media::is_audio(p))) {
         out.push(("Convert _Audio…", "win.convert-audio"));
@@ -37,7 +37,7 @@ pub fn menu_items(paths: &[PathBuf], has_dir: bool) -> Vec<(&'static str, &'stat
 }
 
 pub fn setup_actions(w: &Window) {
-    for (name, f) in [("convert-images", convert_images as fn(&Window)), ("compress-video", compress_video), ("convert-audio", convert_audio)] {
+    for (name, f) in [("convert-images", convert_images as fn(&Window)), ("convert-video", convert_video), ("convert-audio", convert_audio)] {
         let a = gio::SimpleAction::new(name, None);
         let weak = w.downgrade();
         a.connect_activate(move |_, _| {
@@ -164,19 +164,26 @@ fn convert_audio(w: &Window) {
 
 const HEIGHTS: &[(&str, Option<u32>)] = &[("Original size", None), ("1080p", Some(1080)), ("720p", Some(720)), ("480p", Some(480))];
 
-fn compress_video(w: &Window) {
+fn convert_video(w: &Window) {
     let Some(paths) = w.selected_paths() else { return };
     if program(w, addons::VIDEO_COMPRESSOR).is_none() {
         return;
     }
+    let fmt = combo("Format", &VideoFormat::ALL.iter().map(|f| f.label()).collect::<Vec<_>>(), 0);
     let quality = combo("Quality", &VideoQuality::ALL.iter().map(|q| q.label()).collect::<Vec<_>>(), 1);
+    quality.set_subtitle("Smaller files lose detail");
     let size = combo("Size", &HEIGHTS.iter().map(|s| s.0).collect::<Vec<_>>(), 0);
+    {
+        // (a GIF has no quality steps; its size is 480p unless one is chosen)
+        let q = quality.clone();
+        fmt.connect_selected_notify(move |f| q.set_visible(VideoFormat::ALL[f.selected() as usize] != VideoFormat::Gif));
+    }
     let d = adw::AlertDialog::new(
-        Some("Compress Video"),
-        Some("Saved as MP4 (H.264) next to the original, which stays as it is. Long videos take a while; you can keep working."),
+        Some("Convert Video"),
+        Some("New files are saved next to the originals, which stay as they are. Long videos take a while; you can keep working."),
     );
-    d.set_extra_child(Some(&boxed(&[quality.upcast_ref(), size.upcast_ref()])));
-    d.add_responses(&[("cancel", "_Cancel"), ("ok", "_Compress")]);
+    d.set_extra_child(Some(&boxed(&[fmt.upcast_ref(), quality.upcast_ref(), size.upcast_ref()])));
+    d.add_responses(&[("cancel", "_Cancel"), ("ok", "_Convert")]);
     d.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
     d.set_default_response(Some("ok"));
     d.set_close_response("cancel");
@@ -186,16 +193,20 @@ fn compress_video(w: &Window) {
         if d.choose_future(Some(&w.parent_widget())).await != "ok" {
             return;
         }
-        let o = VideoOptions { quality: VideoQuality::ALL[quality.selected() as usize], max_height: HEIGHTS[size.selected() as usize].1 };
+        let o = VideoOptions {
+            format: VideoFormat::ALL[fmt.selected() as usize],
+            quality: VideoQuality::ALL[quality.selected() as usize],
+            max_height: HEIGHTS[size.selected() as usize].1,
+        };
         let weak = w.downgrade();
         w.jobs().run(
             &w.parent_widget(),
-            "Compressing video",
+            &format!("Converting to {}", o.format.label()),
             move |obs, cancel| {
                 let files: Vec<PathBuf> = paths.into_iter().filter(|p| media::is_video(p)).collect();
-                media::compress_videos(&files, &o, obs, cancel)
+                media::convert_videos(&files, &o, obs, cancel)
             },
-            move |out| finished(&weak, out, "video", "Compressed"),
+            move |out| finished(&weak, out, "video", "Converted"),
         );
     });
 }
