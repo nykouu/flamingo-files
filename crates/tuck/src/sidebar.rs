@@ -71,6 +71,8 @@ struct DriveRow {
     device: Option<String>,
     /// What "Unmount" unmounts, when it can be
     mount: Option<gio::Mount>,
+    /// What its own symbol is kept by (tuck_core::driveicons)
+    key: Option<String>,
 }
 
 #[derive(Clone)]
@@ -263,10 +265,11 @@ impl Sidebar {
     /// rename it (its file system's label, through UDisks, as Disks does)
     /// and unmount it. A server connected to has only the last.
     fn drive_menu(&self, drive: DriveRow) -> Option<gtk::Popover> {
-        let DriveRow { row, name, device, mount } = drive;
-        if device.is_none() && mount.is_none() {
+        let DriveRow { row, name, device, mount, key } = drive;
+        if device.is_none() && mount.is_none() && key.is_none() {
             return None;
         }
+        let custom = key.as_ref().is_some_and(|k| tuck_core::driveicons::load().contains_key(k));
         let row = &row;
         let has_device = device.is_some();
         let device = device.unwrap_or_default();
@@ -275,8 +278,10 @@ impl Sidebar {
         let disks = glib::find_program_in_path("gnome-disks");
         let open = gtk::Button::builder().label("Open in Disks").css_classes(["flat"]).visible(has_device && disks.is_some()).build();
         let rename = gtk::Button::builder().label("Rename…").css_classes(["flat"]).visible(has_device).build();
+        let icon = gtk::Button::builder().label("Change Icon…").css_classes(["flat"]).visible(key.is_some()).build();
+        let reset = gtk::Button::builder().label("Reset Icon").css_classes(["flat"]).visible(custom).build();
         let unmount = gtk::Button::builder().label("Unmount").css_classes(["flat"]).visible(mount.is_some()).build();
-        for w in [&open, &rename, &unmount] {
+        for w in [&open, &rename, &icon, &reset, &unmount] {
             w.child().and_downcast::<gtk::Label>().inspect(|l| l.set_xalign(0.0));
             b.append(w);
         }
@@ -290,6 +295,33 @@ impl Sidebar {
                 Sidebar(i).unmount(m);
             }
         });
+        let set_icon = {
+            let weak = Rc::downgrade(&self.0);
+            let key = key.clone();
+            move |symbol: Option<String>| {
+                let (Some(i), Some(k)) = (weak.upgrade(), key.as_deref()) else { return };
+                let sb = Sidebar(i);
+                match tuck_core::driveicons::set(k, symbol.as_deref()) {
+                    Ok(()) => sb.rebuild(),
+                    Err(e) => sb.message(format!("Could not change the drive's icon: {e}")),
+                }
+            }
+        };
+        {
+            let (p2, row2, set_icon) = (pop.clone(), row.clone(), set_icon.clone());
+            icon.connect_clicked(move |_| {
+                p2.popdown();
+                let set_icon = set_icon.clone();
+                crate::foldericons_ui::choose(&row2, move |s| set_icon(Some(s)));
+            });
+        }
+        {
+            let p2 = pop.clone();
+            reset.connect_clicked(move |_| {
+                p2.popdown();
+                set_icon(None);
+            });
+        }
         let weak = Rc::downgrade(&self.0);
         let (p2, d2) = (pop.clone(), device.clone());
         open.connect_clicked(move |_| {
@@ -788,19 +820,27 @@ impl Sidebar {
         self.section("drives");
         let show_network = crate::theme_ui::settings().show_network_mounts;
         let mut drive_rows: Vec<DriveRow> = Vec::new();
-        let note_drive = |rows: &Vec<(gtk::ListBoxRow, Option<Target>)>, drive_rows: &mut Vec<DriveRow>, device: Option<String>, name: &str, mount: Option<gio::Mount>| {
+        let note_drive = |rows: &Vec<(gtk::ListBoxRow, Option<Target>)>, drive_rows: &mut Vec<DriveRow>, device: Option<String>, name: &str, mount: Option<gio::Mount>, key: Option<String>| {
             if let Some((row, _)) = rows.last() {
                 drive_rows.push(DriveRow {
                     row: row.clone(),
                     name: name.to_string(),
                     device: device.filter(|d| d.starts_with("/dev/")),
                     mount: mount.filter(|m| m.can_unmount() || m.can_eject()),
+                    key,
                 });
             }
         };
+        // (a symbol chosen for a drive, in place of its own icon)
+        let chosen = tuck_core::driveicons::load();
+        let icon_for = |key: &Option<String>, own: &str| -> String {
+            key.as_ref().and_then(|k| chosen.get(k)).cloned().unwrap_or_else(|| own.to_string())
+        };
         let root = gio::File::for_path("/");
-        self.place_drive(&mut rows, "Computer", "tuck-drive-symbolic", Target::File(root.clone()), Some(root), None);
-        note_drive(&rows, &mut drive_rows, device_of_mount(std::path::Path::new("/")), "Computer", None);
+        let device = device_of_mount(std::path::Path::new("/"));
+        let key = tuck_core::driveicons::key(None, device.as_deref(), Some(std::path::Path::new("/")), None);
+        self.place_drive(&mut rows, "Computer", &icon_for(&key, "tuck-drive-symbolic"), Target::File(root.clone()), Some(root), None);
+        note_drive(&rows, &mut drive_rows, device, "Computer", None, key);
         let mut shown: Vec<std::path::PathBuf> = vec!["/".into()];
         for p in tuck_core::drives::list() {
             let name = if home.starts_with(&p.mount) {
@@ -809,8 +849,9 @@ impl Sidebar {
                 p.mount.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.mount.display().to_string())
             };
             let f = gio::File::for_path(&p.mount);
-            self.place_drive(&mut rows, &name, "tuck-drive-symbolic", Target::File(f.clone()), Some(f), None);
-            note_drive(&rows, &mut drive_rows, Some(p.device.clone()), &name, None);
+            let key = tuck_core::driveicons::key(None, Some(&p.device), Some(&p.mount), None);
+            self.place_drive(&mut rows, &name, &icon_for(&key, "tuck-drive-symbolic"), Target::File(f.clone()), Some(f), None);
+            note_drive(&rows, &mut drive_rows, Some(p.device.clone()), &name, None, key);
             shown.push(p.mount);
         }
         let mut network: Vec<(String, String, gio::File, gio::Mount)> = Vec::new();
@@ -829,8 +870,10 @@ impl Sidebar {
                     let icon = icon_name(&m.symbolic_icon()).unwrap_or_else(|| "tuck-removable-symbolic".into());
                     let device = m.volume().and_then(|v| v.identifier("unix-device")).map(|d| d.to_string())
                         .or_else(|| device_of_mount(&p));
-                    self.place_drive(&mut rows, &name, &icon, Target::File(root.clone()), Some(root), None);
-                    note_drive(&rows, &mut drive_rows, device, &name, Some(m));
+                    let uuid = m.volume().and_then(|v| v.identifier("uuid")).map(|u| u.to_string());
+                    let key = tuck_core::driveicons::key(uuid.as_deref(), device.as_deref(), Some(&p), None);
+                    self.place_drive(&mut rows, &name, &icon_for(&key, &icon), Target::File(root.clone()), Some(root), None);
+                    note_drive(&rows, &mut drive_rows, device, &name, Some(m), key);
                     shown.push(p);
                 }
                 None if !show_network && tuck_core::dirsize::is_network_uri(&root.uri()) => continue,
@@ -845,13 +888,17 @@ impl Sidebar {
                 continue;
             }
             let icon = icon_name(&v.symbolic_icon()).unwrap_or_else(|| "tuck-drive-symbolic".into());
-            self.place_drive(&mut rows, &v.name(), &icon, Target::Volume(v.clone()), None, Some("Not mounted"));
-            note_drive(&rows, &mut drive_rows, v.identifier("unix-device").map(|d| d.to_string()), &v.name(), None);
+            let device = v.identifier("unix-device").map(|d| d.to_string());
+            let uuid = v.identifier("uuid").map(|u| u.to_string());
+            let key = tuck_core::driveicons::key(uuid.as_deref(), device.as_deref(), None, None);
+            self.place_drive(&mut rows, &v.name(), &icon_for(&key, &icon), Target::Volume(v.clone()), None, Some("Not mounted"));
+            note_drive(&rows, &mut drive_rows, device, &v.name(), None, key);
         }
         for (name, icon, root, m) in network {
             let name = server_name(&root).unwrap_or(name);
-            self.place(&mut rows, &name, &icon, Target::File(root));
-            note_drive(&rows, &mut drive_rows, None, &name, Some(m));
+            let key = tuck_core::driveicons::key(None, None, None, Some(&root.uri()));
+            self.place(&mut rows, &name, &icon_for(&key, &icon), Target::File(root));
+            note_drive(&rows, &mut drive_rows, None, &name, Some(m), key);
         }
         *self.0.drive_rows.borrow_mut() = drive_rows;
 
@@ -1083,7 +1130,7 @@ fn fill_usage(file: gio::File, bar: gtk::LevelBar, detail: gtk::Label) {
 
 /// The device mounted at `mount` (/dev/nvme0n1p2 for /), from the kernel's
 /// mount table
-fn device_of_mount(mount: &std::path::Path) -> Option<String> {
+pub(crate) fn device_of_mount(mount: &std::path::Path) -> Option<String> {
     let table = std::fs::read_to_string("/proc/self/mounts").ok()?;
     // (spaces and the like written in octal: \040)
     let unescape = |s: &str| {

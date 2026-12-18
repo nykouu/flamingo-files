@@ -15,9 +15,16 @@ struct Drive {
     mount: Option<gio::Mount>,
 }
 
-/// The system drive, the home drive if it's separate, and every mount.
+/// The system drive, the home drive if it's separate, and every mount,
+/// each with the symbol chosen for it in the sidebar, if any.
 fn drives() -> Vec<Drive> {
-    let mut out = vec![Drive { name: "Computer".into(), icon: "tuck-drive-symbolic".into(), root: gio::File::for_path("/"), mount: None }];
+    let chosen = tuck_core::driveicons::load();
+    let icon_for = |key: Option<String>, own: String| key.and_then(|k| chosen.get(&k).cloned()).unwrap_or(own);
+    let root_key = |p: &std::path::Path| {
+        tuck_core::driveicons::key(None, crate::sidebar::device_of_mount(p).as_deref(), Some(p), None)
+    };
+    let slash = std::path::Path::new("/");
+    let mut out = vec![Drive { name: "Computer".into(), icon: icon_for(root_key(slash), "tuck-drive-symbolic".into()), root: gio::File::for_path("/"), mount: None }];
     let dev = |p: &std::path::Path| std::fs::metadata(p).map(|m| m.dev()).ok();
     let home = tuck_core::paths::home();
     let mut seen: Vec<u64> = dev(std::path::Path::new("/")).into_iter().collect();
@@ -31,7 +38,8 @@ fn drives() -> Vec<Drive> {
         } else {
             p.mount.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.mount.display().to_string())
         };
-        out.push(Drive { name, icon: "tuck-drive-symbolic".into(), root: gio::File::for_path(&p.mount), mount: None });
+        let key = tuck_core::driveicons::key(None, Some(&p.device), Some(&p.mount), None);
+        out.push(Drive { name, icon: icon_for(key, "tuck-drive-symbolic".into()), root: gio::File::for_path(&p.mount), mount: None });
     }
     for m in gio::VolumeMonitor::get().mounts() {
         if m.is_shadowed() {
@@ -46,6 +54,16 @@ fn drives() -> Vec<Drive> {
             }
         }
         let icon = m.symbolic_icon().downcast::<gio::ThemedIcon>().ok().and_then(|t| t.names().first().map(|n| n.to_string())).unwrap_or_else(|| "tuck-removable-symbolic".into());
+        let key = match root.path().filter(|p| !p.to_string_lossy().contains("/gvfs/")) {
+            Some(p) => {
+                let device = m.volume().and_then(|v| v.identifier("unix-device")).map(|d| d.to_string())
+                    .or_else(|| crate::sidebar::device_of_mount(&p));
+                let uuid = m.volume().and_then(|v| v.identifier("uuid")).map(|u| u.to_string());
+                tuck_core::driveicons::key(uuid.as_deref(), device.as_deref(), Some(&p), None)
+            }
+            None => tuck_core::driveicons::key(None, None, None, Some(&root.uri())),
+        };
+        let icon = icon_for(key, icon);
         out.push(Drive { name: m.name().to_string(), icon, root, mount: Some(m) });
     }
     out

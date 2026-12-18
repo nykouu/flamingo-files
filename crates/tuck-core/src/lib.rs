@@ -15,6 +15,7 @@ pub mod bookmarks;
 pub mod cleaner;
 pub mod dirsize;
 pub mod foldericons;
+pub mod driveicons;
 pub mod drives;
 pub mod entry;
 pub mod format;
