@@ -120,6 +120,7 @@ thread_local! {
 pub fn choose(
     app: &adw::Application,
     handle: &str,
+    requester: &str,
     mut choices: Vec<String>,
     options: &glib::VariantDict,
     done: impl Fn(Option<String>) + 'static,
@@ -253,15 +254,17 @@ pub fn choose(
         }
     };
     let picked = {
-        let (list, check, ct) = (list.clone(), default_check.clone(), content_type.clone());
+        let (list, check, ct, requester) = (list.clone(), default_check.clone(), content_type.clone(), requester.to_string());
         move || {
             let id = list.selected_row().map(|r| r.widget_name().to_string())?;
             if check.is_active()
                 && let Some(ct) = ct.as_deref().filter(|c| !c.is_empty())
                 && let Some(info) = app_info(&id)
-                && let Err(e) = info.set_as_default_for_type(ct)
             {
-                eprintln!("open with: couldn't make {id} the default for {ct}: {e}");
+                if let Err(e) = info.set_as_default_for_type(ct) {
+                    eprintln!("open with: couldn't make {id} the default for {ct}: {e}");
+                }
+                remember(&requester, ct, &id);
             }
             Some(id)
         }
@@ -335,6 +338,31 @@ pub fn choose(
     SHOWN.with(|s| s.borrow_mut().push((handle.to_string(), shown)));
     window.present();
     window
+}
+
+/// "Set as default" for the portal too: for a file (not a web address) the
+/// portal does not use the type's default app, it asks again until the same
+/// app was picked three times by the app asking (open-uri.c: the permission
+/// store's desktop-used-apps table, per type and app: [choice, count,
+/// threshold]). Written before the answer, so the portal, finding the same
+/// choice, keeps the count at the threshold and stops asking.
+fn remember(requester: &str, content_type: &str, choice: &str) {
+    let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else { return };
+    let perms = vec![choice.to_string(), "3".to_string(), "3".to_string()];
+    let args = ("desktop-used-apps", true, content_type, requester, perms).to_variant();
+    if let Err(e) = bus.call_sync(
+        Some("org.freedesktop.impl.portal.PermissionStore"),
+        "/org/freedesktop/impl/portal/PermissionStore",
+        "org.freedesktop.impl.portal.PermissionStore",
+        "SetPermission",
+        Some(&args),
+        None,
+        gio::DBusCallFlags::NONE,
+        3000,
+        gio::Cancellable::NONE,
+    ) {
+        eprintln!("open with: couldn't tell the portal about the default: {e}");
+    }
 }
 
 /// UpdateChoices: apps installed meanwhile, added to the list

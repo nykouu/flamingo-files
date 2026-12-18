@@ -314,6 +314,20 @@ impl Window {
                     }
                     continue;
                 }
+            // A file here opens with its type's default app at once: through
+            // the portal (GtkFileLauncher) a file's default is not used, and
+            // its Open With asks until the same app was picked three times
+            // (xdg-desktop-portal's open-uri.c, should_use_default_app)
+            if !choose_app
+                && item.path().is_some()
+                && let Some(app) = gio::AppInfo::default_for_type(&item.content_type(), false)
+            {
+                let ctx = gtk::prelude::WidgetExt::display(&window).app_launch_context();
+                match app.launch(&[item.target()], Some(&ctx)) {
+                    Ok(()) => continue,
+                    Err(e) => eprintln!("open: {} with {}: {e}", item.name(), app.name()),
+                }
+            }
             let launcher = gtk::FileLauncher::new(Some(&item.target()));
             launcher.set_always_ask(choose_app);
             let weak = self.downgrade();

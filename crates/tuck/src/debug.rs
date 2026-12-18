@@ -158,7 +158,7 @@ fn step_once(app: &adw::Application, s: &str) {
             if let Some(l) = last {
                 o.insert("last_choice", l.as_str());
             }
-            crate::appchooser::choose(app, "/debug/open_with", ids, &o, |c| eprintln!("open-with: chose {c:?}"));
+            crate::appchooser::choose(app, "/debug/open_with", "", ids, &o, |c| eprintln!("open-with: chose {c:?}"));
         }
         return;
     }

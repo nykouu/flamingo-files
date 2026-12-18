@@ -169,9 +169,10 @@ fn register(conn: &gio::DBusConnection, app: &adw::Application, fv: Rc<RefCell<t
         .method_call(move |conn, _sender, _path, _iface, method, params, invocation| match method {
             "ChooseApplication" => {
                 let handle = params.child_value(0).str().unwrap_or_default().to_string();
+                let requester = params.child_value(1).str().unwrap_or_default().to_string();
                 let choices: Vec<String> = params.child_value(3).get().unwrap_or_default();
                 let options = glib::VariantDict::new(Some(&params.child_value(4)));
-                choose_app(&conn, &app, &handle, choices, &options, invocation);
+                choose_app(&conn, &app, &handle, &requester, choices, &options, invocation);
             }
             "UpdateChoices" => {
                 let handle = params.child_value(0).str().unwrap_or_default().to_string();
@@ -192,12 +193,13 @@ fn register(conn: &gio::DBusConnection, app: &adw::Application, fv: Rc<RefCell<t
 
 /// One ChooseApplication call: the Open With dialog, answered 0 and the
 /// chosen app's id, or 1 when it is cancelled; the app can withdraw it
-fn choose_app(conn: &gio::DBusConnection, app: &adw::Application, handle: &str, choices: Vec<String>, options: &glib::VariantDict, invocation: gio::DBusMethodInvocation) {
+#[allow(clippy::too_many_arguments)]
+fn choose_app(conn: &gio::DBusConnection, app: &adw::Application, handle: &str, requester: &str, choices: Vec<String>, options: &glib::VariantDict, invocation: gio::DBusMethodInvocation) {
     OPEN.with(|n| n.set(n.get() + 1));
     let inv = Rc::new(RefCell::new(Some(invocation)));
     let request_id: Rc<Cell<Option<gio::RegistrationId>>> = Rc::default();
     let (conn2, rid) = (conn.clone(), request_id.clone());
-    let window = crate::appchooser::choose(app, handle, choices, options, move |chosen: Option<String>| {
+    let window = crate::appchooser::choose(app, handle, requester, choices, options, move |chosen: Option<String>| {
         if let Some(i) = inv.borrow_mut().take() {
             let results = glib::VariantDict::new(None);
             let code: u32 = match chosen {
