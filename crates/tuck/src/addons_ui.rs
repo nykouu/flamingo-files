@@ -101,29 +101,9 @@ fn remember(pairs: &[(&str, String)]) {
 }
 
 fn replace_row(kind: &str) -> adw::SwitchRow {
-    let r = adw::SwitchRow::builder().title("Replace Originals").subtitle("The originals go to the Trash").build();
+    let r = adw::SwitchRow::builder().title("Replace Originals").build();
     r.set_active(last(&format!("{kind}.replace")).as_deref() == Some("on"));
     r
-}
-
-/// The dialog's text: `what` (folders), then where the new files go, then `more`.
-fn body(what: &str, replace: bool, more: &str) -> String {
-    let middle = if replace {
-        "Each new file takes its original’s place, and the original goes to the Trash."
-    } else {
-        "New files are saved next to the originals, which stay as they are."
-    };
-    [what, middle, more].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" ")
-}
-
-/// The text follows Replace Originals.
-fn follow(d: &adw::AlertDialog, r: &adw::SwitchRow, what: &'static str, more: &'static str) {
-    let d = d.downgrade();
-    r.connect_active_notify(move |r| {
-        if let Some(d) = d.upgrade() {
-            d.set_body(&body(what, r.is_active(), more));
-        }
-    });
 }
 
 fn on_off(r: &adw::SwitchRow) -> String {
@@ -149,9 +129,7 @@ fn convert_images(w: &Window) {
     }
     recall(&fmt, "image.format");
     recall(&size, "image.size");
-    let what = if paths.iter().any(|p| p.is_dir()) { "Every image in the selected folders is included." } else { "" };
-    let d = adw::AlertDialog::new(Some("Convert Images"), Some(&body(what, replace.is_active(), "")));
-    follow(&d, &replace, what, "");
+    let d = adw::AlertDialog::new(Some("Convert Images"), None);
     d.set_extra_child(Some(&boxed(&[fmt.upcast_ref(), quality.upcast_ref(), size.upcast_ref(), replace.upcast_ref()])));
     d.add_responses(&[("cancel", "_Cancel"), ("ok", "_Convert")]);
     d.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
@@ -206,10 +184,7 @@ fn convert_audio(w: &Window) {
     let replace = replace_row("audio");
     recall(&fmt, "audio.format");
     recall(&rate, "audio.quality");
-    let what = if paths.iter().any(|p| p.is_dir()) { "Every audio file in the selected folders is included." } else { "" };
-    const MORE: &str = "Tags and cover art are kept.";
-    let d = adw::AlertDialog::new(Some("Convert Audio"), Some(&body(what, replace.is_active(), MORE)));
-    follow(&d, &replace, what, MORE);
+    let d = adw::AlertDialog::new(Some("Convert Audio"), None);
     d.set_extra_child(Some(&boxed(&[fmt.upcast_ref(), rate.upcast_ref(), replace.upcast_ref()])));
     d.add_responses(&[("cancel", "_Cancel"), ("ok", "_Convert")]);
     d.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
@@ -279,10 +254,7 @@ fn convert_video(w: &Window) {
     recall(&size, "video.size");
     container.connect_selected_notify(move |c| fill(Container::ALL[c.selected() as usize]));
     let replace = replace_row("video");
-    let what = if paths.iter().any(|p| p.is_dir()) { "Every video in the selected folders is included." } else { "" };
-    const MORE: &str = "Long videos take a while; you can keep working.";
-    let d = adw::AlertDialog::new(Some("Convert Video"), Some(&body(what, replace.is_active(), MORE)));
-    follow(&d, &replace, what, MORE);
+    let d = adw::AlertDialog::new(Some("Convert Video"), None);
     d.set_extra_child(Some(&boxed(&[container.upcast_ref(), video.upcast_ref(), audio.upcast_ref(), quality.upcast_ref(), size.upcast_ref(),
                                     replace.upcast_ref()])));
     d.add_responses(&[("cancel", "_Cancel"), ("ok", "_Convert")]);
