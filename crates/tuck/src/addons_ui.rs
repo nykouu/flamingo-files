@@ -117,10 +117,8 @@ fn convert_images(w: &Window) {
     let Some(prog) = program(w, addons::IMAGE_CONVERTER) else { return };
     let formats: Vec<&str> = ImageFormat::ALL.iter().map(|f| f.label()).collect();
     let fmt = combo("Format", &formats, 0);
-    let quality = adw::SpinRow::with_range(10.0, 100.0, 5.0);
-    quality.set_title("Quality");
-    quality.set_subtitle("Lower makes smaller files");
-    quality.set_value(last("image.quality").and_then(|q| q.parse().ok()).unwrap_or(70.0));
+    // (the video's steps: High quality, Balanced, Smallest file, Same as Original)
+    let quality = combo("Quality", &VideoQuality::ALL.iter().map(|q| q.label()).collect::<Vec<_>>(), 1);
     let size = combo("Size", &SIDES.iter().map(|s| s.0).collect::<Vec<_>>(), 0);
     let replace = replace_row("image");
     {
@@ -128,6 +126,7 @@ fn convert_images(w: &Window) {
         fmt.connect_selected_notify(move |f| q.set_visible(ImageFormat::ALL[f.selected() as usize].lossy()));
     }
     recall(&fmt, "image.format");
+    recall(&quality, "image.quality");
     recall(&size, "image.size");
     let d = adw::AlertDialog::new(Some("Convert Images"), None);
     d.set_extra_child(Some(&boxed(&[fmt.upcast_ref(), quality.upcast_ref(), size.upcast_ref(), replace.upcast_ref()])));
@@ -143,11 +142,11 @@ fn convert_images(w: &Window) {
         }
         let o = ImageOptions {
             format: ImageFormat::ALL[fmt.selected() as usize],
-            quality: quality.value() as u8,
+            quality: VideoQuality::ALL[quality.selected() as usize].image_quality(),
             max_side: SIDES[size.selected() as usize].1,
         };
         let swap = replace.is_active();
-        remember(&[("image.format", label_of(&fmt)), ("image.quality", (quality.value() as u32).to_string()),
+        remember(&[("image.format", label_of(&fmt)), ("image.quality", label_of(&quality)),
                    ("image.size", label_of(&size)), ("image.replace", on_off(&replace))]);
         let weak = w.downgrade();
         w.jobs().run(
@@ -174,9 +173,9 @@ fn convert_audio(w: &Window) {
         return;
     }
     let fmt = combo("Format", &AudioFormat::ALL.iter().map(|f| f.label()).collect::<Vec<_>>(), 0);
-    let labels: Vec<String> = BITRATES.iter().map(|b| format!("{b} kbit/s")).collect();
+    let mut labels: Vec<String> = BITRATES.iter().map(|b| format!("{b} kbit/s")).collect();
+    labels.push(VideoQuality::Same.label().into());
     let rate = combo("Quality", &labels.iter().map(String::as_str).collect::<Vec<_>>(), 2);
-    rate.set_subtitle("Higher sounds better and makes bigger files");
     {
         let r = rate.clone();
         fmt.connect_selected_notify(move |f| r.set_visible(AudioFormat::ALL[f.selected() as usize].lossy()));
@@ -196,7 +195,7 @@ fn convert_audio(w: &Window) {
         if d.choose_future(Some(&w.parent_widget())).await != "ok" {
             return;
         }
-        let o = AudioOptions { format: AudioFormat::ALL[fmt.selected() as usize], bitrate: BITRATES[rate.selected() as usize] };
+        let o = AudioOptions { format: AudioFormat::ALL[fmt.selected() as usize], bitrate: BITRATES.get(rate.selected() as usize).copied().unwrap_or(0) };
         let swap = replace.is_active();
         remember(&[("audio.format", label_of(&fmt)), ("audio.quality", label_of(&rate)), ("audio.replace", on_off(&replace))]);
         let weak = w.downgrade();
@@ -227,8 +226,7 @@ fn convert_video(w: &Window) {
     let video = combo("Video", &[], 0);
     let audio = combo("Audio", &[], 0);
     let quality = combo("Quality", &VideoQuality::ALL.iter().map(|q| q.label()).collect::<Vec<_>>(), 1);
-    quality.set_subtitle("Smaller files lose detail");
-    let size = combo("Size", &HEIGHTS.iter().map(|s| s.0).collect::<Vec<_>>(), 0);
+    let size = combo("Resolution", &HEIGHTS.iter().map(|s| s.0).collect::<Vec<_>>(), 0);
     // (each container's own codecs; a codec chosen before stays when the new
     // one has it. A GIF has no codecs or quality steps, and is 480p unless a
     // size is chosen)

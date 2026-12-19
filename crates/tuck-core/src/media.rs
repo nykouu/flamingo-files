@@ -68,7 +68,7 @@ impl ImageFormat {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ImageOptions {
     pub format: ImageFormat,
-    /// 1–100, for lossy formats.
+    /// 1–100, for lossy formats; 0: the original's own (Same as Original).
     pub quality: u8,
     /// Shrink so neither side is longer (never enlarges).
     pub max_side: Option<u32>,
@@ -128,7 +128,7 @@ pub fn image_args(input: &Path, output: &Path, o: &ImageOptions) -> Vec<OsString
     // Camera data and profiles are most of a small file; drop them.
     a.push("-strip".into());
     if o.format.lossy() {
-        a.extend(["-quality".into(), o.quality.clamp(1, 100).to_string().into()]);
+        a.extend(["-quality".into(), image_quality(input, o).to_string().into()]);
     } else {
         a.extend(["-define".into(), "png:compression-level=9".into()]);
     }
@@ -142,7 +142,7 @@ pub fn image_args(input: &Path, output: &Path, o: &ImageOptions) -> Vec<OsString
 /// FFmpeg arguments for one image, where ImageMagick is not installed
 /// (FFmpeg reads and writes every format offered; camera data dropped)
 pub fn image_args_ffmpeg(input: &Path, output: &Path, o: &ImageOptions) -> Vec<OsString> {
-    let q = o.quality.clamp(1, 100) as u32;
+    let q = image_quality(input, o) as u32;
     let mut a: Vec<OsString> = ["-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i"].map(OsString::from).to_vec();
     a.push(input.into());
     a.extend(["-frames:v".into(), "1".into(), "-map_metadata".into(), "-1".into()]);
@@ -303,27 +303,143 @@ pub enum VideoQuality {
     High,
     Balanced,
     Small,
+    /// The original's own: its bitrates (a video's, a sound's), its JPEG
+    /// quality (a picture's)
+    Same,
 }
 
 impl VideoQuality {
-    pub const ALL: [VideoQuality; 3] = [Self::High, Self::Balanced, Self::Small];
+    pub const ALL: [VideoQuality; 4] = [Self::High, Self::Balanced, Self::Small, Self::Same];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::High => "High quality",
             Self::Balanced => "Balanced",
             Self::Small => "Smallest file",
+            Self::Same => "Same as Original",
         }
     }
 
-    /// x264 constant rate factor and audio bitrate.
+    /// x264 constant rate factor and audio bitrate (Same: High's where the
+    /// original's can't be read).
     fn crf_audio(self) -> (u8, &'static str) {
         match self {
-            Self::High => (20, "192k"),
+            Self::High | Self::Same => (20, "192k"),
             Self::Balanced => (24, "128k"),
             Self::Small => (30, "96k"),
         }
     }
+
+    /// The same steps for a picture: its `ImageOptions::quality` (0: Same).
+    pub fn image_quality(self) -> u8 {
+        match self {
+            Self::High => 90,
+            Self::Balanced => 75,
+            Self::Small => 55,
+            Self::Same => 0,
+        }
+    }
+}
+
+/// A file's video and audio bitrates, bits a second (ffprobe): the first
+/// video stream's (else the whole file's less its sound) and the first
+/// audio stream's.
+pub fn source_bitrates(p: &Path) -> (Option<u64>, Option<u64>) {
+    let Ok(out) = Command::new("ffprobe")
+        .args(["-v", "error", "-show_entries", "stream=codec_type,bit_rate:format=bit_rate", "-of", "json"])
+        .arg(p)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+    else {
+        return (None, None);
+    };
+    parse_bitrates(&String::from_utf8_lossy(&out.stdout))
+}
+
+fn parse_bitrates(json: &str) -> (Option<u64>, Option<u64>) {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else { return (None, None) };
+    let rate = |x: &serde_json::Value| x.get("bit_rate").and_then(|b| b.as_str()).and_then(|b| b.parse::<u64>().ok()).filter(|&b| b > 0);
+    let streams = v.get("streams").and_then(|s| s.as_array()).cloned().unwrap_or_default();
+    let of = |kind: &str| streams.iter().find(|s| s.get("codec_type").and_then(|c| c.as_str()) == Some(kind));
+    let audio = of("audio").and_then(rate);
+    let video = of("video").and_then(rate).or_else(|| {
+        of("video")?;
+        let all = v.get("format").and_then(rate)?;
+        Some(all.saturating_sub(audio.unwrap_or(0))).filter(|&b| b > 0)
+    });
+    (video, audio)
+}
+
+/// A JPEG's quality from its luminance quantization table, against the
+/// IJG table quality 50 scales (libjpeg's own formula backwards).
+pub fn jpeg_quality(bytes: &[u8]) -> Option<u8> {
+    const STD: [u16; 64] = [
+        16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69, 56, 14, 17, 22, 29, 51, 87, 80, 62, 18, 22,
+        37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92, 49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99,
+    ];
+    if bytes.get(..2)? != [0xFF, 0xD8] {
+        return None;
+    }
+    let mut i = 2;
+    while i + 4 <= bytes.len() {
+        if bytes[i] != 0xFF {
+            return None;
+        }
+        let marker = bytes[i + 1];
+        let len = u16::from_be_bytes([bytes[i + 2], bytes[i + 3]]) as usize;
+        if marker == 0xDA || len < 2 {
+            return None;
+        }
+        if marker == 0xDB {
+            // (the first table, 0: luminance; 8 or 16 bits a value; the
+            // order does not matter for the sums)
+            let seg = bytes.get(i + 4..i + 2 + len)?;
+            let (pq, tq) = (seg.first()? >> 4, seg.first()? & 15);
+            if tq == 0 {
+                let vals: Vec<u32> = if pq == 0 {
+                    seg.get(1..65)?.iter().map(|&v| u32::from(v)).collect()
+                } else {
+                    seg.get(1..129)?.as_chunks::<2>().0.iter().map(|c| u32::from(u16::from_be_bytes(*c))).collect()
+                };
+                let sum: u32 = vals.iter().sum();
+                let std: u32 = STD.iter().map(|&v| u32::from(v)).sum();
+                let scale = sum as f32 * 100.0 / std as f32;
+                let q = if scale <= 100.0 { (200.0 - scale) / 2.0 } else { 5000.0 / scale };
+                return Some(q.round().clamp(1.0, 100.0) as u8);
+            }
+        }
+        i += 2 + len;
+    }
+    None
+}
+
+/// A picture's own quality, for Same: a JPEG's from its tables; others
+/// as ImageMagick estimates them, where it is installed.
+fn source_quality(p: &Path) -> Option<u8> {
+    if matches!(ext_of(p).as_str(), "jpg" | "jpeg")
+        && let Some(q) = std::fs::read(p).ok().and_then(|b| jpeg_quality(&b))
+    {
+        return Some(q);
+    }
+    if !matches!(ext_of(p).as_str(), "jpg" | "jpeg" | "webp" | "avif" | "heic" | "heif" | "jxl") {
+        return None;
+    }
+    for prog in [&["magick", "identify"][..], &["identify"][..]] {
+        let Ok(out) = Command::new(prog[0]).args(&prog[1..]).args(["-format", "%Q"]).arg(p).stdin(Stdio::null()).stderr(Stdio::null()).output() else {
+            continue;
+        };
+        if let Some(q) = String::from_utf8_lossy(&out.stdout).trim().parse::<u8>().ok().filter(|q| (1..=100).contains(q)) {
+            return Some(q);
+        }
+    }
+    None
+}
+
+/// `ImageOptions::quality`, Same (0) worked out for this picture (High's
+/// where it can't be).
+fn image_quality(input: &Path, o: &ImageOptions) -> u8 {
+    if o.quality == 0 { source_quality(input).unwrap_or(90) } else { o.quality.clamp(1, 100) }
 }
 
 /// The file a video becomes
@@ -515,7 +631,7 @@ impl Gpu {
     /// The video's encoding arguments: the software encoder's three steps
     /// at about the same quality (NVENC's constant quality, VA-API's
     /// constant QP; its frames uploaded to the card)
-    fn args(&self, v: VideoCodec, crf: i32, scale: Option<&str>) -> Vec<String> {
+    fn args(&self, v: VideoCodec, crf: i32, scale: Option<&str>, bitrate: Option<u64>) -> Vec<String> {
         let q = match v {
             VideoCodec::H264 => crf + 1,
             VideoCodec::H265 => crf + 5,
@@ -530,13 +646,21 @@ impl Gpu {
                 if let Some(sc) = scale {
                     a.extend(["-vf".into(), sc.into()]);
                 }
-                a.extend(["-c:v".into(), enc, "-preset".into(), "p5".into(), "-tune".into(), "hq".into(), "-rc".into(), "vbr".into(),
-                          "-cq".into(), q, "-b:v".into(), "0".into(), "-pix_fmt".into(), "yuv420p".into()]);
+                a.extend(["-c:v".into(), enc, "-preset".into(), "p5".into(), "-tune".into(), "hq".into(), "-rc".into(), "vbr".into()]);
+                match bitrate {
+                    Some(b) => a.extend(["-b:v".into(), b.to_string()]),
+                    None => a.extend(["-cq".into(), q, "-b:v".into(), "0".into()]),
+                }
+                a.extend(["-pix_fmt".into(), "yuv420p".into()]);
             }
             Gpu::Vaapi(_) => {
                 let up = "format=nv12,hwupload";
                 a.extend(["-vf".into(), scale.map(|sc| format!("{sc},{up}")).unwrap_or_else(|| up.into())]);
-                a.extend(["-c:v".into(), enc, "-rc_mode".into(), "CQP".into(), "-qp".into(), q]);
+                a.extend(["-c:v".into(), enc]);
+                match bitrate {
+                    Some(b) => a.extend(["-rc_mode".into(), "VBR".into(), "-b:v".into(), b.to_string()]),
+                    None => a.extend(["-rc_mode".into(), "CQP".into(), "-qp".into(), q]),
+                }
             }
         }
         a
@@ -570,7 +694,7 @@ pub fn hardware_encoder(v: VideoCodec) -> Option<Gpu> {
             a.extend(["-vaapi_device".into(), node.to_string_lossy().into_owned()]);
         }
         a.extend(["-f", "lavfi", "-i", "color=c=black:s=256x256:r=10:d=0.5"].map(String::from));
-        a.extend(g.args(v, 24, None));
+        a.extend(g.args(v, 24, None, None));
         a.extend(["-f", "null", "-"].map(String::from));
         Command::new("ffmpeg").args(&a).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
     };
@@ -584,6 +708,10 @@ pub fn hardware_encoder(v: VideoCodec) -> Option<Gpu> {
 /// `video_args`, with the video encoded on `gpu` when given.
 pub fn video_args_on(input: &Path, output: &Path, o: &VideoOptions, gpu: Option<&Gpu>) -> Vec<OsString> {
     let (crf, audio) = o.quality.crf_audio();
+    // (Same as Original: its video's bitrate, and its sound's)
+    let (src_v, src_a) = if o.quality == VideoQuality::Same { source_bitrates(input) } else { (None, None) };
+    let same_audio = src_a.map(|b| format!("{}k", (b / 1000).clamp(64, 512)));
+    let audio = same_audio.as_deref().unwrap_or(audio);
     let mut a: Vec<OsString> = ["-hide_banner", "-nostdin", "-y"].map(OsString::from).to_vec();
     let gpu = gpu.filter(|_| o.container != Container::Gif);
     if let Some(Gpu::Vaapi(node)) = gpu {
@@ -604,17 +732,29 @@ pub fn video_args_on(input: &Path, output: &Path, o: &VideoOptions, gpu: Option<
         let c = crf as i32;
         let apple = matches!(o.container, Container::Mp4 | Container::Mov);
         if let Some(g) = gpu {
-            a.extend(g.args(o.video, c, scale.as_deref()).into_iter().map(OsString::from));
+            a.extend(g.args(o.video, c, scale.as_deref(), src_v).into_iter().map(OsString::from));
         } else {
             if let Some(v) = &scale {
                 a.extend(s(&["-vf", v]));
             }
-            match o.video {
-                VideoCodec::H265 => a.extend(s(&["-c:v", "libx265", "-preset", "medium", "-crf", &(c + 4).to_string()])),
-                VideoCodec::Vp9 => a.extend(s(&["-c:v", "libvpx-vp9", "-crf", &(c + 10).to_string(), "-b:v", "0", "-row-mt", "1"])),
-                VideoCodec::Av1 => a.extend(s(&["-c:v", "libsvtav1", "-preset", "8", "-crf", &(c + 10).to_string()])),
-                VideoCodec::H264 => a.extend(s(&["-c:v", "libx264", "-preset", "medium", "-crf", &crf.to_string()])),
-            }
+            // (a bitrate in place of the constant quality, for Same)
+            let rate = |crf: String| -> Vec<String> {
+                match src_v {
+                    Some(b) => vec!["-b:v".into(), b.to_string()],
+                    None => vec!["-crf".into(), crf],
+                }
+            };
+            let enc = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<String>>();
+            let args: Vec<String> = match o.video {
+                VideoCodec::H265 => [enc(&["-c:v", "libx265", "-preset", "medium"]), rate((c + 4).to_string())].concat(),
+                VideoCodec::Vp9 => {
+                    let r = if src_v.is_some() { rate(String::new()) } else { vec!["-crf".into(), (c + 10).to_string(), "-b:v".into(), "0".into()] };
+                    [enc(&["-c:v", "libvpx-vp9"]), r, enc(&["-row-mt", "1"])].concat()
+                }
+                VideoCodec::Av1 => [enc(&["-c:v", "libsvtav1", "-preset", "8"]), rate((c + 10).to_string())].concat(),
+                VideoCodec::H264 => [enc(&["-c:v", "libx264", "-preset", "medium"]), rate(crf.to_string())].concat(),
+            };
+            a.extend(args.into_iter().map(OsString::from));
             a.extend(s(&["-pix_fmt", "yuv420p"]));
         }
         if o.video == VideoCodec::H265 && apple {
@@ -631,6 +771,7 @@ pub fn video_args_on(input: &Path, output: &Path, o: &VideoOptions, gpu: Option<
                     // (Dolby Digital wants more than the others for the same sound)
                     let ac3 = match o.quality {
                         VideoQuality::High => "384k",
+                        VideoQuality::Same => same_audio.as_deref().unwrap_or("384k"),
                         VideoQuality::Balanced => "256k",
                         VideoQuality::Small => "192k",
                     };
@@ -778,7 +919,7 @@ impl AudioFormat {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AudioOptions {
     pub format: AudioFormat,
-    /// kbit/s, for lossy formats.
+    /// kbit/s, for lossy formats; 0: the original's own (Same as Original).
     pub bitrate: u32,
 }
 
@@ -803,7 +944,14 @@ pub fn audio_args(input: &Path, output: &Path, o: &AudioOptions) -> Vec<OsString
     }
     push(&["-c:a", o.format.codec()]);
     if o.format.lossy() {
-        a.extend(["-b:a".into(), format!("{}k", o.bitrate.clamp(32, 512)).into()]);
+        let k = if o.bitrate == 0 { source_bitrates(input).1.map_or(192, |b| (b / 1000) as u32) } else { o.bitrate };
+        // (each encoder's most)
+        let most = match o.format {
+            AudioFormat::Mp3 => 320,
+            AudioFormat::Opus => 510,
+            _ => 512,
+        };
+        a.extend(["-b:a".into(), format!("{}k", k.clamp(32, most)).into()]);
     }
     a.extend(["-progress", "pipe:1", "-nostats"].map(OsString::from));
     a.push(output.into());
@@ -915,6 +1063,19 @@ mod tests {
     }
 
     #[test]
+    fn a_jpegs_quality() {
+        // (made by the image crate's encoder at these qualities)
+        for q in [40u8, 60, 75, 90] {
+            let img = image::RgbImage::from_fn(32, 32, |x, y| image::Rgb([(x * 8) as u8, (y * 8) as u8, 128]));
+            let mut buf = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, q).encode_image(&img).unwrap();
+            let got = jpeg_quality(&buf).unwrap();
+            assert!(got.abs_diff(q) <= 1, "{q} read as {got}");
+        }
+        assert_eq!(jpeg_quality(b"not a jpeg"), None);
+    }
+
+    #[test]
     fn replacing_originals() {
         let d = tempfile::tempdir().unwrap();
         let trash = crate::trash::Trash::with_home(d.path().join("Trash"));
@@ -976,6 +1137,13 @@ mod tests {
         assert_eq!(&va[3..6], ["-vaapi_device", "/dev/dri/renderD128", "-i"]);
         assert!(va.windows(2).any(|x| x == ["-vf", "scale=-2:'min(720,ih)',format=nv12,hwupload"]) && va.windows(2).any(|x| x == ["-c:v", "hevc_vaapi"]));
         assert!(va.windows(2).any(|x| x == ["-tag:v", "hvc1"]) && !va.iter().any(|x| x == "-pix_fmt"));
+        // (Same as Original: the bitrates ffprobe gives; the video's from the
+        // whole file's when its stream has none, as MKV's)
+        assert_eq!(parse_bitrates(r#"{"streams":[{"codec_type":"video","bit_rate":"4000000"},{"codec_type":"audio","bit_rate":"160000"}],"format":{"bit_rate":"4200000"}}"#),
+                   (Some(4_000_000), Some(160_000)));
+        assert_eq!(parse_bitrates(r#"{"streams":[{"codec_type":"video"},{"codec_type":"audio","bit_rate":"128000"}],"format":{"bit_rate":"2128000"}}"#),
+                   (Some(2_000_000), Some(128_000)));
+        assert_eq!(parse_bitrates(r#"{"streams":[{"codec_type":"audio"}],"format":{"bit_rate":"128000"}}"#), (None, None));
         assert_eq!(parse_duration("  Duration: 00:01:02.50, start: 0.000000, bitrate: 1 kb/s"), Some(62.5));
         assert_eq!(parse_duration("  Duration: N/A, bitrate: N/A"), None);
         assert_eq!(parse_duration("Stream #0:0"), None);
