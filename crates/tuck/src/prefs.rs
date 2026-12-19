@@ -19,9 +19,9 @@ fn general_page() -> adw::PreferencesPage {
     let opening = adw::PreferencesGroup::builder().title("Opening Files").build();
     page.add(&opening);
     // (each folder opens as it was last shown; off, one view for all)
+    let views = adw::PreferencesGroup::builder().title("Views").build();
+    page.add(&views);
     if let Some(w) = crate::window::Window::any() {
-        let views = adw::PreferencesGroup::builder().title("Views").build();
-        page.add(&views);
         let fv = w.folder_views();
         let remember = adw::SwitchRow::builder()
             .title("Remember View Per Folder")
@@ -77,9 +77,7 @@ fn general_page() -> adw::PreferencesPage {
         .active(s.list_thumbnails)
         .build();
     thumbs.connect_active_notify(|r| crate::thumbs_ui::set_in_lists(r.is_active()));
-    let previews = adw::PreferencesGroup::builder().title("Thumbnails").build();
-    previews.add(&thumbs);
-    page.add(&previews);
+    views.add(&thumbs);
     let start = adw::PreferencesGroup::builder().title("Starting").build();
     page.add(&start);
     let restore = adw::SwitchRow::builder()
@@ -92,8 +90,6 @@ fn general_page() -> adw::PreferencesPage {
         theme_ui::update_quiet(move |s| s.restore_directory = on);
     });
     start.add(&restore);
-    let sidebar = adw::PreferencesGroup::builder().title("Sidebar").build();
-    page.add(&sidebar);
     let shares = adw::SwitchRow::builder()
         .title("Show Mounted Network Drives")
         .subtitle("List connected network shares with the drives. When off, they stay mounted, and bookmarks to them stay in the sidebar")
@@ -104,7 +100,7 @@ fn general_page() -> adw::PreferencesPage {
         theme_ui::update_quiet(move |s| s.show_network_mounts = on);
         crate::window::Window::rebuild_sidebars();
     });
-    sidebar.add(&shares);
+    views.add(&shares);
     let sizes = adw::PreferencesGroup::builder().title("Folder Sizes").build();
     page.add(&sizes);
     let measure = adw::SwitchRow::builder()
