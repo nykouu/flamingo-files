@@ -94,7 +94,9 @@ impl<'a> Wia<'a> {
         }
         let raw = w.table(raw_at, raw_size, n_raw as usize * 0x18)?;
         w.raw = raw
-            .chunks_exact(0x18)
+            .as_chunks::<0x18>()
+            .0
+            .iter()
             .map(|e| (be64(e, 0), be64(e, 8), be32(e, 0x10), be32(e, 0x14)))
             .collect();
         let size = if rvz { 12 } else { 8 };
