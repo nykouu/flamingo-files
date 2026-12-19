@@ -296,50 +296,153 @@ impl VideoQuality {
     }
 }
 
-/// What a video becomes
+/// The file a video becomes
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum VideoFormat {
-    Mp4H264,
-    Mp4H265,
-    WebmVp9,
-    WebmAv1,
-    MkvH264,
-    MovH264,
+pub enum Container {
+    Mp4,
+    Mkv,
+    Webm,
+    Mov,
     Gif,
 }
 
-impl VideoFormat {
-    pub const ALL: [VideoFormat; 7] = [Self::Mp4H264, Self::Mp4H265, Self::WebmVp9, Self::WebmAv1, Self::MkvH264, Self::MovH264, Self::Gif];
+impl Container {
+    pub const ALL: [Container; 5] = [Self::Mp4, Self::Mkv, Self::Webm, Self::Mov, Self::Gif];
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Mp4H264 => "MP4 (H.264)",
-            Self::Mp4H265 => "MP4 (H.265)",
-            Self::WebmVp9 => "WebM (VP9)",
-            Self::WebmAv1 => "WebM (AV1)",
-            Self::MkvH264 => "MKV (H.264)",
-            Self::MovH264 => "MOV (H.264)",
+            Self::Mp4 => "MP4",
+            Self::Mkv => "MKV",
+            Self::Webm => "WebM",
+            Self::Mov => "MOV",
             Self::Gif => "GIF",
         }
     }
 
     pub fn ext(self) -> &'static str {
         match self {
-            Self::Mp4H264 | Self::Mp4H265 => "mp4",
-            Self::WebmVp9 | Self::WebmAv1 => "webm",
-            Self::MkvH264 => "mkv",
-            Self::MovH264 => "mov",
+            Self::Mp4 => "mp4",
+            Self::Mkv => "mkv",
+            Self::Webm => "webm",
+            Self::Mov => "mov",
             Self::Gif => "gif",
+        }
+    }
+
+    /// The video codecs it can hold, the usual one first (none for a GIF).
+    pub fn video(self) -> &'static [VideoCodec] {
+        use VideoCodec::*;
+        match self {
+            Self::Mp4 => &[H264, H265, Av1],
+            Self::Mkv => &[H264, H265, Vp9, Av1],
+            Self::Webm => &[Vp9, Av1],
+            Self::Mov => &[H264, H265],
+            Self::Gif => &[],
+        }
+    }
+
+    /// The audio codecs it can hold, the usual one first (none for a GIF).
+    /// Keeping the original's sound is offered only where any codec fits
+    /// (MKV): elsewhere FFmpeg would refuse many originals.
+    pub fn audio(self) -> &'static [AudioCodec] {
+        use AudioCodec::*;
+        match self {
+            Self::Mp4 => &[Aac, Opus, Mp3, Ac3, Silent],
+            Self::Mkv => &[Aac, Opus, Mp3, Vorbis, Flac, Ac3, Copy, Silent],
+            Self::Webm => &[Opus, Vorbis, Silent],
+            Self::Mov => &[Aac, Alac, Pcm, Silent],
+            Self::Gif => &[],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VideoCodec {
+    H264,
+    H265,
+    Vp9,
+    Av1,
+}
+
+impl VideoCodec {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::H264 => "H.264",
+            Self::H265 => "H.265 (HEVC)",
+            Self::Vp9 => "VP9",
+            Self::Av1 => "AV1",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AudioCodec {
+    Aac,
+    Opus,
+    Mp3,
+    Vorbis,
+    Flac,
+    Alac,
+    Pcm,
+    Ac3,
+    /// The original's sound, as it is
+    Copy,
+    /// No sound
+    Silent,
+}
+
+impl AudioCodec {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Aac => "AAC",
+            Self::Opus => "Opus",
+            Self::Mp3 => "MP3",
+            Self::Vorbis => "Vorbis",
+            Self::Flac => "FLAC (lossless)",
+            Self::Alac => "Apple Lossless",
+            Self::Pcm => "PCM (uncompressed)",
+            Self::Ac3 => "Dolby Digital (AC-3)",
+            Self::Copy => "Keep Original",
+            Self::Silent => "No Sound",
+        }
+    }
+
+    /// FFmpeg's encoder, and whether it takes the quality's bitrate.
+    fn encoder(self) -> Option<(&'static str, bool)> {
+        match self {
+            Self::Aac => Some(("aac", true)),
+            Self::Opus => Some(("libopus", true)),
+            Self::Mp3 => Some(("libmp3lame", true)),
+            Self::Vorbis => Some(("libvorbis", true)),
+            Self::Flac => Some(("flac", false)),
+            Self::Alac => Some(("alac", false)),
+            Self::Pcm => Some(("pcm_s16le", false)),
+            Self::Ac3 => Some(("ac3", true)),
+            Self::Copy | Self::Silent => None,
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VideoOptions {
-    pub format: VideoFormat,
+    pub container: Container,
+    /// One of `container.video()` (ignored for a GIF).
+    pub video: VideoCodec,
+    /// One of `container.audio()` (ignored for a GIF).
+    pub audio: AudioCodec,
     pub quality: VideoQuality,
     /// Scale down to this height (never up).
     pub max_height: Option<u32>,
+}
+
+impl VideoOptions {
+    /// What the job is called: "MP4 (H.264, AAC)", "GIF".
+    pub fn label(&self) -> String {
+        if self.container == Container::Gif {
+            return Container::Gif.label().into();
+        }
+        format!("{} ({}, {})", self.container.label(), self.video.label(), self.audio.label())
+    }
 }
 
 pub const VIDEO_EXTS: &[&str] = &["mp4", "m4v", "mov", "mkv", "webm", "avi", "wmv", "flv", "mpg", "mpeg", "ts", "mts", "m2ts", "3gp", "ogv"];
@@ -356,7 +459,7 @@ pub fn video_args(input: &Path, output: &Path, o: &VideoOptions) -> Vec<OsString
     // Even width (the codecs need it), never upscale.
     let scale = o.max_height.map(|h| format!("scale=-2:'min({h},ih)'"));
     let s = |v: &[&str]| v.iter().map(OsString::from).collect::<Vec<_>>();
-    if o.format == VideoFormat::Gif {
+    if o.container == Container::Gif {
         // (a GIF: 15 frames a second, its own 256-colour palette, no sound;
         // 480 px tall unless a size was chosen)
         let h = o.max_height.unwrap_or(480);
@@ -367,18 +470,38 @@ pub fn video_args(input: &Path, output: &Path, o: &VideoOptions) -> Vec<OsString
         }
         // (each codec's own scale for the same three steps)
         let c = crf as i32;
-        match o.format {
-            VideoFormat::Mp4H265 => a.extend(s(&["-c:v", "libx265", "-preset", "medium", "-crf", &(c + 4).to_string(), "-tag:v", "hvc1"])),
-            VideoFormat::WebmVp9 => a.extend(s(&["-c:v", "libvpx-vp9", "-crf", &(c + 10).to_string(), "-b:v", "0", "-row-mt", "1"])),
-            VideoFormat::WebmAv1 => a.extend(s(&["-c:v", "libsvtav1", "-preset", "8", "-crf", &(c + 10).to_string()])),
-            _ => a.extend(s(&["-c:v", "libx264", "-preset", "medium", "-crf", &crf.to_string()])),
+        let apple = matches!(o.container, Container::Mp4 | Container::Mov);
+        match o.video {
+            VideoCodec::H265 => {
+                a.extend(s(&["-c:v", "libx265", "-preset", "medium", "-crf", &(c + 4).to_string()]));
+                if apple {
+                    // (Apple's players need it to be named so)
+                    a.extend(s(&["-tag:v", "hvc1"]));
+                }
+            }
+            VideoCodec::Vp9 => a.extend(s(&["-c:v", "libvpx-vp9", "-crf", &(c + 10).to_string(), "-b:v", "0", "-row-mt", "1"])),
+            VideoCodec::Av1 => a.extend(s(&["-c:v", "libsvtav1", "-preset", "8", "-crf", &(c + 10).to_string()])),
+            VideoCodec::H264 => a.extend(s(&["-c:v", "libx264", "-preset", "medium", "-crf", &crf.to_string()])),
         }
         a.extend(s(&["-pix_fmt", "yuv420p"]));
-        match o.format {
-            VideoFormat::WebmVp9 | VideoFormat::WebmAv1 => a.extend(s(&["-c:a", "libopus", "-b:a", audio])),
-            _ => a.extend(s(&["-c:a", "aac", "-b:a", audio])),
+        match o.audio {
+            AudioCodec::Silent => a.push("-an".into()),
+            AudioCodec::Copy => a.extend(s(&["-c:a", "copy"])),
+            codec => {
+                let (enc, rate) = codec.encoder().unwrap_or(("aac", true));
+                a.extend(s(&["-c:a", enc]));
+                if rate {
+                    // (Dolby Digital wants more than the others for the same sound)
+                    let ac3 = match o.quality {
+                        VideoQuality::High => "384k",
+                        VideoQuality::Balanced => "256k",
+                        VideoQuality::Small => "192k",
+                    };
+                    a.extend(s(&["-b:a", if codec == AudioCodec::Ac3 { ac3 } else { audio }]));
+                }
+            }
         }
-        if matches!(o.format, VideoFormat::Mp4H264 | VideoFormat::Mp4H265 | VideoFormat::MovH264) {
+        if apple {
             a.extend(s(&["-movflags", "+faststart"]));
         }
     }
@@ -400,7 +523,7 @@ pub fn parse_duration(line: &str) -> Option<f64> {
 
 /// Convert `files` one after another (FFmpeg already uses every core).
 pub fn convert_videos(files: &[PathBuf], o: &VideoOptions, obs: &mut dyn Observer, cancel: &Cancel) -> Outcome {
-    ffmpeg_each(files, o.format.ext(), &|i, out| video_args(i, out, o), obs, cancel)
+    ffmpeg_each(files, o.container.ext(), &|i, out| video_args(i, out, o), obs, cancel)
 }
 
 /// Run FFmpeg on each file, writing `<name>.<ext>` beside it.
@@ -635,18 +758,33 @@ mod tests {
 
     #[test]
     fn video_arguments_and_duration() {
-        let o = VideoOptions { format: VideoFormat::Mp4H264, quality: VideoQuality::Balanced, max_height: Some(720) };
+        let o = VideoOptions { container: Container::Mp4, video: VideoCodec::H264, audio: AudioCodec::Aac, quality: VideoQuality::Balanced, max_height: Some(720) };
         let a: Vec<String> = video_args(Path::new("/v/in.mov"), Path::new("/v/in.mp4"), &o).iter().map(|s| s.to_string_lossy().into_owned()).collect();
         assert_eq!(&a[..5], ["-hide_banner", "-nostdin", "-y", "-i", "/v/in.mov"]);
         assert!(a.windows(2).any(|w| w == ["-vf", "scale=-2:'min(720,ih)'"]));
         assert!(a.windows(2).any(|w| w == ["-crf", "24"]));
         assert_eq!(a.last().unwrap(), "/v/in.mp4");
-        let w: Vec<String> = video_args(Path::new("/v/in.mov"), Path::new("/v/in.webm"), &VideoOptions { format: VideoFormat::WebmVp9, ..o })
+        let w: Vec<String> = video_args(Path::new("/v/in.mov"), Path::new("/v/in.webm"), &VideoOptions { container: Container::Webm, video: VideoCodec::Vp9, audio: AudioCodec::Opus, ..o })
             .iter().map(|s| s.to_string_lossy().into_owned()).collect();
         assert!(w.windows(2).any(|x| x == ["-c:v", "libvpx-vp9"]) && w.windows(2).any(|x| x == ["-c:a", "libopus"]));
-        let g: Vec<String> = video_args(Path::new("/v/in.mov"), Path::new("/v/in.gif"), &VideoOptions { format: VideoFormat::Gif, ..o })
+        let g: Vec<String> = video_args(Path::new("/v/in.mov"), Path::new("/v/in.gif"), &VideoOptions { container: Container::Gif, ..o })
             .iter().map(|s| s.to_string_lossy().into_owned()).collect();
         assert!(g.iter().any(|x| x == "-an") && g.iter().any(|x| x.contains("palettegen")));
+        let v = |o: VideoOptions| video_args(Path::new("/v/in.mov"), Path::new("/v/out"), &o).iter().map(|s| s.to_string_lossy().into_owned()).collect::<Vec<_>>();
+        let k = v(VideoOptions { container: Container::Mkv, video: VideoCodec::H265, audio: AudioCodec::Copy, ..o });
+        assert!(k.windows(2).any(|x| x == ["-c:a", "copy"]) && !k.iter().any(|x| x == "hvc1" || x == "+faststart"));
+        let f = v(VideoOptions { container: Container::Mkv, audio: AudioCodec::Flac, ..o });
+        assert!(f.windows(2).any(|x| x == ["-c:a", "flac"]) && !f.iter().any(|x| x == "-b:a"));
+        let n = v(VideoOptions { container: Container::Mov, audio: AudioCodec::Silent, ..o });
+        assert!(n.iter().any(|x| x == "-an") && !n.iter().any(|x| x == "-c:a"));
+        let d = v(VideoOptions { audio: AudioCodec::Ac3, ..o });
+        assert!(d.windows(2).any(|x| x == ["-b:a", "256k"]));
+        // (every container's choices are its own: its first are the defaults)
+        for c in Container::ALL {
+            assert_eq!(c.video().is_empty(), c == Container::Gif);
+            assert_eq!(c.audio().is_empty(), c == Container::Gif);
+        }
+        assert_eq!(o.label(), "MP4 (H.264, AAC)");
         assert_eq!(parse_duration("  Duration: 00:01:02.50, start: 0.000000, bitrate: 1 kb/s"), Some(62.5));
         assert_eq!(parse_duration("  Duration: N/A, bitrate: N/A"), None);
         assert_eq!(parse_duration("Stream #0:0"), None);

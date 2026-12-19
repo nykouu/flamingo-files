@@ -10,7 +10,7 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 use tuck_core::addons;
 use tuck_core::format;
-use tuck_core::media::{self, AudioFormat, AudioOptions, ImageFormat, ImageOptions, VideoFormat, VideoOptions, VideoQuality};
+use tuck_core::media::{self, AudioCodec, AudioFormat, AudioOptions, Container, ImageFormat, ImageOptions, VideoCodec, VideoOptions, VideoQuality};
 
 use crate::theme_ui;
 use crate::window::Window;
@@ -20,14 +20,13 @@ pub fn enabled(id: &str) -> bool {
 }
 
 /// Menu entries the selection gets from addons: (label, action). Folders
-/// offer Convert Images for every image inside.
+/// offer each converter for every file of its kind inside.
 pub fn menu_items(paths: &[PathBuf], has_dir: bool) -> Vec<(&'static str, &'static str)> {
     let mut out = Vec::new();
     if enabled(addons::IMAGE_CONVERTER) && (has_dir || paths.iter().any(|p| media::is_image(p))) {
         out.push(("Convert Ima_ges…", "win.convert-images"));
     }
-    // Videos only when picked: folders of them are rare, and the menu is long.
-    if enabled(addons::VIDEO_COMPRESSOR) && paths.iter().any(|p| media::is_video(p)) {
+    if enabled(addons::VIDEO_COMPRESSOR) && (has_dir || paths.iter().any(|p| media::is_video(p))) {
         out.push(("Convert _Video…", "win.convert-video"));
     }
     if enabled(addons::AUDIO_CONVERTER) && (has_dir || paths.iter().any(|p| media::is_audio(p))) {
@@ -169,20 +168,37 @@ fn convert_video(w: &Window) {
     if program(w, addons::VIDEO_COMPRESSOR).is_none() {
         return;
     }
-    let fmt = combo("Format", &VideoFormat::ALL.iter().map(|f| f.label()).collect::<Vec<_>>(), 0);
+    let container = combo("Container", &Container::ALL.iter().map(|c| c.label()).collect::<Vec<_>>(), 0);
+    let video = combo("Video", &[], 0);
+    let audio = combo("Audio", &[], 0);
     let quality = combo("Quality", &VideoQuality::ALL.iter().map(|q| q.label()).collect::<Vec<_>>(), 1);
     quality.set_subtitle("Smaller files lose detail");
     let size = combo("Size", &HEIGHTS.iter().map(|s| s.0).collect::<Vec<_>>(), 0);
-    {
-        // (a GIF has no quality steps; its size is 480p unless one is chosen)
-        let q = quality.clone();
-        fmt.connect_selected_notify(move |f| q.set_visible(VideoFormat::ALL[f.selected() as usize] != VideoFormat::Gif));
-    }
+    // (each container's own codecs; a codec chosen before stays when the new
+    // one has it. A GIF has no codecs or quality steps, and is 480p unless a
+    // size is chosen)
+    let fill = {
+        let (video, audio, quality) = (video.clone(), audio.clone(), quality.clone());
+        move |c: Container| {
+            let keep = |row: &adw::ComboRow, labels: &[&str]| {
+                let was = row.selected_item().and_downcast::<gtk::StringObject>().map(|s| s.string().to_string());
+                row.set_model(Some(&gtk::StringList::new(labels)));
+                row.set_selected(was.and_then(|w| labels.iter().position(|l| *l == w)).unwrap_or(0) as u32);
+                row.set_visible(!labels.is_empty());
+            };
+            keep(&video, &c.video().iter().map(|v| v.label()).collect::<Vec<_>>());
+            keep(&audio, &c.audio().iter().map(|a| a.label()).collect::<Vec<_>>());
+            quality.set_visible(c != Container::Gif);
+        }
+    };
+    fill(Container::ALL[0]);
+    container.connect_selected_notify(move |c| fill(Container::ALL[c.selected() as usize]));
+    let what = if paths.iter().any(|p| p.is_dir()) { "Every video in the selected folders is included. " } else { "" };
     let d = adw::AlertDialog::new(
         Some("Convert Video"),
-        Some("New files are saved next to the originals, which stay as they are. Long videos take a while; you can keep working."),
+        Some(&format!("{what}New files are saved next to the originals, which stay as they are. Long videos take a while; you can keep working.")),
     );
-    d.set_extra_child(Some(&boxed(&[fmt.upcast_ref(), quality.upcast_ref(), size.upcast_ref()])));
+    d.set_extra_child(Some(&boxed(&[container.upcast_ref(), video.upcast_ref(), audio.upcast_ref(), quality.upcast_ref(), size.upcast_ref()])));
     d.add_responses(&[("cancel", "_Cancel"), ("ok", "_Convert")]);
     d.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
     d.set_default_response(Some("ok"));
@@ -193,17 +209,20 @@ fn convert_video(w: &Window) {
         if d.choose_future(Some(&w.parent_widget())).await != "ok" {
             return;
         }
+        let c = Container::ALL[container.selected() as usize];
         let o = VideoOptions {
-            format: VideoFormat::ALL[fmt.selected() as usize],
+            container: c,
+            video: c.video().get(video.selected() as usize).copied().unwrap_or(VideoCodec::H264),
+            audio: c.audio().get(audio.selected() as usize).copied().unwrap_or(AudioCodec::Aac),
             quality: VideoQuality::ALL[quality.selected() as usize],
             max_height: HEIGHTS[size.selected() as usize].1,
         };
         let weak = w.downgrade();
         w.jobs().run(
             &w.parent_widget(),
-            &format!("Converting to {}", o.format.label()),
+            &format!("Converting to {}", o.label()),
             move |obs, cancel| {
-                let files: Vec<PathBuf> = paths.into_iter().filter(|p| media::is_video(p)).collect();
+                let files = media::collect(&paths, media::is_video);
                 media::convert_videos(&files, &o, obs, cancel)
             },
             move |out| finished(&weak, out, "video", "Converted"),
