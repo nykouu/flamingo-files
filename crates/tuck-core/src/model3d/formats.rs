@@ -791,44 +791,449 @@ pub fn collada(data: &[u8]) -> R<Mesh> {
     Ok(m)
 }
 
-// ------------------------------------------------------------- ASCII FBX
+// ------------------------------------------------------------------ FBX
+//
+// Binary and text FBX read into the same tree of nodes, then as a scene:
+// each Geometry's polygons, placed by the Models it is connected to (their
+// translation, rotation and scale, through their parents, and the
+// geometry's own offset), in the file's axes (GlobalSettings' up, front and
+// side axes) turned to the viewer's, Y up. Without these Blender's models
+// lay on their backs: it writes Z-up vertices and turns the object -90° X.
 
-/// FBX as text: each geometry's "Vertices" and "PolygonVertexIndex"
-pub fn fbx_text(text: &str) -> R<Mesh> {
-    // the numbers after a key: "*N { a: 1,2,… }" (7.x) or "1,2,…" (6.x)
-    let numbers = |from: usize| -> &str {
-        let s = &text[from..];
-        let s = s.trim_start().strip_prefix('*').map_or(s, |r| r.trim_start_matches(|c: char| c.is_ascii_digit()));
-        let s = s.trim_start().strip_prefix('{').unwrap_or(s).trim_start();
-        let s = s.strip_prefix("a:").unwrap_or(s);
-        let end = s.find(|c: char| !(c.is_ascii_digit() || matches!(c, '-' | '+' | '.' | 'e' | 'E' | ',') || c.is_whitespace())).unwrap_or(s.len());
-        &s[..end]
-    };
-    let mut m = Mesh::default();
-    let mut at = 0;
-    while let Some(i) = text[at..].find("Vertices:") {
-        let v = at + i + 9;
-        let Some(j) = text[v..].find("PolygonVertexIndex:") else { break };
-        let p = v + j + 19;
-        let base = m.positions.len() as u32;
-        for c in floats(numbers(v)).as_chunks::<3>().0 {
-            m.positions.push(*c);
+#[derive(Debug, Clone)]
+enum FProp {
+    Int(i64),
+    Num(f64),
+    Str(String),
+    Nums(Vec<f64>),
+    Ints(Vec<i64>),
+    Other,
+}
+
+#[derive(Debug, Default)]
+struct FNode {
+    name: String,
+    props: Vec<FProp>,
+    children: Vec<FNode>,
+}
+
+impl FNode {
+    fn child(&self, n: &str) -> Option<&FNode> {
+        self.children.iter().find(|c| c.name == n)
+    }
+
+    /// The node's numbers: its array, its "a:" child's (text 7.x), or its own
+    /// list (text 6.x)
+    fn nums(&self) -> Vec<f64> {
+        let list = |props: &[FProp]| -> Vec<f64> {
+            props
+                .iter()
+                .filter_map(|p| match p {
+                    FProp::Num(v) => Some(*v),
+                    FProp::Int(v) => Some(*v as f64),
+                    _ => None,
+                })
+                .collect()
+        };
+        match self.props.first() {
+            Some(FProp::Nums(v)) => return v.clone(),
+            Some(FProp::Ints(v)) => return v.iter().map(|&i| i as f64).collect(),
+            _ => {}
         }
-        // (a polygon's last corner is written as -(i + 1))
-        let mut poly = Vec::new();
-        for i in ints(numbers(p)) {
-            if i < 0 {
-                poly.push((-i - 1) as u32 + base);
-                fan(&mut m, &poly);
-                poly.clear();
-            } else {
-                poly.push(i as u32 + base);
+        match self.child("a") {
+            Some(a) => list(&a.props),
+            None => list(&self.props),
+        }
+    }
+
+    fn ints(&self) -> Vec<i64> {
+        match self.props.first() {
+            Some(FProp::Ints(v)) => v.clone(),
+            _ => self.nums().into_iter().map(|v| v as i64).collect(),
+        }
+    }
+
+    /// An object's key: its id (7.x) or its name (6.x)
+    fn key(&self, i: usize) -> Option<String> {
+        match self.props.get(i)? {
+            FProp::Int(v) => Some(v.to_string()),
+            FProp::Str(s) => Some(s.clone()),
+            _ => None,
+        }
+    }
+
+    /// Properties70's P (and 6.x's Property) entries: name → its numbers
+    fn properties(&self) -> HashMap<String, Vec<f64>> {
+        let mut out = HashMap::new();
+        for group in self.children.iter().filter(|c| c.name.starts_with("Properties")) {
+            for p in group.children.iter().filter(|c| c.name == "P" || c.name == "Property") {
+                if let Some(FProp::Str(name)) = p.props.first() {
+                    let vals: Vec<f64> = p.props[1..]
+                        .iter()
+                        .filter_map(|v| match v {
+                            FProp::Num(x) => Some(*x),
+                            FProp::Int(x) => Some(*x as f64),
+                            _ => None,
+                        })
+                        .collect();
+                    out.insert(name.clone(), vals);
+                }
             }
         }
-        at = p;
+        out
     }
-    clean(&mut m);
-    Ok(m)
+}
+
+/// Binary FBX into nodes
+pub fn fbx_binary(data: &[u8]) -> R<Mesh> {
+    const MAGIC: &[u8] = b"Kaydara FBX Binary  \0";
+    if !data.starts_with(MAGIC) || data.len() < 27 {
+        return Err("Only binary FBX files can be previewed.".into());
+    }
+    let version = u32::from_le_bytes(data[23..27].try_into().expect("4 bytes"));
+    let wide = version >= 7500;
+    let mut roots = Vec::new();
+    let mut pos = 27;
+    let mut budget = 1usize << 31;
+    while let Some((n, next)) = fbx_bin_node(data, pos, wide, 0, &mut budget)? {
+        roots.push(n);
+        pos = next;
+    }
+    fbx_scene(&roots)
+}
+
+fn fbx_bin_node(d: &[u8], pos: usize, wide: bool, depth: u32, budget: &mut usize) -> R<Option<(FNode, usize)>> {
+    let bad = || "This FBX file is damaged.".to_string();
+    if depth > 64 {
+        return Err(bad());
+    }
+    let word = if wide { 8 } else { 4 };
+    let read = |at: usize| -> Option<u64> {
+        let b = d.get(at..at + word)?;
+        Some(if wide { u64::from_le_bytes(b.try_into().ok()?) } else { u64::from(u32::from_le_bytes(b.try_into().ok()?)) })
+    };
+    let end = read(pos).ok_or_else(bad)? as usize;
+    if end == 0 {
+        return Ok(None);
+    }
+    let nprops = read(pos + word).ok_or_else(bad)? as usize;
+    let prop_len = read(pos + 2 * word).ok_or_else(bad)? as usize;
+    let name_len = *d.get(pos + 3 * word).ok_or_else(bad)? as usize;
+    let name_at = pos + 3 * word + 1;
+    let name = String::from_utf8_lossy(d.get(name_at..name_at + name_len).ok_or_else(bad)?).into_owned();
+    let props_at = name_at + name_len;
+    let children = props_at.checked_add(prop_len).ok_or_else(bad)?;
+    if end > d.len() || children > end || end <= pos {
+        return Err(bad());
+    }
+    let mut node = FNode { name, ..Default::default() };
+    let mut at = props_at;
+    for _ in 0..nprops.min(1 << 16) {
+        if at >= children {
+            break;
+        }
+        let (p, next) = fbx_bin_prop(d, at, budget).ok_or_else(bad)?;
+        node.props.push(p);
+        at = next;
+    }
+    let mut at = children;
+    while at < end {
+        match fbx_bin_node(d, at, wide, depth + 1, budget)? {
+            Some((c, next)) => {
+                node.children.push(c);
+                at = next;
+            }
+            None => break,
+        }
+    }
+    Ok(Some((node, end)))
+}
+
+fn fbx_bin_prop(d: &[u8], at: usize, budget: &mut usize) -> Option<(FProp, usize)> {
+    let code = *d.get(at)?;
+    let b = |n: usize| d.get(at + 1..at + 1 + n);
+    let u32_at = |p: usize| d.get(p..p + 4).map(|b| u32::from_le_bytes(b.try_into().expect("4")) as usize);
+    Some(match code {
+        b'Y' => (FProp::Int(i64::from(i16::from_le_bytes(b(2)?.try_into().ok()?))), at + 3),
+        b'C' => (FProp::Int(i64::from(*b(1)?.first()?)), at + 2),
+        b'I' => (FProp::Int(i64::from(i32::from_le_bytes(b(4)?.try_into().ok()?))), at + 5),
+        b'F' => (FProp::Num(f64::from(f32::from_le_bytes(b(4)?.try_into().ok()?))), at + 5),
+        b'D' => (FProp::Num(f64::from_le_bytes(b(8)?.try_into().ok()?)), at + 9),
+        b'L' => (FProp::Int(i64::from_le_bytes(b(8)?.try_into().ok()?)), at + 9),
+        b'S' | b'R' => {
+            let n = u32_at(at + 1)?;
+            let s = d.get(at + 5..at + 5 + n)?;
+            // (a name is "name\0\x01Class": the name alone)
+            let s = if code == b'S' { FProp::Str(String::from_utf8_lossy(s.split(|&c| c == 0).next().unwrap_or(s)).into_owned()) } else { FProp::Other };
+            (s, at + 5 + n)
+        }
+        b'f' | b'd' | b'l' | b'i' | b'b' => {
+            let (len, enc, clen) = (u32_at(at + 1)?, u32_at(at + 5)?, u32_at(at + 9)?);
+            let raw = d.get(at + 13..at + 13 + clen)?;
+            let size = match code {
+                b'd' | b'l' => 8,
+                b'b' => 1,
+                _ => 4,
+            };
+            // (never more than the file can hold, all arrays together)
+            let want = len.checked_mul(size)?;
+            *budget = budget.checked_sub(want)?;
+            let bytes: std::borrow::Cow<[u8]> = if enc == 1 {
+                let mut out = Vec::with_capacity(want.min(1 << 26));
+                flate2::read::ZlibDecoder::new(raw).take(want as u64).read_to_end(&mut out).ok()?;
+                out.into()
+            } else {
+                raw.into()
+            };
+            let chunks = bytes.chunks_exact(size).take(len);
+            let p = match code {
+                b'd' => FProp::Nums(chunks.map(|c| f64::from_le_bytes(c.try_into().expect("8"))).collect()),
+                b'f' => FProp::Nums(chunks.map(|c| f64::from(f32::from_le_bytes(c.try_into().expect("4")))).collect()),
+                b'l' => FProp::Ints(chunks.map(|c| i64::from_le_bytes(c.try_into().expect("8"))).collect()),
+                b'i' => FProp::Ints(chunks.map(|c| i64::from(i32::from_le_bytes(c.try_into().expect("4")))).collect()),
+                _ => FProp::Other,
+            };
+            (p, at + 13 + clen)
+        }
+        _ => return None,
+    })
+}
+
+/// FBX as text into nodes: `Name: value, value { children }`, ';' comments
+pub fn fbx_text(text: &str) -> R<Mesh> {
+    let b = text.as_bytes();
+    let mut i = 0;
+    let roots = fbx_text_nodes(b, &mut i, 0);
+    fbx_scene(&roots)
+}
+
+fn fbx_text_nodes(b: &[u8], i: &mut usize, depth: u32) -> Vec<FNode> {
+    let mut out = Vec::new();
+    let skip_ws = |i: &mut usize| {
+        while *i < b.len() {
+            match b[*i] {
+                b' ' | b'\t' | b'\r' | b'\n' => *i += 1,
+                b';' => {
+                    while *i < b.len() && b[*i] != b'\n' {
+                        *i += 1;
+                    }
+                }
+                _ => break,
+            }
+        }
+    };
+    loop {
+        skip_ws(i);
+        if *i >= b.len() {
+            return out;
+        }
+        if b[*i] == b'}' {
+            *i += 1;
+            return out;
+        }
+        // the name, up to ':'
+        let start = *i;
+        while *i < b.len() && !matches!(b[*i], b':' | b'\n' | b'{' | b'}') {
+            *i += 1;
+        }
+        if *i >= b.len() || b[*i] != b':' {
+            // (not a node: skip the line)
+            while *i < b.len() && b[*i] != b'\n' && b[*i] != b'}' {
+                *i += 1;
+            }
+            continue;
+        }
+        let mut node = FNode { name: String::from_utf8_lossy(&b[start..*i]).trim().to_string(), ..Default::default() };
+        *i += 1;
+        // values, comma-separated, on as many lines as end in a comma
+        loop {
+            while *i < b.len() && matches!(b[*i], b' ' | b'\t' | b'\r') {
+                *i += 1;
+            }
+            if *i >= b.len() || matches!(b[*i], b'\n' | b'}' | b'{' | b';') {
+                break;
+            }
+            let v = if b[*i] == b'"' {
+                let s = *i + 1;
+                *i = s;
+                while *i < b.len() && b[*i] != b'"' {
+                    *i += 1;
+                }
+                let v = FProp::Str(String::from_utf8_lossy(&b[s..(*i).min(b.len())]).into_owned());
+                *i = (*i + 1).min(b.len());
+                v
+            } else {
+                let s = *i;
+                while *i < b.len() && !matches!(b[*i], b',' | b'\n' | b'{' | b'}' | b'\r') {
+                    *i += 1;
+                }
+                let w = String::from_utf8_lossy(&b[s..*i]).trim().to_string();
+                w.parse::<i64>().map(FProp::Int).or_else(|_| w.parse::<f64>().map(FProp::Num)).unwrap_or(FProp::Other)
+            };
+            node.props.push(v);
+            // (a comma goes on, also one at the start of the next line, as 6.x writes)
+            let mut j = *i;
+            while j < b.len() && matches!(b[j], b' ' | b'\t' | b'\r' | b'\n') {
+                j += 1;
+            }
+            if j < b.len() && b[j] == b',' {
+                *i = j + 1;
+                skip_ws(i);
+                continue;
+            }
+            break;
+        }
+        while *i < b.len() && matches!(b[*i], b' ' | b'\t' | b'\r') {
+            *i += 1;
+        }
+        if *i < b.len() && b[*i] == b'{' {
+            *i += 1;
+            if depth < 64 {
+                node.children = fbx_text_nodes(b, i, depth + 1);
+            }
+        }
+        out.push(node);
+    }
+}
+
+/// The X, Y, Z rotation (degrees) as FBX applies it: X first
+fn euler(r: &[f64]) -> Mat {
+    let a = |k: usize| (r.get(k).copied().unwrap_or(0.0) as f32).to_radians();
+    mul(&mul(&rotate([1.0, 0.0, 0.0], a(0)), &rotate([0.0, 1.0, 0.0], a(1))), &rotate([0.0, 0.0, 1.0], a(2)))
+}
+
+fn transposed(m: &Mat) -> Mat {
+    let mut o = ID;
+    for (i, row) in o.iter_mut().enumerate().take(3) {
+        for (j, c) in row.iter_mut().enumerate().take(3) {
+            *c = m[j][i];
+        }
+    }
+    o
+}
+
+fn v3(p: &HashMap<String, Vec<f64>>, k: &str, or: f64) -> [f32; 3] {
+    let v = p.get(k);
+    let g = |i: usize| v.and_then(|v| v.get(i)).copied().unwrap_or(or) as f32;
+    [g(0), g(1), g(2)]
+}
+
+fn fbx_scene(roots: &[FNode]) -> R<Mesh> {
+    let find = |n: &str| roots.iter().find(|r| r.name == n);
+    // (the file's axes to the viewer's: x the side axis, y up, z the front)
+    let mut axes = ID;
+    if let Some(g) = find("GlobalSettings") {
+        let p = g.properties();
+        let get = |k: &str, or: i64| p.get(k).and_then(|v| v.first()).map_or(or, |v| *v as i64);
+        let (up, front, side) = (get("UpAxis", 1), get("FrontAxis", 2), get("CoordAxis", 0));
+        let sign = |k: &str| if get(k, 1) < 0 { -1.0 } else { 1.0 };
+        let mut seen = [up, front, side];
+        seen.sort_unstable();
+        if seen == [0, 1, 2] {
+            let mut m = [[0.0; 4]; 4];
+            m[3][3] = 1.0;
+            m[side as usize][0] = sign("CoordAxisSign");
+            m[up as usize][1] = sign("UpAxisSign");
+            m[front as usize][2] = sign("FrontAxisSign");
+            axes = m;
+        }
+    }
+    let objects = find("Objects");
+    let mut geometries: Vec<(String, &FNode)> = Vec::new();
+    let mut models: HashMap<String, &FNode> = HashMap::new();
+    // (6.x: geometry in the Model itself, keyed by the model)
+    // (6.x text may leave its objects at the top)
+    for o in objects.map(|o| o.children.iter()).into_iter().flatten().chain(roots.iter()) {
+        let key = o.key(0).unwrap_or_default();
+        match o.name.as_str() {
+            "Geometry" => geometries.push((key, o)),
+            "Model" => {
+                if o.child("Vertices").is_some() {
+                    geometries.push((format!("{key}\u{1}"), o));
+                }
+                models.insert(key, o);
+            }
+            _ => {}
+        }
+    }
+    // child → parents (an object may be placed more than once)
+    let mut parents: HashMap<String, Vec<String>> = HashMap::new();
+    for c in find("Connections").map(|c| c.children.as_slice()).unwrap_or_default() {
+        if (c.name == "C" || c.name == "Connect")
+            && matches!(c.props.first(), Some(FProp::Str(s)) if s == "OO")
+            && let (Some(child), Some(parent)) = (c.key(1), c.key(2))
+        {
+            parents.entry(child).or_default().push(parent);
+        }
+    }
+    for (key, _) in &geometries {
+        if let Some(model) = key.strip_suffix('\u{1}') {
+            parents.entry(key.clone()).or_default().push(model.to_string());
+        }
+    }
+    fn local(m: &FNode) -> Mat {
+        let p = m.properties();
+        let t = translate(v3(&p, "Lcl Translation", 0.0));
+        let r = euler(p.get("Lcl Rotation").map(Vec::as_slice).unwrap_or_default());
+        let pre = euler(p.get("PreRotation").map(Vec::as_slice).unwrap_or_default());
+        let post = transposed(&euler(p.get("PostRotation").map(Vec::as_slice).unwrap_or_default()));
+        let s = scale(v3(&p, "Lcl Scaling", 1.0));
+        // (row vectors: scaled, rotated, moved)
+        mul(&mul(&mul(&mul(&s, &post), &r), &pre), &t)
+    }
+    fn geometric(m: &FNode) -> Mat {
+        let p = m.properties();
+        let t = translate(v3(&p, "GeometricTranslation", 0.0));
+        let r = euler(p.get("GeometricRotation").map(Vec::as_slice).unwrap_or_default());
+        let s = scale(v3(&p, "GeometricScaling", 1.0));
+        mul(&mul(&s, &r), &t)
+    }
+    // a model's place in the world: its own, then its parents', up to the root
+    let world = |key: &str| -> Mat {
+        let mut m = ID;
+        let mut at = key.to_string();
+        for _ in 0..64 {
+            let Some(node) = models.get(&at) else { break };
+            m = mul(&m, &local(node));
+            match parents.get(&at).and_then(|p| p.iter().find(|p| models.contains_key(*p))) {
+                Some(p) => at = p.clone(),
+                None => break,
+            }
+        }
+        m
+    };
+    let mut out = Mesh::default();
+    for (key, g) in &geometries {
+        let verts = g.child("Vertices").map(FNode::nums).unwrap_or_default();
+        let idx = g.child("PolygonVertexIndex").map(FNode::ints).unwrap_or_default();
+        if verts.len() < 9 || idx.is_empty() {
+            continue;
+        }
+        let places: Vec<Mat> = match parents.get(key).map(|p| p.iter().filter(|p| models.contains_key(*p)).collect::<Vec<_>>()) {
+            Some(ms) if !ms.is_empty() => ms.iter().map(|m| mul(&geometric(models[*m]), &world(m))).collect(),
+            _ => vec![ID],
+        };
+        for place in places {
+            let at = mul(&place, &axes);
+            let base = out.positions.len() as u32;
+            out.positions.extend(verts.as_chunks::<3>().0.iter().map(|c| apply(&at, [c[0] as f32, c[1] as f32, c[2] as f32])));
+            let count = out.positions.len() as u32 - base;
+            let mut face: Vec<u32> = Vec::new();
+            for &i in &idx {
+                // (a polygon's last corner is written as -(i + 1))
+                let (v, last) = if i < 0 { (-i - 1, true) } else { (i, false) };
+                if (v as u64) < u64::from(count) {
+                    face.push(base + v as u32);
+                }
+                if last {
+                    fan(&mut out, &face);
+                    face.clear();
+                }
+            }
+        }
+    }
+    clean(&mut out);
+    Ok(out)
 }
 
 // ------------------------------------------------------------ X3D, VRML
@@ -1166,6 +1571,15 @@ mod tests {
         let old = "Model: \"Model::Box\", \"Mesh\" {\n\t\tVertices: 0,0,0,1,0,0\n\t\t,0,2,0\n\t\tPolygonVertexIndex: 0,1,-3\n\t\tEdges: \n}";
         let m = fbx_text(old).unwrap();
         assert_eq!((m.triangles.len(), top(&m)), (1, 2.0));
+        // (a point 3 up in Blender's Z, written as Blender does: the object
+        // turned -90° X; and the same in a Z-up file without the turn)
+        let tri = "Vertices: *9 {\n a: 0,0,0,1,0,0,0,0,3\n }\n PolygonVertexIndex: *3 {\n a: 0,1,-3\n }";
+        let blender = format!("Objects: {{\n Geometry: 10, \"Geometry::\", \"Mesh\" {{\n {tri}\n }}\n Model: 20, \"Model::Cone\", \"Mesh\" {{\n  Properties70: {{\n   P: \"Lcl Rotation\", \"Lcl Rotation\", \"\", \"A\",-90,0,0\n  }}\n }}\n}}\nConnections: {{\n C: \"OO\",10,20\n C: \"OO\",20,0\n}}\n");
+        let m = fbx_text(&blender).unwrap();
+        assert!((top(&m) - 3.0).abs() < 1e-4, "{}", top(&m));
+        let zup = format!("GlobalSettings: {{\n Properties70: {{\n  P: \"UpAxis\", \"int\", \"Integer\", \"\",2\n  P: \"FrontAxis\", \"int\", \"Integer\", \"\",1\n  P: \"FrontAxisSign\", \"int\", \"Integer\", \"\",-1\n }}\n}}\nObjects: {{\n Geometry: 10, \"Geometry::\", \"Mesh\" {{\n {tri}\n }}\n}}\n");
+        let m = fbx_text(&zup).unwrap();
+        assert!((top(&m) - 3.0).abs() < 1e-4, "{}", top(&m));
 
         let x = r#"<X3D><Scene><Transform translation="0 5 0"><Shape DEF="S"><Appearance><Material diffuseColor="0 1 1"/></Appearance>
             <IndexedFaceSet coordIndex="0 1 2 -1"><Coordinate DEF="C" point="0 0 0, 1 0 0, 0 1 0"/></IndexedFaceSet></Shape></Transform>

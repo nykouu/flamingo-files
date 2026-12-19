@@ -467,120 +467,9 @@ fn percent_decode(s: &str) -> String {
 
 // ------------------------------------------------------------------- FBX
 
-/// Binary FBX: every Geometry's `Vertices` and `PolygonVertexIndex`
-/// (ASCII FBX isn't supported).
+/// Binary FBX (formats::fbx_binary: the scene, placed and turned up)
 pub fn fbx_mesh(data: &[u8]) -> Result<Mesh, String> {
-    const MAGIC: &[u8] = b"Kaydara FBX Binary  \0";
-    if !data.starts_with(MAGIC) || data.len() < 27 {
-        return Err("Only binary FBX files can be previewed.".into());
-    }
-    let version = u32::from_le_bytes(data[23..27].try_into().expect("4 bytes"));
-    let wide = version >= 7500;
-    let mut m = Mesh::default();
-    let mut pos = 27;
-    while let Some(next) = fbx_node(data, pos, wide, &mut m, 0)? {
-        pos = next;
-    }
-    Ok(m)
-}
-
-#[derive(Default)]
-struct Geometry {
-    vertices: Option<Vec<f64>>,
-    indices: Option<Vec<i32>>,
-}
-
-/// Read the node at `pos`; Some(end) to continue, None at the null record.
-fn fbx_node(d: &[u8], pos: usize, wide: bool, m: &mut Mesh, depth: u32) -> Result<Option<usize>, String> {
-    fbx_node_into(d, pos, wide, m, &mut Geometry::default(), depth)
-}
-
-fn fbx_node_into(d: &[u8], pos: usize, wide: bool, m: &mut Mesh, parent: &mut Geometry, depth: u32) -> Result<Option<usize>, String> {
-    let bad = || "This FBX file is damaged.".to_string();
-    if depth > 64 {
-        return Err(bad());
-    }
-    let word = if wide { 8 } else { 4 };
-    let read = |at: usize| -> Option<u64> {
-        let b = d.get(at..at + word)?;
-        Some(if wide { u64::from_le_bytes(b.try_into().ok()?) } else { u64::from(u32::from_le_bytes(b.try_into().ok()?)) })
-    };
-    let end = read(pos).ok_or_else(bad)? as usize;
-    if end == 0 {
-        return Ok(None);
-    }
-    let prop_len = read(pos + 2 * word).ok_or_else(bad)? as usize;
-    let name_len = *d.get(pos + 3 * word).ok_or_else(bad)? as usize;
-    let name_at = pos + 3 * word + 1;
-    let name = d.get(name_at..name_at + name_len).ok_or_else(bad)?;
-    let props = name_at + name_len;
-    let children = props + prop_len;
-    if end > d.len() || children > end || end <= pos {
-        return Err(bad());
-    }
-    match name {
-        b"Vertices" => parent.vertices = fbx_array(d, props, |b| f64::from_le_bytes(b.try_into().expect("8")), |b| f64::from(f32::from_le_bytes(b.try_into().expect("4")))),
-        b"PolygonVertexIndex" => parent.indices = fbx_array(d, props, |b| i32::from_le_bytes(b.try_into().expect("4")), |b| i64::from_le_bytes(b.try_into().expect("8")) as i32),
-        _ => {}
-    }
-    // Children, each with its own geometry slot; a Geometry with both
-    // arrays becomes triangles.
-    let mut geo = Geometry::default();
-    let mut at = children;
-    while at < end {
-        match fbx_node_into(d, at, wide, m, &mut geo, depth + 1)? {
-            Some(next) => at = next,
-            None => break,
-        }
-    }
-    if let (Some(v), Some(idx)) = (geo.vertices, geo.indices) {
-        let base = m.positions.len() as u32;
-        m.positions.extend(v.as_chunks::<3>().0.iter().map(|c| [c[0] as f32, c[1] as f32, c[2] as f32]));
-        let count = m.positions.len() as u32 - base;
-        let mut face: Vec<u32> = Vec::new();
-        for i in idx {
-            // A negative index ends a polygon: its real value is !i.
-            let (v, last) = if i < 0 { (!i, true) } else { (i, false) };
-            if (v as u32) < count {
-                face.push(base + v as u32);
-            }
-            if last {
-                for k in 1..face.len().saturating_sub(1) {
-                    m.triangles.push([face[0], face[k], face[k + 1]]);
-                }
-                face.clear();
-            }
-        }
-    }
-    Ok(Some(end))
-}
-
-/// The first property at `at`, if it's an array of the wanted kind ('d'/'f'
-/// for vertices, 'i'/'l' for indices), inflated when compressed.
-fn fbx_array<T>(d: &[u8], at: usize, wide_el: fn(&[u8]) -> T, narrow_el: fn(&[u8]) -> T) -> Option<Vec<T>> {
-    let code = *d.get(at)?;
-    let (size, conv): (usize, fn(&[u8]) -> T) = match code {
-        b'd' | b'l' => (8, if code == b'd' { wide_el } else { narrow_el }),
-        b'f' | b'i' => (4, if code == b'f' { narrow_el } else { wide_el }),
-        _ => return None,
-    };
-    let u32_at = |p: usize| d.get(p..p + 4).map(|b| u32::from_le_bytes(b.try_into().expect("4")) as usize);
-    let (len, enc, clen) = (u32_at(at + 1)?, u32_at(at + 5)?, u32_at(at + 9)?);
-    let raw = d.get(at + 13..at + 13 + clen)?;
-    // Never trust the declared length further than the data allows.
-    let want = len.checked_mul(size)?;
-    if want > 1 << 31 {
-        return None;
-    }
-    let bytes: std::borrow::Cow<[u8]> = if enc == 1 {
-        use std::io::Read;
-        let mut out = Vec::with_capacity(want.min(1 << 28));
-        flate2::read::ZlibDecoder::new(raw).take(want as u64).read_to_end(&mut out).ok()?;
-        out.into()
-    } else {
-        raw.into()
-    };
-    Some(bytes.chunks_exact(size).take(len).map(conv).collect())
+    formats::fbx_binary(data)
 }
 
 // -------------------------------------------------------------- renderer
@@ -993,3 +882,4 @@ mod tests {
         assert!(c[2] > c[0], "{c:?}");
     }
 }
+
