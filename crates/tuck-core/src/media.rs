@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Media addons: convert or compress images with ImageMagick (or FFmpeg),
 //! convert videos and audio with FFmpeg. Results are written next to the originals under a
-//! free name; originals are never touched.
+//! free name; the originals are left alone unless `replace_originals` sends them to the Trash.
 
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read};
@@ -18,6 +18,10 @@ use crate::ops::{Cancel, Observer, OpError, Progress};
 #[derive(Debug, Default)]
 pub struct Outcome {
     pub made: Vec<PathBuf>,
+    /// The file each of `made` was converted from (same order).
+    pub sources: Vec<PathBuf>,
+    /// The originals that went to the Trash (`replace_originals`).
+    pub replaced: usize,
     pub errors: Vec<OpError>,
     /// Size of the inputs and of the outputs that were made, in bytes.
     pub before: u64,
@@ -224,6 +228,7 @@ fn record(out: &mut Outcome, input: &Path, output: &Path, r: Result<(), String>)
             out.before += std::fs::metadata(input).map(|m| m.len()).unwrap_or(0);
             out.after += std::fs::metadata(output).map(|m| m.len()).unwrap_or(0);
             out.made.push(output.to_path_buf());
+            out.sources.push(input.to_path_buf());
         }
         Err(e) if e == CANCELLED => {}
         Err(e) => out.errors.push(OpError::new(input, format!("“{}” couldn't be converted.", name(input)), e)),
@@ -231,6 +236,31 @@ fn record(out: &mut Outcome, input: &Path, output: &Path, r: Result<(), String>)
 }
 
 const CANCELLED: &str = "cancelled";
+
+/// Replace Originals: each original that was converted goes to the Trash,
+/// and its new file takes the original's name where it can (`a.mov` becomes
+/// `a.mp4`; `a.mp4` from `a.mp4` is `a.mp4` again, not `a (2).mp4`). An
+/// original that can't be trashed stays, beside its new file, and is listed.
+pub fn replace_originals(out: &mut Outcome, trash: &crate::trash::Trash) {
+    for i in 0..out.made.len().min(out.sources.len()) {
+        let (src, made) = (out.sources[i].clone(), out.made[i].clone());
+        if let Err(e) = trash.trash(&src) {
+            out.errors.push(e);
+            continue;
+        }
+        out.replaced += 1;
+        let stem = src.file_stem().map(|s| s.to_os_string()).unwrap_or_default();
+        let mut want = stem;
+        if let Some(ext) = made.extension() {
+            want.push(".");
+            want.push(ext);
+        }
+        let target = src.with_file_name(want);
+        if target != made && !target.exists() && std::fs::rename(&made, &target).is_ok() {
+            out.made[i] = target;
+        }
+    }
+}
 
 /// Run to the end (or kill it on cancel); the error is its last stderr line.
 fn run(cmd: &mut Command, cancel: &Cancel) -> Result<(), String> {
@@ -754,6 +784,29 @@ mod tests {
         }
         let got = collect(&[d.path().to_path_buf()], is_image);
         assert_eq!(got, [d.path().join("a.JPG"), d.path().join("sub/c.png")]);
+    }
+
+    #[test]
+    fn replacing_originals() {
+        let d = tempfile::tempdir().unwrap();
+        let trash = crate::trash::Trash::with_home(d.path().join("Trash"));
+        let dir = d.path().join("v");
+        std::fs::create_dir_all(&dir).unwrap();
+        for f in ["a.mov", "a.mp4", "b.mp4", "b (2).mp4"] {
+            std::fs::write(dir.join(f), f).unwrap();
+        }
+        let mut out = Outcome {
+            made: vec![dir.join("a.mp4"), dir.join("b (2).mp4")],
+            sources: vec![dir.join("a.mov"), dir.join("b.mp4")],
+            ..Default::default()
+        };
+        replace_originals(&mut out, &trash);
+        assert_eq!(out.replaced, 2);
+        assert!(out.errors.is_empty(), "{:?}", out.errors);
+        // (a.mp4 was already free of its original's name; b's takes b.mp4 back)
+        assert_eq!(out.made, [dir.join("a.mp4"), dir.join("b.mp4")]);
+        assert!(!dir.join("a.mov").exists() && !dir.join("b (2).mp4").exists());
+        assert_eq!(std::fs::read(dir.join("b.mp4")).unwrap(), b"b (2).mp4");
     }
 
     #[test]

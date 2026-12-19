@@ -268,6 +268,10 @@ pub struct AppSettings {
     /// Thumbnails in the list views too (List, Compact, Columns), not only
     /// in the grid
     pub list_thumbnails: bool,
+    /// The Convert dialogs' last choices, by "kind.row" ("video.container",
+    /// "image.quality", "audio.replace"…): each choice's label, so a list
+    /// that changes order keeps them.
+    pub convert: std::collections::BTreeMap<String, String>,
 }
 
 impl Default for AppSettings {
@@ -294,6 +298,7 @@ impl Default for AppSettings {
             sidebar_collapsed: Vec::new(),
             addons: Default::default(),
             list_thumbnails: true,
+            convert: Default::default(),
         }
     }
 }
