@@ -3,6 +3,7 @@
 
 use super::handheld::gba_region;
 use super::source::{Blocks, Part, Source};
+use super::wia::Wia;
 use super::{RomInfo, be16, be32, bits, kib, latin, le32, nintendo_publisher, regions, sjis, table, take, unix_date, upto, utf16be, utf16le, utf8};
 
 // ------------------------------------------------------ GameCube and Wii
@@ -15,9 +16,12 @@ pub fn gamecube(s: &mut dyn Source) -> Option<RomInfo> {
         b"CISO" => (gc_disc(&mut Blocks::gc_ciso(s)?)?, "CISO"),
         [0x01, 0xC0, 0x0B, 0xB1] => (gc_disc(&mut Blocks::gcz(s)?)?, "GCZ"),
         b"RVZ\x01" | b"WIA\x01" => {
-            // (the disc's first 128 bytes are kept as they are)
-            let d = take(s, 0x58, 0x80)?;
-            let mut r = gc_header(&d)?;
+            // (the disc's first 128 bytes are kept as they are; a GameCube
+            // disc is read through, its names from its banner as an ISO's)
+            let mut r = match Wia::open(s).and_then(|mut w| gc_disc(&mut w)) {
+                Some(r) => r,
+                None => gc_header(&take(s, 0x58, 0x80)?)?,
+            };
             r.add("Compression", match be32(&h, 0x4C) {
                 0 => "None",
                 1 => "Purge",
@@ -205,13 +209,14 @@ pub(super) fn gc_banner(s: &mut dyn Source) -> Option<super::icon::Picture> {
     matches!(&b[..4], b"BNR1" | b"BNR2").then(|| super::icon::rgb5a3(&b[0x20..], 96, 32))
 }
 
-/// The same from any of the ways it is kept (RVZ and WIA keep only the header)
+/// The same from any of the ways it is kept
 pub(super) fn gamecube_icon(s: &mut dyn Source) -> Option<super::icon::Picture> {
     let h = take(s, 0, 0x10)?;
     match &h[..4] {
         b"WBFS" => gc_banner(&mut Blocks::wbfs(s)?),
         b"CISO" => gc_banner(&mut Blocks::gc_ciso(s)?),
         [0x01, 0xC0, 0x0B, 0xB1] => gc_banner(&mut Blocks::gcz(s)?),
+        b"RVZ\x01" | b"WIA\x01" => gc_banner(&mut Wia::open(s)?),
         [0xAE, 0x0F, 0x38, 0xA2] => {
             let start = u64::from(be32(&h, 8));
             gc_banner(&mut Part { of: s, start })

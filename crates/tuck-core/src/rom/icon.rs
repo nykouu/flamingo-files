@@ -17,7 +17,7 @@ pub enum Picture {
 
 /// The extensions some picture may be in
 const WITH_ICONS: &[&str] = &[
-    "nds", "dsi", "ids", "srl", "3ds", "cci", "cia", "cxi", "app", "3dsx", "smdh", "gcm", "iso", "ciso", "gcz", "wbfs", "tgc", "ngc", "cso", "bin", "img",
+    "nds", "dsi", "ids", "srl", "3ds", "cci", "cia", "cxi", "app", "3dsx", "smdh", "gcm", "iso", "ciso", "gcz", "rvz", "wia", "wbfs", "tgc", "ngc", "cso", "bin", "img",
     "chd", "pbp", "vpk", "pkg", "con", "live", "pirs", "nro",
 ];
 
@@ -73,7 +73,7 @@ fn find(s: &mut dyn Source, ext: &str) -> Option<Picture> {
             let at = smdh_at(s, &h)?;
             smdh(&upto(s, at, 0x36C0))
         }
-        "gcm" | "ciso" | "gcz" | "wbfs" | "tgc" | "ngc" => super::console::gamecube_icon(s),
+        "gcm" | "ciso" | "gcz" | "rvz" | "wia" | "wbfs" | "tgc" | "ngc" => super::console::gamecube_icon(s),
         "iso" | "cso" | "bin" | "img" => disc::icon(s),
         "pbp" if &h[..4] == b"\0PBP" => {
             let (a, b) = (le32(&h, 12), le32(&h, 16));

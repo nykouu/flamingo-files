@@ -15,6 +15,7 @@ mod disc;
 mod handheld;
 mod icon;
 mod source;
+mod wia;
 
 use std::path::Path;
 

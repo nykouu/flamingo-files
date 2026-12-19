@@ -516,3 +516,122 @@ fn icons_ds_3ds_gamecube_and_packages() {
     assert_eq!(icon(&file("a.sfc", &snes_rom()), 64), None);
     assert_eq!(icon(&file("b.nds", &[0; 100]), 64), None);
 }
+
+/// A GameCube disc as Dolphin's RVZ keeps it: the tables and each group
+/// compressed with Zstandard, the second group RVZ-packed (its data, then a
+/// run of junk), the first 0x80 bytes in the disc struct
+fn rvz_of(d: &[u8], wia: bool) -> Vec<u8> {
+    let z = |b: &[u8]| zstd::encode_all(b, 3).unwrap();
+    let chunk = 0x8000usize;
+    let mut groups: Vec<(Vec<u8>, bool, u32)> = Vec::new();
+    for (i, c) in d.chunks(chunk).enumerate() {
+        if wia {
+            groups.push((c.to_vec(), false, 0));
+        } else if i == 1 {
+            // (packed: its first 0x6000 bytes, then 0x2000 bytes of "junk")
+            let mut p = Vec::new();
+            p.extend(0x6000u32.to_be_bytes());
+            p.extend(&c[..0x6000]);
+            p.extend((0x8000_0000u32 | 0x2000).to_be_bytes());
+            p.extend([0u8; 68]);
+            let n = p.len() as u32;
+            groups.push((z(&p), true, n));
+        } else {
+            groups.push((z(c), true, 0));
+        }
+    }
+    let raw = {
+        let mut r = Vec::new();
+        r.extend(0x80u64.to_be_bytes());
+        r.extend((d.len() as u64 - 0x80).to_be_bytes());
+        r.extend(0u32.to_be_bytes());
+        r.extend((groups.len() as u32).to_be_bytes());
+        r
+    };
+    let raw_t = if wia { raw.clone() } else { z(&raw) };
+    // the file: head 0x48, disc struct 0xDC, the raw data table, the groups
+    // table, the groups (each at a multiple of 4)
+    let raw_at = 0x48 + 0xDC;
+    let mut gt = Vec::new();
+    let groups_at_table = raw_at + raw_t.len();
+    let gsize = if wia { 8 } else { 12 };
+    // (the group table's own size depends on its compression: written after)
+    let mut data = Vec::new();
+    let mut entries = Vec::new();
+    for (b, packed, n) in &groups {
+        entries.push((data.len(), b.len(), *packed, *n));
+        data.extend(b);
+        while data.len() % 4 != 0 {
+            data.push(0);
+        }
+    }
+    let mut try_len = 0usize;
+    let mut g_t;
+    loop {
+        let data_at = (groups_at_table + try_len).div_ceil(4) * 4;
+        gt.clear();
+        for (at, n, packed, rn) in &entries {
+            gt.extend((((data_at + at) / 4) as u32).to_be_bytes());
+            gt.extend((*n as u32 | if *packed { 0x8000_0000 } else { 0 }).to_be_bytes());
+            if !wia {
+                gt.extend(rn.to_be_bytes());
+            }
+        }
+        assert_eq!(gt.len(), entries.len() * gsize);
+        g_t = if wia { gt.clone() } else { z(&gt) };
+        if g_t.len() == try_len {
+            break;
+        }
+        try_len = g_t.len();
+    }
+    let data_at = (groups_at_table + g_t.len()).div_ceil(4) * 4;
+    let mut f = vec![0u8; 0x48 + 0xDC];
+    put(&mut f, 0, if wia { b"WIA\x01" } else { b"RVZ\x01" });
+    put(&mut f, 0x0C, &0xDCu32.to_be_bytes());
+    put(&mut f, 0x24, &(d.len() as u64).to_be_bytes());
+    let s = 0x48;
+    put(&mut f, s, &1u32.to_be_bytes());
+    put(&mut f, s + 4, &(if wia { 0u32 } else { 5 }).to_be_bytes());
+    put(&mut f, s + 0x0C, &(chunk as u32).to_be_bytes());
+    put(&mut f, s + 0x10, &d[..0x80]);
+    put(&mut f, s + 0xB4, &1u32.to_be_bytes());
+    put(&mut f, s + 0xB8, &(raw_at as u64).to_be_bytes());
+    put(&mut f, s + 0xC0, &(raw_t.len() as u32).to_be_bytes());
+    put(&mut f, s + 0xC4, &(groups.len() as u32).to_be_bytes());
+    put(&mut f, s + 0xC8, &(groups_at_table as u64).to_be_bytes());
+    put(&mut f, s + 0xD0, &(g_t.len() as u32).to_be_bytes());
+    f.extend(&raw_t);
+    f.extend(&g_t);
+    f.resize(data_at, 0);
+    f.extend(&data);
+    f
+}
+
+#[test]
+fn gamecube_rvz_and_wia_read_through() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = |name: &str, b: &[u8]| {
+        let p = dir.path().join(name);
+        std::fs::write(&p, b).unwrap();
+        p
+    };
+    // (two groups of 32 KiB: the banner moved into the second, packed one)
+    let mut d = gc();
+    d.resize(0x10000, 0);
+    put(&mut d, 0x2010, &0x9000u32.to_be_bytes());
+    let bnr = d[0x4000..0x6000].to_vec();
+    put(&mut d, 0x9000, &bnr);
+    put(&mut d, 0x9020, &[0xFF, 0xFF]);
+    for wia in [false, true] {
+        let f = rvz_of(&d, wia);
+        let ext = if wia { "wia" } else { "rvz" };
+        let r = of(ext, f.clone()).unwrap();
+        assert_eq!((r.get("Title"), r.get("Full Title"), r.get("Format")), (Some("TEST CUBE"), Some("The Test Cube"), Some(if wia { "WIA" } else { "RVZ" })));
+        let (w, h, px) = icon(&file(&format!("a.{ext}"), &f), 96).unwrap();
+        assert_eq!((w, h, &px[..4]), (96, 32, &[255, 255, 255, 255][..]));
+    }
+    // (a Wii disc's, or a broken one: its header still names it)
+    let mut f = rvz_of(&d, false);
+    put(&mut f, 0x48 + 0xC4, &0x7FFF_FFFFu32.to_be_bytes());
+    assert_eq!(of("rvz", f).unwrap().get("Game ID"), Some("GTSE01"));
+}

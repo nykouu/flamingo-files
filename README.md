@@ -44,7 +44,7 @@ Flamingo Files keeps Tuck's features and changes how it looks and fits in:
 
 **Browse your way**
 - Icons, compact, details and **column** views (Ctrl+4), tabs, and split view (F3)
-- A folder tree (F7), a built-in terminal that follows you (F4; drop files on it to type their paths), and an Information panel (F11), which also reads games: the title, ID, publisher, region and hardware of ROMs and disc images, from the NES to the Xbox 360, and the icon a game shows in its console's menu (DS, 3DS, GameCube, PSP, PS3, PS4, Vita, Xbox 360, Switch homebrew) as its thumbnail
+- A folder tree (F7), a built-in terminal that follows you (F4; drop files on it to type their paths), and an Information panel (F11), which also reads games: the title, ID, publisher, region and hardware of ROMs and disc images, from the NES to the Xbox 360, and the icon a game shows in its console's menu (DS, 3DS, GameCube, also from Dolphin's RVZ and WIA, PSP, PS3, PS4, Vita, Xbox 360, Switch homebrew) as its thumbnail
 - Live updates, type-ahead, a filter bar, selection mode, per-folder view settings, and session restore
 
 **Find things fast**
