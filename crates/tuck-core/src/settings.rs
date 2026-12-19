@@ -155,11 +155,16 @@ pub struct FolderViews {
     pub per_folder: bool,
     pub default: ViewSettings,
     pub folders: HashMap<PathBuf, ViewSettings>,
+    /// Preferences › Default View: folders with no view of their own open
+    /// in this one (with Remember View Per Folder off, every folder does).
+    /// None, the default: the view last chosen
+    #[serde(rename = "default-view")]
+    pub fixed: Option<ViewMode>,
 }
 
 impl Default for FolderViews {
     fn default() -> Self {
-        Self { per_folder: true, default: ViewSettings::default(), folders: HashMap::new() }
+        Self { per_folder: true, default: ViewSettings::default(), folders: HashMap::new(), fixed: None }
     }
 }
 
@@ -173,7 +178,11 @@ impl FolderViews {
             && let Some(v) = self.folders.get(folder) {
                 return *v;
             }
-        self.default
+        let mut v = self.default;
+        if let Some(m) = self.fixed {
+            v.mode = m;
+        }
+        v
     }
 
     /// Remember `v` for this folder. Its view mode and sort order also become
@@ -182,7 +191,9 @@ impl FolderViews {
     pub fn set(&mut self, folder: &Path, v: ViewSettings) {
         if self.per_folder {
             self.folders.insert(folder.to_path_buf(), v);
-            self.default.mode = v.mode;
+            if self.fixed.is_none() {
+                self.default.mode = v.mode;
+            }
             self.default.sort = v.sort;
         } else {
             self.default = v;
@@ -272,6 +283,9 @@ pub struct AppSettings {
     /// "image.quality", "audio.replace"…): each choice's label, so a list
     /// that changes order keeps them.
     pub convert: std::collections::BTreeMap<String, String>,
+    /// Convert Video on the graphics card where one can (on the processor
+    /// where it can't)
+    pub hardware_acceleration: bool,
 }
 
 impl Default for AppSettings {
@@ -299,6 +313,7 @@ impl Default for AppSettings {
             addons: Default::default(),
             list_thumbnails: true,
             convert: Default::default(),
+            hardware_acceleration: true,
         }
     }
 }
@@ -419,6 +434,24 @@ mod tests {
         f.apply_to_all(v);
         assert!(f.folders.is_empty());
         assert_eq!(f.get(Path::new("/b")).mode, ViewMode::Details);
+    }
+
+    #[test]
+    fn default_view() {
+        let mut f = FolderViews::new();
+        f.fixed = Some(ViewMode::Columns);
+        let a = Path::new("/a");
+        assert_eq!(f.get(a).mode, ViewMode::Columns);
+        // (a folder's own view stays its own; new ones keep the default)
+        let mut v = f.get(a);
+        v.mode = ViewMode::Details;
+        f.set(a, v);
+        assert_eq!(f.get(a).mode, ViewMode::Details);
+        assert_eq!(f.get(Path::new("/b")).mode, ViewMode::Columns);
+        // (one view for all: each folder still opens in the default)
+        f.per_folder = false;
+        f.set(a, v);
+        assert_eq!(f.get(Path::new("/b")).mode, ViewMode::Columns);
     }
 
     #[test]

@@ -463,6 +463,9 @@ pub struct VideoOptions {
     pub quality: VideoQuality,
     /// Scale down to this height (never up).
     pub max_height: Option<u32>,
+    /// On the graphics card where one can encode `video` (Preferences ›
+    /// Hardware Acceleration)
+    pub hardware: bool,
 }
 
 impl VideoOptions {
@@ -483,8 +486,110 @@ pub fn is_video(p: &Path) -> bool {
 
 /// FFmpeg arguments for `o.format` (MP4 H.264 + AAC plays everywhere)
 pub fn video_args(input: &Path, output: &Path, o: &VideoOptions) -> Vec<OsString> {
+    video_args_on(input, output, o, None)
+}
+
+/// The graphics card's encoder a video is made with (`hardware_encoder`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Gpu {
+    /// NVIDIA's NVENC
+    Nvenc,
+    /// VA-API (AMD, Intel), on this render node
+    Vaapi(PathBuf),
+}
+
+impl Gpu {
+    fn encoder(&self, v: VideoCodec) -> &'static str {
+        match (self, v) {
+            (Gpu::Nvenc, VideoCodec::H264) => "h264_nvenc",
+            (Gpu::Nvenc, VideoCodec::H265) => "hevc_nvenc",
+            (Gpu::Nvenc, VideoCodec::Av1) => "av1_nvenc",
+            (Gpu::Nvenc, VideoCodec::Vp9) => "vp9_nvenc",
+            (Gpu::Vaapi(_), VideoCodec::H264) => "h264_vaapi",
+            (Gpu::Vaapi(_), VideoCodec::H265) => "hevc_vaapi",
+            (Gpu::Vaapi(_), VideoCodec::Av1) => "av1_vaapi",
+            (Gpu::Vaapi(_), VideoCodec::Vp9) => "vp9_vaapi",
+        }
+    }
+
+    /// The video's encoding arguments: the software encoder's three steps
+    /// at about the same quality (NVENC's constant quality, VA-API's
+    /// constant QP; its frames uploaded to the card)
+    fn args(&self, v: VideoCodec, crf: i32, scale: Option<&str>) -> Vec<String> {
+        let q = match v {
+            VideoCodec::H264 => crf + 1,
+            VideoCodec::H265 => crf + 5,
+            VideoCodec::Vp9 | VideoCodec::Av1 => crf + 8,
+        }
+        .clamp(1, 51)
+        .to_string();
+        let enc = self.encoder(v).to_string();
+        let mut a: Vec<String> = Vec::new();
+        match self {
+            Gpu::Nvenc => {
+                if let Some(sc) = scale {
+                    a.extend(["-vf".into(), sc.into()]);
+                }
+                a.extend(["-c:v".into(), enc, "-preset".into(), "p5".into(), "-tune".into(), "hq".into(), "-rc".into(), "vbr".into(),
+                          "-cq".into(), q, "-b:v".into(), "0".into(), "-pix_fmt".into(), "yuv420p".into()]);
+            }
+            Gpu::Vaapi(_) => {
+                let up = "format=nv12,hwupload";
+                a.extend(["-vf".into(), scale.map(|sc| format!("{sc},{up}")).unwrap_or_else(|| up.into())]);
+                a.extend(["-c:v".into(), enc, "-rc_mode".into(), "CQP".into(), "-qp".into(), q]);
+            }
+        }
+        a
+    }
+}
+
+/// The graphics card's encoder for `v`, if one works here: NVIDIA's first,
+/// then each VA-API render node, each tried once with a moment of black
+/// (and remembered while the app runs).
+pub fn hardware_encoder(v: VideoCodec) -> Option<Gpu> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static FOUND: OnceLock<Mutex<HashMap<&'static str, Option<Gpu>>>> = OnceLock::new();
+    let key = v.label();
+    let found = FOUND.get_or_init(Default::default);
+    if let Some(g) = found.lock().ok().and_then(|m| m.get(key).cloned()) {
+        return g;
+    }
+    let mut cands = Vec::new();
+    if Path::new("/dev/nvidia0").exists() || Path::new("/dev/nvidiactl").exists() {
+        cands.push(Gpu::Nvenc);
+    }
+    if let Ok(rd) = std::fs::read_dir("/dev/dri") {
+        let mut nodes: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| name(p).starts_with("renderD")).collect();
+        nodes.sort();
+        cands.extend(nodes.into_iter().map(Gpu::Vaapi));
+    }
+    let works = |g: &Gpu| {
+        let mut a: Vec<String> = vec!["-hide_banner".into(), "-nostdin".into(), "-loglevel".into(), "error".into()];
+        if let Gpu::Vaapi(node) = g {
+            a.extend(["-vaapi_device".into(), node.to_string_lossy().into_owned()]);
+        }
+        a.extend(["-f", "lavfi", "-i", "color=c=black:s=256x256:r=10:d=0.5"].map(String::from));
+        a.extend(g.args(v, 24, None));
+        a.extend(["-f", "null", "-"].map(String::from));
+        Command::new("ffmpeg").args(&a).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+    };
+    let g = cands.into_iter().find(works);
+    if let Ok(mut m) = found.lock() {
+        m.insert(key, g.clone());
+    }
+    g
+}
+
+/// `video_args`, with the video encoded on `gpu` when given.
+pub fn video_args_on(input: &Path, output: &Path, o: &VideoOptions, gpu: Option<&Gpu>) -> Vec<OsString> {
     let (crf, audio) = o.quality.crf_audio();
-    let mut a: Vec<OsString> = ["-hide_banner", "-nostdin", "-y", "-i"].map(OsString::from).to_vec();
+    let mut a: Vec<OsString> = ["-hide_banner", "-nostdin", "-y"].map(OsString::from).to_vec();
+    let gpu = gpu.filter(|_| o.container != Container::Gif);
+    if let Some(Gpu::Vaapi(node)) = gpu {
+        a.extend(["-vaapi_device".into(), node.into()]);
+    }
+    a.push("-i".into());
     a.push(input.into());
     // Even width (the codecs need it), never upscale.
     let scale = o.max_height.map(|h| format!("scale=-2:'min({h},ih)'"));
@@ -495,25 +600,27 @@ pub fn video_args(input: &Path, output: &Path, o: &VideoOptions) -> Vec<OsString
         let h = o.max_height.unwrap_or(480);
         a.extend(s(&["-vf", &format!("fps=15,scale=-2:'min({h},ih)':flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4"), "-an", "-loop", "0"]));
     } else {
-        if let Some(v) = &scale {
-            a.extend(s(&["-vf", v]));
-        }
         // (each codec's own scale for the same three steps)
         let c = crf as i32;
         let apple = matches!(o.container, Container::Mp4 | Container::Mov);
-        match o.video {
-            VideoCodec::H265 => {
-                a.extend(s(&["-c:v", "libx265", "-preset", "medium", "-crf", &(c + 4).to_string()]));
-                if apple {
-                    // (Apple's players need it to be named so)
-                    a.extend(s(&["-tag:v", "hvc1"]));
-                }
+        if let Some(g) = gpu {
+            a.extend(g.args(o.video, c, scale.as_deref()).into_iter().map(OsString::from));
+        } else {
+            if let Some(v) = &scale {
+                a.extend(s(&["-vf", v]));
             }
-            VideoCodec::Vp9 => a.extend(s(&["-c:v", "libvpx-vp9", "-crf", &(c + 10).to_string(), "-b:v", "0", "-row-mt", "1"])),
-            VideoCodec::Av1 => a.extend(s(&["-c:v", "libsvtav1", "-preset", "8", "-crf", &(c + 10).to_string()])),
-            VideoCodec::H264 => a.extend(s(&["-c:v", "libx264", "-preset", "medium", "-crf", &crf.to_string()])),
+            match o.video {
+                VideoCodec::H265 => a.extend(s(&["-c:v", "libx265", "-preset", "medium", "-crf", &(c + 4).to_string()])),
+                VideoCodec::Vp9 => a.extend(s(&["-c:v", "libvpx-vp9", "-crf", &(c + 10).to_string(), "-b:v", "0", "-row-mt", "1"])),
+                VideoCodec::Av1 => a.extend(s(&["-c:v", "libsvtav1", "-preset", "8", "-crf", &(c + 10).to_string()])),
+                VideoCodec::H264 => a.extend(s(&["-c:v", "libx264", "-preset", "medium", "-crf", &crf.to_string()])),
+            }
+            a.extend(s(&["-pix_fmt", "yuv420p"]));
         }
-        a.extend(s(&["-pix_fmt", "yuv420p"]));
+        if o.video == VideoCodec::H265 && apple {
+            // (Apple's players need it to be named so)
+            a.extend(s(&["-tag:v", "hvc1"]));
+        }
         match o.audio {
             AudioCodec::Silent => a.push("-an".into()),
             AudioCodec::Copy => a.extend(s(&["-c:a", "copy"])),
@@ -553,11 +660,25 @@ pub fn parse_duration(line: &str) -> Option<f64> {
 
 /// Convert `files` one after another (FFmpeg already uses every core).
 pub fn convert_videos(files: &[PathBuf], o: &VideoOptions, obs: &mut dyn Observer, cancel: &Cancel) -> Outcome {
-    ffmpeg_each(files, o.container.ext(), &|i, out| video_args(i, out, o), obs, cancel)
+    // (on the graphics card when asked and one can; a video it fails on is
+    // made again on the processor)
+    let gpu = if o.hardware && o.container != Container::Gif { hardware_encoder(o.video) } else { None };
+    match &gpu {
+        Some(g) => ffmpeg_each_or(files, o.container.ext(), &|i, out| video_args_on(i, out, o, Some(g)),
+                                  Some(&|i, out| video_args(i, out, o)), obs, cancel),
+        None => ffmpeg_each(files, o.container.ext(), &|i, out| video_args(i, out, o), obs, cancel),
+    }
 }
 
 /// Run FFmpeg on each file, writing `<name>.<ext>` beside it.
-fn ffmpeg_each(files: &[PathBuf], ext: &str, args: &dyn Fn(&Path, &Path) -> Vec<OsString>, obs: &mut dyn Observer, cancel: &Cancel) -> Outcome {
+type Args<'a> = &'a dyn Fn(&Path, &Path) -> Vec<OsString>;
+
+fn ffmpeg_each(files: &[PathBuf], ext: &str, args: Args, obs: &mut dyn Observer, cancel: &Cancel) -> Outcome {
+    ffmpeg_each_or(files, ext, args, None, obs, cancel)
+}
+
+/// Each file with `args`; one that fails is tried again with `fallback`.
+fn ffmpeg_each_or(files: &[PathBuf], ext: &str, args: Args, fallback: Option<Args>, obs: &mut dyn Observer, cancel: &Cancel) -> Outcome {
     let sizes: Vec<u64> = files.iter().map(|f| std::fs::metadata(f).map(|m| m.len()).unwrap_or(0)).collect();
     let total: u64 = sizes.iter().sum();
     let mut before_this = 0u64;
@@ -578,7 +699,14 @@ fn ffmpeg_each(files: &[PathBuf], ext: &str, args: &dyn Fn(&Path, &Path) -> Vec<
             })
         };
         report(0.0);
-        let r = run_ffmpeg(&args(f, &output), cancel, &mut report);
+        let mut r = run_ffmpeg(&args(f, &output), cancel, &mut report);
+        if let (Err(e), Some(fb)) = (&r, fallback)
+            && e != CANCELLED
+        {
+            let _ = std::fs::remove_file(&output);
+            report(0.0);
+            r = run_ffmpeg(&fb(f, &output), cancel, &mut report);
+        }
         if r.is_err() {
             let _ = std::fs::remove_file(&output);
         }
@@ -811,7 +939,8 @@ mod tests {
 
     #[test]
     fn video_arguments_and_duration() {
-        let o = VideoOptions { container: Container::Mp4, video: VideoCodec::H264, audio: AudioCodec::Aac, quality: VideoQuality::Balanced, max_height: Some(720) };
+        let s2 = |v: Vec<OsString>| v.iter().map(|s| s.to_string_lossy().into_owned()).collect::<Vec<_>>();
+        let o = VideoOptions { container: Container::Mp4, video: VideoCodec::H264, audio: AudioCodec::Aac, quality: VideoQuality::Balanced, max_height: Some(720), hardware: false };
         let a: Vec<String> = video_args(Path::new("/v/in.mov"), Path::new("/v/in.mp4"), &o).iter().map(|s| s.to_string_lossy().into_owned()).collect();
         assert_eq!(&a[..5], ["-hide_banner", "-nostdin", "-y", "-i", "/v/in.mov"]);
         assert!(a.windows(2).any(|w| w == ["-vf", "scale=-2:'min(720,ih)'"]));
@@ -838,6 +967,15 @@ mod tests {
             assert_eq!(c.audio().is_empty(), c == Container::Gif);
         }
         assert_eq!(o.label(), "MP4 (H.264, AAC)");
+        // (on the card: NVENC's own rate control, VA-API's frames uploaded
+        // after the scaling, its device named before the input)
+        let n = s2(video_args_on(Path::new("/v/in.mov"), Path::new("/v/o.mp4"), &o, Some(&Gpu::Nvenc)));
+        assert!(n.windows(2).any(|x| x == ["-c:v", "h264_nvenc"]) && n.windows(2).any(|x| x == ["-cq", "25"]) && !n.iter().any(|x| x == "-crf"));
+        let va = s2(video_args_on(Path::new("/v/in.mov"), Path::new("/v/o.mp4"), &VideoOptions { video: VideoCodec::H265, ..o },
+                                  Some(&Gpu::Vaapi("/dev/dri/renderD128".into()))));
+        assert_eq!(&va[3..6], ["-vaapi_device", "/dev/dri/renderD128", "-i"]);
+        assert!(va.windows(2).any(|x| x == ["-vf", "scale=-2:'min(720,ih)',format=nv12,hwupload"]) && va.windows(2).any(|x| x == ["-c:v", "hevc_vaapi"]));
+        assert!(va.windows(2).any(|x| x == ["-tag:v", "hvc1"]) && !va.iter().any(|x| x == "-pix_fmt"));
         assert_eq!(parse_duration("  Duration: 00:01:02.50, start: 0.000000, bitrate: 1 kb/s"), Some(62.5));
         assert_eq!(parse_duration("  Duration: N/A, bitrate: N/A"), None);
         assert_eq!(parse_duration("Stream #0:0"), None);

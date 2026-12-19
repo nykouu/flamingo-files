@@ -38,6 +38,28 @@ fn general_page() -> adw::PreferencesPage {
             crate::window::Window::reload_all();
         });
         views.add(&remember);
+        // (folders with no view of their own; Last Used: the one chosen last)
+        const MODES: [Option<tuck_core::settings::ViewMode>; 5] = {
+            use tuck_core::settings::ViewMode::*;
+            [None, Some(Icons), Some(Compact), Some(Details), Some(Columns)]
+        };
+        let fv = w.folder_views();
+        let now = fv.borrow().fixed;
+        let default = adw::ComboRow::builder()
+            .title("Default View")
+            .subtitle("How folders open when they have no view of their own")
+            .model(&gtk::StringList::new(&["Last Used", "Icons", "Compact", "Details", "Columns"]))
+            .selected(MODES.iter().position(|m| *m == now).unwrap_or(0) as u32)
+            .build();
+        default.connect_selected_notify(move |r| {
+            {
+                let mut v = fv.borrow_mut();
+                v.fixed = MODES.get(r.selected() as usize).copied().flatten();
+                let _ = tuck_core::settings::save_json(&crate::views_file(), &*v);
+            }
+            crate::window::Window::reload_all();
+        });
+        views.add(&default);
     }
     let extract = adw::SwitchRow::builder()
         .title("Extract Opened Archives")
@@ -112,6 +134,18 @@ fn general_page() -> adw::PreferencesPage {
     });
     sizes.add(&measure);
     sizes.add(&network);
+    let converting = adw::PreferencesGroup::builder().title("Converting").build();
+    page.add(&converting);
+    let hw = adw::SwitchRow::builder()
+        .title("Hardware Acceleration")
+        .subtitle("Convert videos on the graphics card where it can, which is several times faster. Files come out somewhat larger at the same quality")
+        .active(s.hardware_acceleration)
+        .build();
+    hw.connect_active_notify(|r| {
+        let on = r.is_active();
+        theme_ui::update_quiet(move |s| s.hardware_acceleration = on);
+    });
+    converting.add(&hw);
     // (what Flamingo Files opens for other apps: was on the Updates page,
     // taken out, 2026-12-14)
     page.add(&crate::defaults_ui::default_fm_group());

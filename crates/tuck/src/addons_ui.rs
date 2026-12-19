@@ -302,6 +302,7 @@ fn convert_video(w: &Window) {
             audio: c.audio().get(audio.selected() as usize).copied().unwrap_or(AudioCodec::Aac),
             quality: VideoQuality::ALL[quality.selected() as usize],
             max_height: HEIGHTS[size.selected() as usize].1,
+            hardware: theme_ui::settings().hardware_acceleration,
         };
         let swap = replace.is_active();
         // (the codecs as chosen for this container: another's keep theirs
