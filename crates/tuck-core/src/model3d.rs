@@ -633,6 +633,39 @@ impl Prepared {
         self.tris.len()
     }
 
+    /// The triangles for a graphics card: per texture (None: none), each
+    /// corner as x, y, z, u, v, r, g, b (its material's base colour), the
+    /// three corners of a triangle one after another. Drawn as `render`
+    /// draws them (Preferences › Hardware Acceleration, the 3D previews).
+    pub fn gpu_batches(&self) -> Vec<(Option<std::sync::Arc<Texture>>, Vec<f32>)> {
+        let mut out: Vec<(Option<std::sync::Arc<Texture>>, Vec<f32>)> = Vec::new();
+        for (k, t) in self.tris.iter().enumerate() {
+            let (Some(a), Some(b), Some(c)) = (self.pos.get(t[0] as usize), self.pos.get(t[1] as usize), self.pos.get(t[2] as usize)) else {
+                continue;
+            };
+            let material = self.tri_materials.get(k).and_then(|&i| self.materials.get(i as usize));
+            let base = material.map_or(CLAY, |m| m.color);
+            let uv = self.tri_uvs.get(k);
+            let tex = material.and_then(|m| m.texture.clone()).filter(|_| uv.is_some());
+            let i = match out.iter().position(|(t, _)| match (t, &tex) {
+                (None, None) => true,
+                (Some(x), Some(y)) => std::sync::Arc::ptr_eq(x, y),
+                _ => false,
+            }) {
+                Some(i) => i,
+                None => {
+                    out.push((tex.clone(), Vec::new()));
+                    out.len() - 1
+                }
+            };
+            for (n, p) in [a, b, c].into_iter().enumerate() {
+                let st = uv.map_or([0.0, 0.0], |uv| uv[n]);
+                out[i].1.extend_from_slice(&[p[0], p[1], p[2], st[0], st[1], base[0], base[1], base[2]]);
+            }
+        }
+        out
+    }
+
     /// RGBA pixels (straight alpha, transparent background). `ssaa` 2 draws
     /// at twice the size and averages, for smooth edges.
     pub fn render(&self, view: View, width: u32, height: u32, ssaa: u32) -> Vec<u8> {

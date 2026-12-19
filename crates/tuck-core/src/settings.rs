@@ -283,8 +283,9 @@ pub struct AppSettings {
     /// "image.quality", "audio.replace"…): each choice's label, so a list
     /// that changes order keeps them.
     pub convert: std::collections::BTreeMap<String, String>,
-    /// Convert Video on the graphics card where one can (on the processor
-    /// where it can't)
+    /// The graphics card where it can: Convert Video's encoding, the video
+    /// previews' decoding, the 3D previews' drawing (the processor where it
+    /// can't)
     pub hardware_acceleration: bool,
 }
 

@@ -16,6 +16,11 @@ sourceview5 = "0.11.2"
 poppler-rs = "0.26.0"
 image = { version = "0.25.10", default-features = false, features = ["gif"] }
 vte4 = "0.10.0"
+# (Preferences › Hardware Acceleration: the video previews' decoders, the
+# 3D previews drawn with the graphics card through GTK's GL context)
+gstreamer = "0.25"
+glow = "0.18"
+libloading = "0.9"
 
 # `cargo deb -p flamingo-files` builds the Debian/Ubuntu package (see packaging/README.md).
 [package.metadata.deb]

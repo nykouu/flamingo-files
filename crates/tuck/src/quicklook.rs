@@ -692,6 +692,16 @@ fn model_view(model: tuck_core::model3d::Prepared, compact: bool) -> gtk::Widget
         back_done: Cell::new(true),
     });
     fn draw(pic: &gtk::Picture, model: &Arc<tuck_core::model3d::Prepared>, st: &Rc<State>, detail: Detail) {
+        // (Hardware Acceleration: every frame in full on the graphics card,
+        // at once; the processor's way below where it can't)
+        if !st.busy.get() {
+            let px = 720 * pic.scale_factor().max(1) as u32;
+            if let Some(rgba) = crate::hwaccel::render(model, st.view.get(), px) {
+                let tex = gdk::MemoryTexture::new(px as i32, px as i32, gdk::MemoryFormat::R8g8b8a8Premultiplied, &glib::Bytes::from_owned(rgba), px as usize * 4);
+                pic.set_paintable(Some(&tex));
+                return;
+            }
+        }
         if st.busy.get() {
             // Remember the newest request; the finest one wins.
             let want = st.again.get().map_or(detail, |d| if d > detail { d } else { detail });

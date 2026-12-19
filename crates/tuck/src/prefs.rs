@@ -130,16 +130,17 @@ fn general_page() -> adw::PreferencesPage {
     });
     sizes.add(&measure);
     sizes.add(&network);
-    let converting = adw::PreferencesGroup::builder().title("Converting").build();
+    let converting = adw::PreferencesGroup::builder().title("Performance").build();
     page.add(&converting);
     let hw = adw::SwitchRow::builder()
         .title("Hardware Acceleration")
-        .subtitle("Convert videos on the graphics card where it can, which is several times faster. Files come out somewhat larger at the same quality")
+        .subtitle("Use the graphics card to convert videos, play video previews and draw 3D previews, where it can. Converted videos come out somewhat larger at the same quality")
         .active(s.hardware_acceleration)
         .build();
     hw.connect_active_notify(|r| {
         let on = r.is_active();
         theme_ui::update_quiet(move |s| s.hardware_acceleration = on);
+        crate::hwaccel::apply(on);
     });
     converting.add(&hw);
     // (what Flamingo Files opens for other apps: was on the Updates page,

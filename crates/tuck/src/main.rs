@@ -34,6 +34,7 @@ mod filemanager1;
 mod folders_ui;
 mod foldericons_ui;
 mod foldersize;
+mod hwaccel;
 mod info;
 mod install_ui;
 mod item;
@@ -176,6 +177,11 @@ fn main() -> glib::ExitCode {
         }
         load_css();
         theme_ui::init();
+        // (GStreamer's hardware decoders lead its choice already: only taken
+        // out, which loads GStreamer at start, when the setting is off)
+        if !hwaccel::enabled() {
+            hwaccel::apply(false);
+        }
         foldericons_ui::tabler_start();
         gtk::Window::set_default_icon_name(APP_ID);
         search_ui::start();
