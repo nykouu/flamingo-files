@@ -308,12 +308,30 @@ fn finished(weak: &std::rc::Weak<crate::window::Inner>, out: media::Outcome, nou
             format!(" · {} larger", format::size(out.after - out.before))
         };
         let gone = if out.replaced > 0 { " · originals in the Trash" } else { "" };
-        w.toast(&format!("{verb} {what}{change}{gone}"));
+        let text = format!("{verb} {what}{change}{gone}");
+        w.toast(&text);
         w.select_results(&out.made);
+        // (and a notification, when the window was left for something else)
+        let title = if out.errors.is_empty() { "Conversion Finished" } else { "Conversion Finished With Errors" };
+        let back = weak.clone();
+        let made = out.made.clone();
+        crate::notify::finished(&w.gtk_window(), title, &text, move || {
+            if let Some(w) = Window::from_weak(&back) {
+                w.present();
+                w.select_results(&made);
+            }
+        });
     } else if out.cancelled {
         w.toast("Cancelled. Unfinished files were removed.");
     } else if out.errors.is_empty() {
         w.toast(&format!("No {noun}s found in the selection."));
+    } else {
+        let back = weak.clone();
+        crate::notify::finished(&w.gtk_window(), "Conversion Failed", &format!("No {noun}s could be {}", verb.to_lowercase()), move || {
+            if let Some(w) = Window::from_weak(&back) {
+                w.present();
+            }
+        });
     }
     crate::dialogs::show_errors(&w.parent_widget(), &format!("Some {noun}s couldn't be {}", verb.to_lowercase()), &out.errors);
 }

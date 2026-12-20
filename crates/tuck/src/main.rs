@@ -14,6 +14,7 @@ mod debug;
 mod dialogs;
 mod jobs;
 mod launcher;
+mod notify;
 mod menus;
 mod ops_ui;
 mod pdf;
