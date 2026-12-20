@@ -126,17 +126,25 @@ impl Jobs {
         let my_cancel = cancel.clone();
 
         // Show the job only if it takes noticeable time, to avoid flicker.
+        // (and from then on on the app's launcher icon too: crate::launcher)
         let shown = Rc::new(Cell::new(false));
+        let icon: Rc<Cell<Option<u64>>> = Rc::new(Cell::new(None));
+        let last = Rc::new(Cell::new(0.0f64));
         {
             let jobs = self.clone();
             let row = row.clone();
             let shown = shown.clone();
             let rrx = rrx.clone();
+            let icon = icon.clone();
+            let last = last.clone();
             glib::timeout_add_local_once(std::time::Duration::from_millis(400), move || {
                 if rrx.is_empty() && !rrx.is_closed() {
                     jobs.0.list.append(&row.root);
                     jobs.0.button.set_visible(true);
                     shown.set(true);
+                    let id = crate::launcher::begin();
+                    crate::launcher::set(id, last.get());
+                    icon.set(Some(id));
                 }
             });
         }
@@ -148,12 +156,21 @@ impl Jobs {
             loop {
                 let msg = futures_select(&rx, &rrx).await;
                 match msg {
-                    Event::Msg(Msg::Progress(p)) => row.update(&p),
+                    Event::Msg(Msg::Progress(p)) => {
+                        row.update(&p);
+                        last.set(p.fraction());
+                        if let Some(id) = icon.get() {
+                            crate::launcher::set(id, p.fraction());
+                        }
+                    }
                     Event::Msg(Msg::Conflict(info, reply)) => {
                         let answer = crate::dialogs::ask_conflict(&parent, &info).await;
                         let _ = reply.send(answer);
                     }
                     Event::Done(result) => {
+                        if let Some(id) = icon.take() {
+                            crate::launcher::end(id);
+                        }
                         if shown.get() {
                             jobs.0.list.remove(&row.root);
                         }

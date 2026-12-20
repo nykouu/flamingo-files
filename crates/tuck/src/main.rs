@@ -13,6 +13,7 @@ mod columns_ui;
 mod debug;
 mod dialogs;
 mod jobs;
+mod launcher;
 mod menus;
 mod ops_ui;
 mod pdf;
