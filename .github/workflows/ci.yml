@@ -19,7 +19,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config \
             libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev libpoppler-glib-dev libarchive-dev \
-            libvte-2.91-gtk4-dev desktop-file-utils appstream
+            libvte-2.91-gtk4-dev libgstreamer1.0-dev desktop-file-utils appstream
       - uses: actions/checkout@v7
       - name: Install Rust
         run: curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --component clippy

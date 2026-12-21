@@ -89,7 +89,7 @@ You need Rust (stable) and the development files for GTK 4.16+ and libadwaita 1.
 <summary><b>Arch</b></summary>
 
 ```bash
-sudo pacman -S base-devel gtk4 libadwaita gtksourceview5 poppler-glib libarchive vte4
+sudo pacman -S base-devel gtk4 libadwaita gtksourceview5 poppler-glib libarchive vte4 gstreamer
 ```
 </details>
 
@@ -97,7 +97,7 @@ sudo pacman -S base-devel gtk4 libadwaita gtksourceview5 poppler-glib libarchive
 <summary><b>Fedora</b></summary>
 
 ```bash
-sudo dnf install gcc pkgconf-pkg-config gtk4-devel libadwaita-devel gtksourceview5-devel poppler-glib-devel libarchive-devel vte291-gtk4-devel
+sudo dnf install gcc pkgconf-pkg-config gtk4-devel libadwaita-devel gtksourceview5-devel poppler-glib-devel libarchive-devel vte291-gtk4-devel gstreamer1-devel
 ```
 </details>
 
@@ -105,7 +105,7 @@ sudo dnf install gcc pkgconf-pkg-config gtk4-devel libadwaita-devel gtksourcevie
 <summary><b>Debian / Ubuntu</b></summary>
 
 ```bash
-sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev libpoppler-glib-dev libarchive-dev libvte-2.91-gtk4-dev gstreamer1.0-plugins-good
+sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev libpoppler-glib-dev libarchive-dev libvte-2.91-gtk4-dev libgstreamer1.0-dev gstreamer1.0-plugins-good
 ```
 </details>
 

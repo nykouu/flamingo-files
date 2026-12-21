@@ -11,7 +11,8 @@ if [ "${1:-}" = deps ]; then
     export DEBIAN_FRONTEND=noninteractive
     apt-get update
     apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config dpkg-dev \
-        libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev libpoppler-glib-dev libarchive-dev libvte-2.91-gtk4-dev
+        libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev libpoppler-glib-dev libarchive-dev libvte-2.91-gtk4-dev \
+        libgstreamer1.0-dev
     exit 0
 fi
 OUT=$(realpath -m "${1:-$ROOT/out}")

@@ -21,6 +21,8 @@ BuildRequires:  pkgconfig(gtksourceview-5)
 BuildRequires:  pkgconfig(poppler-glib)
 BuildRequires:  pkgconfig(libarchive)
 BuildRequires:  pkgconfig(vte-2.91-gtk4)
+# (the gstreamer crate: Hardware Acceleration sets the video decoders' ranks)
+BuildRequires:  pkgconfig(gstreamer-1.0)
 BuildRequires:  desktop-file-utils
 
 Requires:       hicolor-icon-theme
