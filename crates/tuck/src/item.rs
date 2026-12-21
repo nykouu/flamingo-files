@@ -80,6 +80,7 @@ impl FileItem {
         imp.parent.set(parent.clone()).expect("set once");
         let mut meta = e.meta;
         let ct = guess_content_type(&meta.name, meta.kind == EntryKind::Directory);
+        let ct = font_or_template(&meta.name, ct, parent.path().map(|p| p.join(&meta.name)).as_deref());
         meta.type_name = describe_named(&meta.name, &ct, parent.path().map(|p| p.join(&meta.name)).as_deref());
         imp.hidden.set(meta.is_hidden() || parent.path().is_some_and(|d| tuck_core::hiddenset::contains(&d.join(&e.name))));
         imp.is_symlink.set(e.is_symlink);
@@ -117,6 +118,7 @@ impl FileItem {
         let ct = attr(info, "standard::fast-content-type")
             .or_else(|| attr(info, "standard::content-type"))
             .unwrap_or_else(|| guess_content_type(&info.display_name(), kind == EntryKind::Directory));
+        let ct = font_or_template(&info.display_name(), ct, imp.file.get().and_then(|f| f.path()).as_deref());
         let meta = EntryMeta::new(
             info.display_name().to_string(),
             kind,
@@ -366,6 +368,19 @@ fn guess_content_type(name: &str, is_dir: bool) -> String {
         Some(s) => TYPE_BY_SUFFIX.with(|m| m.borrow_mut().entry(s).or_insert_with(guess).clone()),
         None => guess(),
     }
+}
+
+/// A .otf is an OpenType font or an OpenDocument formula template, and
+/// shared-mime-info's guess by name says the template (and offers
+/// LibreOffice Math): its first bytes tell them apart (a template is a zip)
+fn font_or_template(name: &str, ct: String, path: Option<&std::path::Path>) -> String {
+    if ct == "application/vnd.oasis.opendocument.formula-template"
+        && name.to_ascii_lowercase().ends_with(".otf")
+        && path.is_some_and(tuck_core::fonts::looks_like_font)
+    {
+        return "font/otf".into();
+    }
+    ct
 }
 
 /// The type's description, where the name says better than the system's

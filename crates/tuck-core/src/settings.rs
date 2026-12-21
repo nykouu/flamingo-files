@@ -279,6 +279,9 @@ pub struct AppSettings {
     /// Thumbnails in the list views too (List, Compact, Columns), not only
     /// in the grid
     pub list_thumbnails: bool,
+    /// A name too long for its place keeps only its beginning; off (the
+    /// default), its beginning and its end
+    pub shorten_names_at_end: bool,
     /// The Convert dialogs' last choices, by "kind.row" ("video.container",
     /// "image.quality", "audio.replace"…): each choice's label, so a list
     /// that changes order keeps them.
@@ -313,6 +316,7 @@ impl Default for AppSettings {
             sidebar_collapsed: Vec::new(),
             addons: Default::default(),
             list_thumbnails: true,
+            shorten_names_at_end: false,
             convert: Default::default(),
             hardware_acceleration: true,
         }

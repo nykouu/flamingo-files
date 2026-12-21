@@ -1587,6 +1587,7 @@ impl Pane {
                         && sel.iter().all(|i| !i.is_dir() && i.path().is_some_and(|p| tuck_core::install::file_type(&p) == tuck_core::install::FileType::AppImage)),
                     is_script: sel.len() == 1 && !sel[0].is_dir() && sel[0].path().is_some_and(|p| crate::ops_ui::is_script(&p)),
                     is_disk_image: !sel.is_empty() && sel.iter().all(crate::ops_ui::is_disk_image),
+                    is_font: !sel.is_empty() && sel.iter().all(|i| !i.is_dir() && i.path().is_some_and(|p| tuck_core::fonts::is_font(&p))),
                     has_dir: sel.iter().any(|i| i.is_dir()),
                     has_file: sel.iter().any(|i| !i.is_dir()),
                     in_trash: self.in_trash(),
@@ -2019,6 +2020,7 @@ impl Pane {
             let image = overlay.child().and_downcast::<gtk::Image>().expect("image");
             let emblem = overlay.last_child().and_downcast::<gtk::Image>().expect("emblem");
             let label = tile.last_child().and_downcast::<gtk::Label>().expect("label");
+            label.set_ellipsize(crate::thumbs_ui::name_ellipsize());
             bind_item(&tile, &item);
             image.set_from_gicon(&item.icon());
             crate::thumbs_ui::reset(&image);
@@ -2067,6 +2069,7 @@ impl Pane {
             let overlay = row.first_child().and_downcast::<gtk::Overlay>().expect("overlay");
             let image = overlay.child().and_downcast::<gtk::Image>().expect("image");
             let label = overlay.next_sibling().and_downcast::<gtk::Label>().expect("label");
+            label.set_ellipsize(crate::thumbs_ui::name_ellipsize());
             bind_item(&row, &item);
             if let Some(b) = row.last_child() {
                 bind_git(&b, &item);
@@ -2392,6 +2395,7 @@ fn name_column_factory(size: i32, pane: Weak<Inner>) -> gtk::SignalListItemFacto
         let overlay = b.first_child().and_downcast::<gtk::Overlay>().expect("overlay");
         let image = overlay.child().and_downcast::<gtk::Image>().expect("image");
         let label = overlay.next_sibling().and_downcast::<gtk::Label>().expect("label");
+        label.set_ellipsize(crate::thumbs_ui::name_ellipsize());
         bind_item(&b, &item);
         if let Some(g) = b.last_child() {
             bind_git(&g, &item);

@@ -253,6 +253,30 @@ pub fn set_in_lists(on: bool) {
     crate::window::Window::reload_all();
 }
 
+thread_local! {
+    static NAME_END: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Preferences › Shorten Names at the End: a name too long for its place
+/// keeps its beginning ("A long file na…"), else its beginning and its end
+/// ("A long f…me.txt"); read once, then kept here
+pub fn name_ellipsize() -> gtk::pango::EllipsizeMode {
+    let end = NAME_END.with(|c| {
+        c.get().unwrap_or_else(|| {
+            let on = crate::theme_ui::settings().shorten_names_at_end;
+            c.set(Some(on));
+            on
+        })
+    });
+    if end { gtk::pango::EllipsizeMode::End } else { gtk::pango::EllipsizeMode::Middle }
+}
+
+pub fn set_name_end(on: bool) {
+    NAME_END.with(|c| c.set(Some(on)));
+    crate::theme_ui::update_quiet(move |s| s.shorten_names_at_end = on);
+    crate::window::Window::reload_all();
+}
+
 /// Forget any pending thumbnail for a recycled cell.
 pub fn reset(image: &gtk::Image) {
     // SAFETY: only ever Rc<()> under this key.

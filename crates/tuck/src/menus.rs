@@ -15,6 +15,8 @@ pub struct Selection {
     pub is_appimage: bool,
     /// Disc images only: Mount comes first (it is what Open does)
     pub is_disk_image: bool,
+    /// Fonts only: Install (one) or Install All (several) comes first
+    pub is_font: bool,
     pub has_dir: bool,
     pub has_file: bool,
     pub in_trash: bool,
@@ -54,6 +56,9 @@ pub fn item_menu(sel: &Selection) -> gio::Menu {
     let open = gio::Menu::new();
     if sel.has_installable && sel.count == 1 {
         open.append(Some("_Install…"), Some("win.install"));
+    }
+    if sel.is_font {
+        open.append(Some(if sel.count == 1 { "_Install" } else { "_Install All" }), Some("win.install-fonts"));
     }
     // (a script's Open is Run: Open With edits it)
     if sel.is_script && sel.count == 1 {

@@ -78,6 +78,13 @@ fn general_page() -> adw::PreferencesPage {
         .build();
     thumbs.connect_active_notify(|r| crate::thumbs_ui::set_in_lists(r.is_active()));
     views.add(&thumbs);
+    let name_end = adw::SwitchRow::builder()
+        .title("Shorten Names at the End")
+        .subtitle("A name too long to fit shows only its beginning. When off, it shows its beginning and its end")
+        .active(s.shorten_names_at_end)
+        .build();
+    name_end.connect_active_notify(|r| crate::thumbs_ui::set_name_end(r.is_active()));
+    views.add(&name_end);
     let start = adw::PreferencesGroup::builder().title("Starting").build();
     page.add(&start);
     let restore = adw::SwitchRow::builder()

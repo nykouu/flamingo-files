@@ -9,6 +9,10 @@ license.workspace = true
 # An AppImage's icon, read out of its squashfs (the file is never run)
 backhand = { version = "0.25.5", default-features = false, features = ["xz", "gzip", "zstd"] }
 base64 = "0.23.1"
+# A font file's names, version and outlines (the font preview, Install)
+skrifa = "0.44"
+# A font's thumbnail ("Aa" drawn in it)
+resvg = "0.49.0"
 bzip2 = "0.6.1"
 # The CHD disc images MAME and the emulators use (rom/disc.rs)
 chd = "0.4.0"
@@ -40,6 +44,5 @@ zip = "9.3.0"
 zstd = "0.14.3"
 
 [dev-dependencies]
-resvg = "0.49.0"
 tempfile.workspace = true
 usvg = "0.49.0"

@@ -266,6 +266,11 @@ pub fn load_thumbnailers() -> HashMap<String, Thumbnailer> {
 }
 
 /// MIME types decoded in-process.
+/// Font types, which are thumbnailed here ("Aa" in the font)
+pub fn is_font_type(mime: &str) -> bool {
+    mime.starts_with("font/") || matches!(mime, "application/x-font-ttf" | "application/x-font-otf" | "application/vnd.ms-opentype")
+}
+
 pub fn decodes_natively(mime: &str) -> bool {
     matches!(
         mime,
@@ -301,7 +306,7 @@ impl Thumbnails {
     }
 
     pub fn can_thumbnail(&self, mime: &str) -> bool {
-        decodes_natively(mime) || self.thumbnailers.contains_key(mime)
+        decodes_natively(mime) || is_font_type(mime) || self.thumbnailers.contains_key(mime)
     }
 
     /// An existing valid thumbnail (ours or another app's), at `size` or larger.
@@ -338,6 +343,9 @@ impl Thumbnails {
         let target = cache_path(&self.root, &uri, size);
         let made = if decodes_natively(mime) {
             self.native(path, size)
+        } else if is_font_type(mime) && crate::fonts::is_font(path) {
+            // (drawn here: a system's font thumbnailer is not needed)
+            crate::fonts::thumbnail(path, size.pixels()).map(image::DynamicImage::from).ok_or_else(|| io::Error::other("no letters"))
         } else if let Some(t) = self.thumbnailers.get(mime) {
             self.external(t, path, &uri, size)
         } else {

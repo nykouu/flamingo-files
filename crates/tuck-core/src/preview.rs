@@ -26,6 +26,8 @@ pub enum Kind {
     /// 3D models (glTF, OBJ, STL, FBX, Blender, 3MF, AMF, PLY, OFF,
     /// COLLADA, 3DS, X3D, VRML, USD).
     Model,
+    /// Fonts (TrueType, OpenType and their collections).
+    Font,
     Unsupported,
 }
 
@@ -60,6 +62,9 @@ pub fn classify(path: &Path, mime: &str, is_dir: bool) -> Kind {
     }
     if crate::model3d::is_model(path, mime) {
         return Kind::Model;
+    }
+    if crate::fonts::is_font(path) {
+        return Kind::Font;
     }
     if mime == "image/gif" {
         return Kind::Gif;
@@ -320,6 +325,7 @@ mod tests {
         assert_eq!(classify(&p.join("a.pdf"), "application/pdf", false), Kind::Pdf);
         assert_eq!(classify(&p.join("tool.AppImage"), "application/vnd.appimage", false), Kind::Package);
         assert_eq!(classify(&p.join("setup.exe"), "application/x-msdownload", false), Kind::Package);
+        assert_eq!(classify(&p.join("Inter.ttf"), "font/ttf", false), Kind::Font);
         // A zip named .txt previews as an archive.
         let z = p.join("x.txt");
         let mut w = zip::ZipWriter::new(fs::File::create(&z).unwrap());

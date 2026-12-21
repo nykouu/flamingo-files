@@ -26,6 +26,7 @@ pub mod icons;
 pub mod install;
 pub mod group;
 pub mod listing;
+pub mod fonts;
 pub mod media;
 pub mod meta;
 pub mod model3d;

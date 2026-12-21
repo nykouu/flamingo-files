@@ -114,6 +114,13 @@ impl Window {
                 }
             }
         });
+        // Install (one font), Install All (several)
+        add("install-fonts", |w| {
+            let fonts: Vec<_> = w.selection().into_iter().filter(|i| !i.is_dir()).filter_map(|i| i.path()).filter(|p| tuck_core::fonts::is_font(p)).collect();
+            if !fonts.is_empty() {
+                w.install_fonts(fonts);
+            }
+        });
         add("run", |w| {
             if let Some(p) = w.selection().into_iter().find(|i| !i.is_dir()).and_then(|i| i.path()) {
                 w.run_script(&p);
@@ -276,6 +283,16 @@ impl Window {
                     self.install_file(p);
                     continue;
                 }
+            }
+            // A font shows its preview, with Install (as Windows' Font
+            // Viewer); Open With still hands it to an app
+            if !choose_app
+                && !item.is_dir()
+                && let Some(p) = item.path()
+                && tuck_core::fonts::is_font(&p)
+            {
+                self.show_font(p);
+                continue;
             }
             // A disc image (.iso) is mounted, shows among the drives and
             // opens; Open With still hands it to an app (an archive manager)

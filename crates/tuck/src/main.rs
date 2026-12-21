@@ -38,6 +38,7 @@ mod foldericons_ui;
 mod foldersize;
 mod hwaccel;
 mod info;
+mod font_ui;
 mod install_ui;
 mod item;
 mod pane;

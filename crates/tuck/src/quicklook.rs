@@ -281,13 +281,15 @@ impl QuickLook {
             .then(|| gio::AppInfo::default_for_type(&item.content_type(), false))
             .flatten()
             .map(|a| a.display_name().to_string());
-        self.0.open_btn.set_label(&match app {
+        // (a font opens in Files' own preview)
+        self.0.open_btn.set_label(&match app.filter(|_| kind != Kind::Font) {
             Some(a) => format!("Open with {a}"),
             None => "Open".into(),
         });
         self.0.open_with_btn.set_visible(!item.is_dir());
         self.0.extract_btn.set_visible(kind == Kind::Archive);
-        let installable = kind == Kind::Package && path.as_ref().is_some_and(|p| tuck_core::install::is_installable(p));
+        let installable = (kind == Kind::Package && path.as_ref().is_some_and(|p| tuck_core::install::is_installable(p))) || kind == Kind::Font;
+        self.0.install_btn.set_label(if kind == Kind::Font { "Install" } else { "Install…" });
         self.0.install_btn.set_visible(installable);
 
         // Show something immediately; replace it when the real preview is ready.
@@ -307,11 +309,32 @@ impl QuickLook {
             Kind::Markdown => self.markdown(path),
             Kind::Archive => self.archive(path),
             Kind::Folder => self.folder(path, item),
+            Kind::Font => self.font(path),
             Kind::Model if crate::addons_ui::enabled(tuck_core::addons::MODEL_VIEWER) => self.model(path),
             // With the viewer off, text formats (OBJ, glTF) still show as text.
             Kind::Model if preview::looks_like_text(&path) => self.text(path, item),
             Kind::Model | Kind::Package | Kind::Unsupported => self.0.content.set_child(Some(&placeholder(item, true))),
         }
+    }
+
+    // ------------------------------------------------------------ fonts
+
+    fn font(&self, path: PathBuf) {
+        let p = path.clone();
+        background(
+            self,
+            move || tuck_core::fonts::faces(&p),
+            move |ql, faces| {
+                let Some(faces) = faces else { return };
+                let body = crate::font_ui::preview_with_faces(&path, &faces, false);
+                body.set_margin_top(18);
+                body.set_margin_bottom(24);
+                body.set_margin_start(24);
+                body.set_margin_end(24);
+                let scroll = gtk::ScrolledWindow::builder().child(&body).hscrollbar_policy(gtk::PolicyType::Never).build();
+                ql.0.content.set_child(Some(&scroll));
+            },
+        );
     }
 
     // ------------------------------------------------------------ 3D
@@ -913,6 +936,7 @@ pub fn panel_preview(item: &FileItem, ready: impl FnOnce(gtk::Widget, Option<gtk
             Box::new(ready),
         ),
         Kind::Gif => later(Box::new(move || gif_frames(&path).filter(|f| !f.is_empty()).map(PanelLoad::Frames)), Box::new(ready)),
+        Kind::Font => later(Box::new(move || tuck_core::fonts::faces(&path).map(|f| PanelLoad::Font(path, f))), Box::new(ready)),
         Kind::Model if crate::addons_ui::enabled(tuck_core::addons::MODEL_VIEWER) => later(
             Box::new(move || tuck_core::model3d::load(&path).ok().map(|m| PanelLoad::Model(tuck_core::model3d::Prepared::new(m)))),
             Box::new(ready),
@@ -1023,6 +1047,7 @@ enum PanelLoad {
     Page(gdk::Texture),
     Frames(Vec<GifFrame>),
     Model(tuck_core::model3d::Prepared),
+    Font(PathBuf, Vec<tuck_core::fonts::Face>),
 }
 
 impl PanelLoad {
@@ -1046,6 +1071,13 @@ impl PanelLoad {
                     play_frames(p.downgrade(), Rc::new(textures), 0);
                 }
                 p.upcast()
+            }
+            PanelLoad::Font(path, faces) => {
+                // ("panel-fill": the preview's whole height, scrolled)
+                let body = crate::font_ui::preview_with_faces(&path, &faces, true);
+                body.set_margin_top(6);
+                body.set_margin_bottom(6);
+                gtk::ScrolledWindow::builder().child(&body).hscrollbar_policy(gtk::PolicyType::Never).css_classes(["panel-fill"]).build().upcast()
             }
             PanelLoad::Model(m) => {
                 let w = model_view(m, true);

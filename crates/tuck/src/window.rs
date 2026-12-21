@@ -875,7 +875,11 @@ impl Window {
         let w5 = self.downgrade();
         q.set_install(move |path| {
             if let Some(w) = Window::from_weak(&w5) {
-                w.install_file(path);
+                if tuck_core::fonts::is_font(&path) {
+                    w.install_fonts(vec![path]);
+                } else {
+                    w.install_file(path);
+                }
             }
         });
         *self.0.quicklook.borrow_mut() = Some(q.clone());

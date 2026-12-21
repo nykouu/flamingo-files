@@ -3478,6 +3478,7 @@ dependencies = [
  "serde_json",
  "sevenz-rust2",
  "sha2",
+ "skrifa",
  "tantivy",
  "tar",
  "tempfile",
