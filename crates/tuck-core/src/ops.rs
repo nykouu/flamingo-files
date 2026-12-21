@@ -122,7 +122,14 @@ impl OpError {
     pub fn io(e: &io::Error, path: &Path, doing: &str) -> Self {
         let name = display_name(path);
         use io::ErrorKind as K;
-        let (message, hint) = match e.kind() {
+        // (FAT and exFAT refuse a name they can't hold with EINVAL, or
+        // EILSEQ for characters they can't store: said as a bad name)
+        let kind = if doing == "create" && matches!(e.raw_os_error(), Some(libc::EINVAL) | Some(libc::EILSEQ)) {
+            K::InvalidFilename
+        } else {
+            e.kind()
+        };
+        let (message, hint) = match kind {
             K::PermissionDenied => (
                 format!("You don't have permission to {doing} “{name}”."),
                 "Check the permissions in Properties, or ask the owner for access.".to_string(),
@@ -159,6 +166,34 @@ impl OpError {
         };
         Self { path: path.to_path_buf(), message, hint }
     }
+}
+
+/// A failure while copying, and whether it is only one item's: a name the
+/// destination can't take, a special file, a source that can't be read.
+/// Such an item inside a folder is skipped (and said), and the rest of the
+/// folder still goes; any other failure (no space left, a drive that
+/// can't be written) undoes the whole top-level item, as before.
+struct Fail {
+    err: OpError,
+    item: bool,
+}
+
+impl From<OpError> for Fail {
+    fn from(err: OpError) -> Self {
+        Self { err, item: false }
+    }
+}
+
+/// Writing `path` failed: the item's alone when its name was refused
+fn dst_fail(e: &io::Error, path: &Path, doing: &str) -> Fail {
+    let bad_name = e.kind() == io::ErrorKind::InvalidFilename
+        || matches!(e.raw_os_error(), Some(libc::EINVAL) | Some(libc::EILSEQ) | Some(libc::ENAMETOOLONG));
+    Fail { err: OpError::io(e, path, doing), item: bad_name }
+}
+
+/// Reading the source `path` failed: that item's alone
+fn src_fail(e: &io::Error, path: &Path, doing: &str) -> Fail {
+    Fail { err: OpError::io(e, path, doing), item: true }
 }
 
 fn display_name(p: &Path) -> String {
@@ -239,6 +274,8 @@ struct Ctx<'a> {
     report: Report,
     buf: Vec<u8>,
     last_emit: std::time::Instant,
+    /// The sources skipped inside the current top-level item (a move keeps them)
+    failed: Vec<PathBuf>,
 }
 
 impl Ctx<'_> {
@@ -285,6 +322,7 @@ pub fn transfer(
         report: Report::default(),
         buf: vec![0; 1 << 20],
         last_emit: std::time::Instant::now(),
+        failed: Vec::new(),
     };
 
     match fs::metadata(dest_dir) {
@@ -383,9 +421,11 @@ pub fn transfer(
     ctx.report
 }
 
-/// One top-level item, all-or-nothing. Returns the final destination, or
-/// None if skipped/cancelled.
+/// One top-level item, all-or-nothing but for the items inside it that
+/// can't be copied on their own (`Fail::item`: skipped, said in the
+/// report). Returns the final destination, or None if skipped/cancelled.
 fn top_level(ctx: &mut Ctx, src: &Path, dst: &Path, totals: Totals) -> Result<Option<PathBuf>, OpError> {
+    ctx.failed.clear();
     let smeta = fs::symlink_metadata(src).map_err(|e| OpError::io(&e, src, "read"))?;
     let mut dst = dst.to_path_buf();
     let mut merge = false;
@@ -452,21 +492,24 @@ fn top_level(ctx: &mut Ctx, src: &Path, dst: &Path, totals: Totals) -> Result<Op
 
     // Copy (or cross-device move): stage, then commit.
     let mut created: Vec<PathBuf> = Vec::new();
-    let result = if merge {
+    let result: Result<(), Fail> = if merge {
         copy_dir_contents(ctx, src, &dst, &mut created)
     } else if replace {
         // Copy beside the target under a hidden name, then swap in.
         let staged = staging_path(&dst);
         let r = copy_entry(ctx, src, &staged, &mut created);
         match r {
-            Ok(()) => commit_replace(&staged, &dst).inspect(|_| {
-                created.retain(|p| p != &staged);
-            }),
+            Ok(()) => commit_replace(&staged, &dst)
+                .inspect(|_| {
+                    created.retain(|p| p != &staged);
+                })
+                .map_err(Fail::from),
             Err(e) => Err(e),
         }
     } else {
         copy_entry(ctx, src, &dst, &mut created)
     };
+    let result = result.map_err(|f| f.err);
 
     let cancelled = ctx.cancel.is_cancelled();
     if result.is_err() || cancelled {
@@ -482,8 +525,15 @@ fn top_level(ctx: &mut Ctx, src: &Path, dst: &Path, totals: Totals) -> Result<Op
     }
 
     if ctx.mode == Mode::Move {
-        // The copy is complete; only now remove the source.
-        if let Err(e) = remove_any(src) {
+        // The copy is complete; only now remove the source (but for what
+        // was skipped inside it, which stays where it was)
+        let removed = if ctx.failed.is_empty() {
+            remove_any(src)
+        } else {
+            let keep: std::collections::HashSet<PathBuf> = ctx.failed.iter().cloned().collect();
+            remove_except(src, &keep).map(|_| ())
+        };
+        if let Err(e) = removed {
             let mut err = OpError::io(&e, src, "remove the original of");
             err.message = format!("“{}” was copied, but the original couldn't be removed.", display_name(src));
             return Err(err);
@@ -498,7 +548,16 @@ fn target_exists_is_dir(p: &Path) -> bool {
 
 fn staging_path(dst: &Path) -> PathBuf {
     let parent = dst.parent().unwrap_or(Path::new("/"));
-    let name = display_name(dst);
+    // (cut so that the prefix still fits a name's 255 bytes: a name near
+    // the limit would be refused as too long only for being staged)
+    let mut name = display_name(dst);
+    if name.len() > 200 {
+        let mut end = 200;
+        while !name.is_char_boundary(end) {
+            end -= 1;
+        }
+        name.truncate(end);
+    }
     let pid = std::process::id();
     let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
     parent.join(format!(".tuck-partial-{pid}-{n}-{name}"))
@@ -522,20 +581,25 @@ fn commit_replace(staged: &Path, dst: &Path) -> Result<(), OpError> {
     Ok(())
 }
 
-fn copy_entry(ctx: &mut Ctx, src: &Path, dst: &Path, created: &mut Vec<PathBuf>) -> Result<(), OpError> {
+fn copy_entry(ctx: &mut Ctx, src: &Path, dst: &Path, created: &mut Vec<PathBuf>) -> Result<(), Fail> {
     if ctx.cancel.is_cancelled() {
         return Ok(());
     }
-    let m = fs::symlink_metadata(src).map_err(|e| OpError::io(&e, src, "read"))?;
+    let m = fs::symlink_metadata(src).map_err(|e| src_fail(&e, src, "read"))?;
     ctx.progress.current = display_name(src);
     let ft = m.file_type();
     if ft.is_symlink() {
-        let target = fs::read_link(src).map_err(|e| OpError::io(&e, src, "read"))?;
-        symlink(&target, dst).map_err(|e| OpError::io(&e, dst, "create"))?;
+        let target = fs::read_link(src).map_err(|e| src_fail(&e, src, "read"))?;
+        // (a drive without links, FAT or exFAT, says EPERM: this one alone)
+        symlink(&target, dst).map_err(|e| {
+            let mut f = dst_fail(&e, dst, "create");
+            f.item |= e.raw_os_error() == Some(libc::EPERM);
+            f
+        })?;
         created.push(dst.to_path_buf());
         ctx.progress.files_done += 1;
     } else if ft.is_dir() {
-        fs::create_dir(dst).map_err(|e| OpError::io(&e, dst, "create"))?;
+        fs::create_dir(dst).map_err(|e| dst_fail(&e, dst, "create"))?;
         created.push(dst.to_path_buf());
         // Writable while we fill it; real permissions are applied after.
         let _ = fs::set_permissions(dst, Permissions::from_mode(0o700));
@@ -546,34 +610,62 @@ fn copy_entry(ctx: &mut Ctx, src: &Path, dst: &Path, created: &mut Vec<PathBuf>)
         let tmp = staging_path(dst);
         created.push(tmp.clone());
         copy_file_data(ctx, src, &tmp, &m)?;
-        rename_noreplace(&tmp, dst).map_err(|e| OpError::io(&e, dst, "create"))?;
+        rename_noreplace(&tmp, dst).map_err(|e| dst_fail(&e, dst, "create"))?;
         created.pop();
         created.push(dst.to_path_buf());
         ctx.progress.files_done += 1;
     } else {
-        return Err(OpError::new(
-            src,
-            format!("“{}” is a special file (device, pipe or socket) and can't be copied.", display_name(src)),
-            "Skip it, or copy the rest of the items without it.",
-        ));
+        return Err(Fail {
+            err: OpError::new(
+                src,
+                format!("“{}” is a special file (device, pipe or socket) and can't be copied.", display_name(src)),
+                "Skip it, or copy the rest of the items without it.",
+            ),
+            item: true,
+        });
     }
     ctx.emit(false);
     Ok(())
 }
 
-fn copy_dir_contents(ctx: &mut Ctx, src: &Path, dst: &Path, created: &mut Vec<PathBuf>) -> Result<(), OpError> {
-    let rd = fs::read_dir(src).map_err(|e| OpError::io(&e, src, "open"))?;
+fn copy_dir_contents(ctx: &mut Ctx, src: &Path, dst: &Path, created: &mut Vec<PathBuf>) -> Result<(), Fail> {
+    let rd = fs::read_dir(src).map_err(|e| src_fail(&e, src, "open"))?;
     let mut entries: Vec<_> = rd.flatten().map(|e| e.path()).collect();
     entries.sort();
     for child in entries {
         if ctx.cancel.is_cancelled() {
             return Ok(());
         }
+        let mark = created.len();
+        let before = (ctx.progress.files_done, ctx.progress.bytes_done);
+        match copy_child(ctx, &child, dst, created) {
+            Ok(()) => {}
+            // (this one alone: what it made is undone, the rest goes on)
+            Err(f) if f.item => {
+                for p in created.drain(mark..).collect::<Vec<_>>().into_iter().rev() {
+                    let _ = remove_any(&p);
+                }
+                let t = scan(&child, ctx.cancel);
+                ctx.progress.files_done = before.0 + t.files;
+                ctx.progress.bytes_done = before.1 + t.bytes;
+                ctx.failed.push(child);
+                ctx.report.errors.push(f.err);
+            }
+            Err(f) => return Err(f),
+        }
+    }
+    Ok(())
+}
+
+/// One item of a folder being copied into `dst`
+fn copy_child(ctx: &mut Ctx, child: &Path, dst: &Path, created: &mut Vec<PathBuf>) -> Result<(), Fail> {
+    let child = child.to_path_buf();
+    {
         let name = child.file_name().expect("dir entries have names").to_owned();
         let target = dst.join(&name);
         if let Ok(dmeta) = fs::symlink_metadata(&target) {
             // Only reachable when merging into an existing folder.
-            let smeta = fs::symlink_metadata(&child).map_err(|e| OpError::io(&e, &child, "read"))?;
+            let smeta = fs::symlink_metadata(&child).map_err(|e| src_fail(&e, &child, "read"))?;
             let c = ConflictInfo {
                 source: child.clone(),
                 dest: target.clone(),
@@ -585,8 +677,10 @@ fn copy_dir_contents(ctx: &mut Ctx, src: &Path, dst: &Path, created: &mut Vec<Pa
                     let t = scan(&child, ctx.cancel);
                     ctx.progress.files_done += t.files;
                     ctx.progress.bytes_done += t.bytes;
+                    // (a move leaves it where it was)
+                    ctx.failed.push(child.clone());
                     ctx.report.skipped.push(child);
-                    continue;
+                    return Ok(());
                 }
                 Resolution::Cancel => {
                     ctx.cancel.cancel();
@@ -615,16 +709,16 @@ fn copy_dir_contents(ctx: &mut Ctx, src: &Path, dst: &Path, created: &mut Vec<Pa
     Ok(())
 }
 
-fn copy_file_data(ctx: &mut Ctx, src: &Path, dst: &Path, m: &fs::Metadata) -> Result<(), OpError> {
-    let mut input = File::open(src).map_err(|e| OpError::io(&e, src, "read"))?;
+fn copy_file_data(ctx: &mut Ctx, src: &Path, dst: &Path, m: &fs::Metadata) -> Result<(), Fail> {
+    let mut input = File::open(src).map_err(|e| src_fail(&e, src, "read"))?;
     let mut output = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .mode_from(0o600)
         .open(dst)
-        .map_err(|e| OpError::io(&e, dst, "create"))?;
+        .map_err(|e| dst_fail(&e, dst, "create"))?;
     let mut buf = std::mem::take(&mut ctx.buf);
-    let res = (|| -> Result<(), OpError> {
+    let res = (|| -> Result<(), Fail> {
         loop {
             if ctx.cancel.is_cancelled() {
                 return Ok(());
@@ -633,7 +727,7 @@ fn copy_file_data(ctx: &mut Ctx, src: &Path, dst: &Path, m: &fs::Metadata) -> Re
                 Ok(0) => break,
                 Ok(n) => n,
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                Err(e) => return Err(OpError::io(&e, src, "read")),
+                Err(e) => return Err(src_fail(&e, src, "read")),
             };
             output.write_all(&buf[..n]).map_err(|e| OpError::io(&e, dst, "write"))?;
             ctx.progress.bytes_done += n as u64;
@@ -676,6 +770,32 @@ fn finish_metadata(dir: &Path, m: &fs::Metadata) {
         set_times(&f, m);
     }
     let _ = fs::set_permissions(dir, Permissions::from_mode(m.mode() & 0o7777));
+}
+
+/// Removes `p` and what is in it but `keep` (and the folders holding what
+/// is kept). True when `p` itself went.
+fn remove_except(p: &Path, keep: &std::collections::HashSet<PathBuf>) -> io::Result<bool> {
+    if keep.contains(p) {
+        return Ok(false);
+    }
+    let m = match fs::symlink_metadata(p) {
+        Ok(m) => m,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(true),
+        Err(e) => return Err(e),
+    };
+    if !m.is_dir() {
+        fs::remove_file(p)?;
+        return Ok(true);
+    }
+    let _ = fs::set_permissions(p, Permissions::from_mode((m.mode() & 0o7777) | 0o700));
+    let mut all = true;
+    for e in fs::read_dir(p)?.flatten() {
+        all &= remove_except(&e.path(), keep)?;
+    }
+    if all {
+        fs::remove_dir(p)?;
+    }
+    Ok(all)
 }
 
 fn remove_any(p: &Path) -> io::Result<()> {
@@ -1190,6 +1310,56 @@ mod tests {
         let r = transfer(Mode::Copy, &[fifo], d.path(), &mut Fixed(Resolution::Skip), &Cancel::new());
         assert_eq!(r.errors.len(), 1);
         assert!(r.errors[0].message.contains("special file"));
+    }
+
+    fn fifo(p: &Path) {
+        let c = std::ffi::CString::new(p.to_str().unwrap()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
+    }
+
+    #[test]
+    fn one_bad_item_does_not_stop_its_folder() {
+        // (an item the destination can't take, as a name FAT refuses: here a
+        // pipe, which nothing copies) the rest of its folder still goes
+        let s = tempfile::tempdir().unwrap();
+        let d = tempfile::tempdir().unwrap();
+        tree(s.path());
+        fifo(&s.path().join("dir/sub/pipe"));
+        let r = transfer(Mode::Copy, &[s.path().join("dir")], d.path(), &mut Fixed(Resolution::Skip), &Cancel::new());
+        assert_eq!(r.errors.len(), 1, "{:?}", r.errors);
+        assert!(r.errors[0].message.contains("special file"));
+        assert_eq!(r.done.len(), 1, "the folder is done");
+        assert_eq!(fs::read(d.path().join("dir/b.txt")).unwrap(), b"bravo!");
+        assert_eq!(fs::read(d.path().join("dir/sub/c.bin")).unwrap().len(), 3 * 1024 * 1024);
+        assert!(!d.path().join("dir/sub/pipe").exists());
+        assert!(no_partials(d.path()));
+    }
+
+    #[test]
+    fn a_move_leaves_only_what_was_skipped() {
+        // (a copying move: merged into a folder already there)
+        let s = tempfile::tempdir().unwrap();
+        let d = tempfile::tempdir().unwrap();
+        tree(s.path());
+        fifo(&s.path().join("dir/sub/pipe"));
+        fs::create_dir(d.path().join("dir")).unwrap();
+        let r = transfer(Mode::Move, &[s.path().join("dir")], d.path(), &mut Fixed(Resolution::Merge), &Cancel::new());
+        assert_eq!(r.errors.len(), 1, "{:?}", r.errors);
+        assert!(d.path().join("dir/sub/c.bin").exists() && d.path().join("dir/b.txt").exists());
+        // the pipe and the folders holding it stay; everything moved is gone
+        assert!(s.path().join("dir/sub/pipe").exists());
+        assert!(!s.path().join("dir/b.txt").exists() && !s.path().join("dir/sub/c.bin").exists() && !s.path().join("dir/link").exists());
+    }
+
+    #[test]
+    fn a_long_name_is_not_too_long_to_stage() {
+        let s = tempfile::tempdir().unwrap();
+        let d = tempfile::tempdir().unwrap();
+        let name = format!("{}.txt", "é".repeat(124));    // 252 bytes
+        fs::write(s.path().join(&name), b"x").unwrap();
+        let r = transfer(Mode::Copy, &[s.path().join(&name)], d.path(), &mut Fixed(Resolution::Skip), &Cancel::new());
+        assert!(r.errors.is_empty(), "{:?}", r.errors);
+        assert!(d.path().join(&name).exists());
     }
 
     #[test]
