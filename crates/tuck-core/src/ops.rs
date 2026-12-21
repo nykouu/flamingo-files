@@ -129,6 +129,20 @@ impl OpError {
         } else {
             e.kind()
         };
+        // (a name over the drive's 255 bytes: Linux drives count bytes, and
+        // a Chinese, Japanese or Korean character is three, so a name from
+        // Windows or an exFAT or NTFS drive, which count characters, can be
+        // too long here; said as such, not as a character the drive refuses)
+        if e.raw_os_error() == Some(libc::ENAMETOOLONG) {
+            return Self {
+                path: path.to_path_buf(),
+                message: format!("“{name}” is too long a name for this drive."),
+                hint: format!(
+                    "Names here can be 255 bytes: about 85 Chinese, Japanese or Korean characters, or 255 English letters. This one is {} bytes. Shorten it, then try again.",
+                    path.file_name().map(|n| n.len()).unwrap_or(0)
+                ),
+            };
+        }
         let (message, hint) = match kind {
             K::PermissionDenied => (
                 format!("You don't have permission to {doing} “{name}”."),
@@ -1360,6 +1374,15 @@ mod tests {
         let r = transfer(Mode::Copy, &[s.path().join(&name)], d.path(), &mut Fixed(Resolution::Skip), &Cancel::new());
         assert!(r.errors.is_empty(), "{:?}", r.errors);
         assert!(d.path().join(&name).exists());
+    }
+
+    #[test]
+    fn a_name_too_long_is_said_so() {
+        let e = io::Error::from_raw_os_error(libc::ENAMETOOLONG);
+        let name = "长".repeat(90);
+        let err = OpError::io(&e, &Path::new("/d").join(&name), "create");
+        assert!(err.message.contains("too long a name"), "{}", err.message);
+        assert!(err.hint.contains("270 bytes"), "{}", err.hint);
     }
 
     #[test]
