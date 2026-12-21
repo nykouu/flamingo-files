@@ -96,8 +96,13 @@ impl InfoPanel {
         b.append(&media_box);
         let meta_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).css_classes(["info-meta"]).build();
         b.append(&meta_box);
+        // (its content at its natural height, scrolled when taller than the
+        // panel: at the least height, a preview that can shrink, a video's
+        // or a picture's, was squeezed to nothing as soon as the rows under
+        // it filled the panel)
+        let viewport = gtk::Viewport::builder().child(&b).vscroll_policy(gtk::ScrollablePolicy::Natural).build();
         let root = gtk::ScrolledWindow::builder()
-            .child(&b)
+            .child(&viewport)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .width_request(260)
             .build();
