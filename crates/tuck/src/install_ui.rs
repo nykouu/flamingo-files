@@ -28,6 +28,40 @@ fn rows(items: &[(&str, String)]) -> gtk::Grid {
     g
 }
 
+/// Flamingo Store, when it is installed: it installs a Windows program
+/// (Install Local). A testing build of Flamingo Files asks the Store's
+/// testing build first, each the other's counterpart.
+fn flamingo_store() -> Option<gtk::gio::AppInfo> {
+    let ids: &[&str] = if crate::APP_ID.ends_with(".Testing") {
+        &["org.flamingo.Store.Testing.desktop", "org.flamingo.Store.desktop"]
+    } else {
+        &["org.flamingo.Store.desktop"]
+    };
+    let all = gtk::gio::AppInfo::all();
+    ids.iter().find_map(|id| all.iter().find(|a| a.id().as_deref() == Some(*id)).cloned())
+}
+
+/// What runs a Windows program as it is: the app the system has for its
+/// type (Bottles, or Wine's own loader), not this one nor Flamingo Store;
+/// else Wine, when it is there
+fn windows_opener(path: &Path) -> Option<gtk::gio::AppInfo> {
+    let ours = |a: &gtk::gio::AppInfo| {
+        a.id().is_some_and(|id| id.starts_with("io.github.nykouu.FlamingoFiles") || id.starts_with("org.flamingo.Store"))
+    };
+    let (guessed, _) = gtk::gio::content_type_guess(Some(path), None);
+    for ct in [guessed.as_str(), "application/x-ms-dos-executable", "application/x-msdownload", "application/x-msi", "application/x-ms-shortcut"] {
+        if let Some(a) = gtk::gio::AppInfo::default_for_type(ct, false).filter(|a| !ours(a)) {
+            return Some(a);
+        }
+        if let Some(a) = gtk::gio::AppInfo::recommended_for_type(ct).into_iter().find(|a| !ours(a)) {
+            return Some(a);
+        }
+    }
+    tuck_core::terminal::on_path("wine")
+        .then(|| gtk::gio::AppInfo::create_from_commandline("wine start /unix", Some("Wine"), gtk::gio::AppInfoCreateFlags::NONE).ok())
+        .flatten()
+}
+
 /// Runs an AppImage (made runnable first), or says why it couldn't
 fn launch(w: &Window, p: &Path, name: &str) {
     if let Err(e) = crate::ops_ui::run_appimage(p) {
@@ -45,6 +79,13 @@ impl Window {
     /// Start the install flow for `path`.
     pub(crate) fn install_file(&self, path: PathBuf) {
         let ty = install::file_type(&path);
+        // (a Windows program: Open, as the AppImage's dialog has it, and
+        // Install when Flamingo Store is there, which gives it a Wine
+        // container of its own and a menu entry)
+        if ty == FileType::Windows {
+            self.windows_file(path);
+            return;
+        }
         let release = install::read_os_release();
         let fam = install::family(&release);
         let os = install::os_name(&release);
@@ -95,6 +136,52 @@ impl Window {
                 });
             }
         }
+    }
+
+    fn windows_file(&self, path: PathBuf) {
+        let name = name_of(&path);
+        let parent = self.gtk_window().upcast::<gtk::Widget>();
+        let store = flamingo_store();
+        let opener = windows_opener(&path);
+        let body = match (&opener, store.is_some()) {
+            (Some(_), true) => "A Windows program. Open runs it as it is. Install gives it a Wine container of its own and a menu entry, with Flamingo Store.",
+            (Some(_), false) => "A Windows program. Open runs it as it is.",
+            (None, true) => "A Windows program. Install gives it a Wine container of its own and a menu entry, with Flamingo Store. To open it as it is, install Bottles or Wine.",
+            (None, false) => "A Windows program. To open it, install Bottles or Wine.",
+        };
+        let mut info = vec![("Type", FileType::Windows.label().to_string())];
+        if let Some(o) = &opener {
+            info.push(("Opens With", o.display_name().to_string()));
+        }
+        let d = adw::AlertDialog::new(Some(&format!("Open “{name}”?")), Some(body));
+        d.set_extra_child(Some(&rows(&info)));
+        d.add_response("cancel", "_Cancel");
+        if opener.is_some() {
+            d.add_response("open", "_Open");
+        }
+        if store.is_some() {
+            d.add_response("install", "_Install");
+        }
+        let main = if store.is_some() { "install" } else if opener.is_some() { "open" } else { "cancel" };
+        if main != "cancel" {
+            d.set_response_appearance(main, adw::ResponseAppearance::Suggested);
+        }
+        d.set_default_response(Some(main));
+        d.set_close_response("cancel");
+        let weak = self.downgrade();
+        glib::MainContext::default().spawn_local(async move {
+            let answer = d.choose_future(Some(&parent)).await;
+            let Some(w) = Window::from_weak(&weak) else { return };
+            let file = gtk::gio::File::for_path(&path);
+            let result = match answer.as_str() {
+                "open" => opener.map(|a| a.launch(&[file], gtk::gio::AppLaunchContext::NONE)),
+                "install" => store.map(|a| a.launch(&[file], gtk::gio::AppLaunchContext::NONE)),
+                _ => None,
+            };
+            if let Some(Err(e)) = result {
+                w.toast(&format!("Couldn't open {name}: {}", e.message()));
+            }
+        });
     }
 
     fn run_install(&self, path: PathBuf, ty: FileType, method: Method) {
