@@ -1587,7 +1587,7 @@ impl Pane {
                         && sel.iter().all(|i| !i.is_dir() && i.path().is_some_and(|p| tuck_core::install::file_type(&p) == tuck_core::install::FileType::AppImage)),
                     is_script: sel.len() == 1 && !sel[0].is_dir() && sel[0].path().is_some_and(|p| crate::ops_ui::is_script(&p)),
                     is_disk_image: !sel.is_empty() && sel.iter().all(crate::ops_ui::is_disk_image),
-                    is_font: !sel.is_empty() && sel.iter().all(|i| !i.is_dir() && i.path().is_some_and(|p| tuck_core::fonts::is_font(&p))),
+                    fonts: sel.iter().filter(|i| !i.is_dir() && i.path().is_some_and(|p| tuck_core::fonts::is_font(&p))).count(),
                     has_dir: sel.iter().any(|i| i.is_dir()),
                     has_file: sel.iter().any(|i| !i.is_dir()),
                     in_trash: self.in_trash(),
