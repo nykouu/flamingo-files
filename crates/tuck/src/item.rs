@@ -399,6 +399,11 @@ fn describe_named(name: &str, content_type: &str, path: Option<&std::path::Path>
 }
 
 fn describe(content_type: &str) -> String {
+    // (a Windows program, which shared-mime-info calls "DOS/Windows
+    // executable": named as Flamingo names it everywhere)
+    if matches!(content_type, "application/x-ms-dos-executable" | "application/x-msdownload" | "application/vnd.microsoft.portable-executable" | "application/x-dosexec") {
+        return "Windows application".into();
+    }
     DESCRIPTIONS.with(|d| {
         d.borrow_mut()
             .entry(content_type.to_string())

@@ -144,10 +144,10 @@ impl Window {
         let store = flamingo_store();
         let opener = windows_opener(&path);
         let body = match (&opener, store.is_some()) {
-            (Some(_), true) => "A Windows program. Open runs it as it is. Install gives it a Wine container of its own and a menu entry, with Flamingo Store.",
-            (Some(_), false) => "A Windows program. Open runs it as it is.",
-            (None, true) => "A Windows program. Install gives it a Wine container of its own and a menu entry, with Flamingo Store. To open it as it is, install Bottles or Wine.",
-            (None, false) => "A Windows program. To open it, install Bottles or Wine.",
+            (Some(_), true) => "A Windows application. Open runs it as it is. Install gives it a Wine container of its own and a menu entry, with Flamingo Store.",
+            (Some(_), false) => "A Windows application. Open runs it as it is.",
+            (None, true) => "A Windows application. Install gives it a Wine container of its own and a menu entry, with Flamingo Store. To open it as it is, install Bottles or Wine.",
+            (None, false) => "A Windows application. To open it, install Bottles or Wine.",
         };
         let mut info = vec![("Type", FileType::Windows.label().to_string())];
         if let Some(o) = &opener {

@@ -41,7 +41,7 @@ impl FileType {
             FileType::Rpm => "RPM package",
             FileType::AppImage => "AppImage",
             FileType::FlatpakRef => "Flatpak reference",
-            FileType::Windows => "Windows executable",
+            FileType::Windows => "Windows application",
             FileType::MacOs => "macOS package",
             FileType::Unknown => "unknown",
         }
