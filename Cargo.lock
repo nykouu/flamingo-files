@@ -979,7 +979,7 @@ checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
 
 [[package]]
 name = "flamingo-files"
-version = "0.2.13"
+version = "0.2.14"
 dependencies = [
  "async-channel",
  "chrono",
@@ -3453,7 +3453,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "tuck-core"
-version = "0.2.13"
+version = "0.2.14"
 dependencies = [
  "backhand",
  "base64",
