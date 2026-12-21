@@ -1025,8 +1025,178 @@ fn run_ffmpeg(args: &[OsString], cancel: &Cancel, report: &mut dyn FnMut(f64)) -
     if status.success() { Ok(()) } else { Err(if last_err.is_empty() { "FFmpeg failed.".into() } else { last_err.trim().to_string() }) }
 }
 
+// ------------------------------------------------------------- what a file holds
+
+/// What the info panel says of a picture or a video: rows to show, in order
+/// ("Resolution", "Frame Rate", "Video Codec", "Audio Codec"), and whether
+/// it moves (a video, an animated GIF or WebP: "Video" over them, else
+/// "Picture").
+#[derive(Debug, Default, PartialEq)]
+pub struct MediaInfo {
+    pub moving: bool,
+    pub rows: Vec<(&'static str, String)>,
+}
+
+/// A picture's size from its header (the image crate), else ffprobe's; a
+/// video's streams from ffprobe. None for anything else, or unreadable.
+pub fn media_info(p: &Path) -> Option<MediaInfo> {
+    let ext = ext_of(p);
+    let still = is_image(p) || ext == "gif";
+    if !still && !is_video(p) {
+        return None;
+    }
+    if still
+        && ext != "gif"
+        && ext != "webp"
+        && let Ok((w, h)) = image::ImageReader::open(p).and_then(|r| r.with_guessed_format()).map_err(|_| ()).and_then(|r| r.into_dimensions().map_err(|_| ()))
+    {
+        return Some(MediaInfo { moving: false, rows: vec![("Resolution", resolution(w, h))] });
+    }
+    let out = Command::new("ffprobe")
+        .args(["-v", "error", "-count_packets", "-show_entries",
+               "stream=codec_type,codec_name,profile,width,height,avg_frame_rate,r_frame_rate,nb_read_packets,sample_rate,channels:stream_side_data=rotation",
+               "-of", "json"])
+        .arg(p)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    parse_media(&String::from_utf8_lossy(&out.stdout), still)
+}
+
+fn parse_media(json: &str, still: bool) -> Option<MediaInfo> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    let streams = v.get("streams")?.as_array()?;
+    let of = |kind: &str| streams.iter().find(|s| s.get("codec_type").and_then(|c| c.as_str()) == Some(kind));
+    let video = of("video")?;
+    let num = |k: &str| video.get(k).and_then(|x| x.as_u64());
+    let (mut w, mut h) = (num("width")? as u32, num("height")? as u32);
+    // (a phone's portrait video is stored on its side, turned on playing)
+    let turned = video.get("side_data_list").and_then(|l| l.as_array()).into_iter().flatten()
+        .filter_map(|d| d.get("rotation").and_then(|r| r.as_i64()))
+        .any(|r| r.rem_euclid(180) == 90);
+    if turned {
+        std::mem::swap(&mut w, &mut h);
+    }
+    let mut rows = vec![("Resolution", resolution(w, h))];
+    // (a GIF or WebP of one frame does not move)
+    let frames = video.get("nb_read_packets").and_then(|x| x.as_str()).and_then(|x| x.parse::<u64>().ok());
+    let moving = !still || frames.is_some_and(|n| n > 1);
+    if !moving {
+        return Some(MediaInfo { moving, rows });
+    }
+    let rate = |k: &str| {
+        let s = video.get(k)?.as_str()?;
+        let (a, b) = s.split_once('/')?;
+        let (a, b) = (a.parse::<f64>().ok()?, b.parse::<f64>().ok()?);
+        (a > 0.0 && b > 0.0).then(|| a / b)
+    };
+    if let Some(fps) = rate("avg_frame_rate").or_else(|| rate("r_frame_rate")).filter(|f| *f < 1000.0) {
+        rows.push(("Frame Rate", frame_rate(fps)));
+    }
+    if !still {
+        let name = video.get("codec_name").and_then(|c| c.as_str()).unwrap_or("");
+        let profile = video.get("profile").and_then(|c| c.as_str()).filter(|p| !p.is_empty() && *p != "unknown");
+        rows.push(("Video Codec", match profile {
+            Some(p) if !matches!(name, "gif" | "webp") => format!("{} ({p})", codec_name(name)),
+            _ => codec_name(name),
+        }));
+        if let Some(a) = of("audio") {
+            let mut s = codec_name(a.get("codec_name").and_then(|c| c.as_str()).unwrap_or(""));
+            if let Some(hz) = a.get("sample_rate").and_then(|x| x.as_str()).and_then(|x| x.parse::<f64>().ok()) {
+                s += &format!(", {} kHz", trim_num(hz / 1000.0, 1));
+            }
+            match a.get("channels").and_then(|x| x.as_u64()) {
+                Some(1) => s += ", mono",
+                Some(2) => s += ", stereo",
+                Some(6) => s += ", 5.1",
+                Some(8) => s += ", 7.1",
+                Some(n) if n > 0 => s += &format!(", {n} channels"),
+                _ => {}
+            }
+            rows.push(("Audio Codec", s));
+        }
+    }
+    Some(MediaInfo { moving, rows })
+}
+
+fn resolution(w: u32, h: u32) -> String {
+    format!("{w} \u{00d7} {h}")
+}
+
+/// 30, 29.97, 23.976 fps (two decimals for the NTSC rates, none when whole)
+fn frame_rate(fps: f64) -> String {
+    format!("{} fps", trim_num(fps, if (fps - fps.round()).abs() < 0.005 { 0 } else if (fps * 100.0 - (fps * 100.0).round()).abs() < 0.05 { 2 } else { 3 }))
+}
+
+fn trim_num(v: f64, places: usize) -> String {
+    let s = format!("{v:.places$}");
+    if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s }
+}
+
+/// ffmpeg's short codec names as people know them
+fn codec_name(n: &str) -> String {
+    match n {
+        "h264" => "H.264".into(),
+        "hevc" => "HEVC (H.265)".into(),
+        "av1" => "AV1".into(),
+        "vp9" => "VP9".into(),
+        "vp8" => "VP8".into(),
+        "mpeg4" => "MPEG-4 Part 2".into(),
+        "mpeg2video" => "MPEG-2".into(),
+        "mpeg1video" => "MPEG-1".into(),
+        "prores" => "ProRes".into(),
+        "dnxhd" => "DNxHD".into(),
+        "theora" => "Theora".into(),
+        "wmv3" | "wmv2" | "wmv1" => "Windows Media Video".into(),
+        "mjpeg" => "Motion JPEG".into(),
+        "gif" => "GIF".into(),
+        "webp" => "WebP".into(),
+        "aac" => "AAC".into(),
+        "opus" => "Opus".into(),
+        "vorbis" => "Vorbis".into(),
+        "mp3" => "MP3".into(),
+        "mp2" => "MP2".into(),
+        "flac" => "FLAC".into(),
+        "alac" => "ALAC".into(),
+        "ac3" => "Dolby Digital (AC-3)".into(),
+        "eac3" => "Dolby Digital Plus (E-AC-3)".into(),
+        "truehd" => "Dolby TrueHD".into(),
+        "dts" => "DTS".into(),
+        "wmav2" | "wmav1" | "wmapro" => "Windows Media Audio".into(),
+        n if n.starts_with("pcm_") => "PCM".into(),
+        "" => "Unknown".into(),
+        n => n.to_uppercase(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn media_rows() {
+        let j = r#"{"streams":[{"codec_type":"video","codec_name":"h264","profile":"High","width":1080,"height":1920,"avg_frame_rate":"30000/1001","r_frame_rate":"30/1","nb_read_packets":"300"},
+                              {"codec_type":"audio","codec_name":"aac","sample_rate":"48000","channels":2}]}"#;
+        let m = parse_media(j, false).unwrap();
+        assert!(m.moving);
+        assert_eq!(m.rows, vec![("Resolution", "1080 \u{00d7} 1920".into()), ("Frame Rate", "29.97 fps".into()),
+                                ("Video Codec", "H.264 (High)".into()), ("Audio Codec", "AAC, 48 kHz, stereo".into())]);
+        // (a phone's portrait video, stored on its side)
+        let j = r#"{"streams":[{"codec_type":"video","codec_name":"hevc","profile":"Main 10","width":1920,"height":1080,"avg_frame_rate":"60/1","side_data_list":[{"rotation":-90}]}]}"#;
+        let m = parse_media(j, false).unwrap();
+        assert_eq!(m.rows[0].1, "1080 \u{00d7} 1920");
+        assert_eq!(m.rows[1].1, "60 fps");
+        assert_eq!(m.rows[2].1, "HEVC (H.265) (Main 10)");
+        // (an animated GIF moves; one of one frame does not)
+        let j = r#"{"streams":[{"codec_type":"video","codec_name":"gif","width":480,"height":270,"avg_frame_rate":"15/1","nb_read_packets":"45"}]}"#;
+        let m = parse_media(j, true).unwrap();
+        assert!(m.moving);
+        assert_eq!(m.rows.len(), 2);
+        let j = r#"{"streams":[{"codec_type":"video","codec_name":"gif","width":48,"height":48,"avg_frame_rate":"0/0","nb_read_packets":"1"}]}"#;
+        assert!(!parse_media(j, true).unwrap().moving);
+        assert_eq!(frame_rate(23.976_023_976), "23.976 fps");
+        assert_eq!(frame_rate(25.0), "25 fps");
+    }
     use super::*;
 
     #[test]

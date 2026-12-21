@@ -28,6 +28,8 @@ pub struct Inner {
     /// What a game's file says about itself (`tuck_core::rom`)
     rom_box: gtk::Box,
     rom_task: RefCell<Option<glib::JoinHandle<()>>>,
+    media_box: gtk::Box,
+    media_task: RefCell<Option<glib::JoinHandle<()>>>,
     /// Rating, tags and comment of the shown file.
     meta_box: gtk::Box,
     git_task: RefCell<Option<glib::JoinHandle<()>>>,
@@ -90,6 +92,8 @@ impl InfoPanel {
         b.append(&grid);
         let rom_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).visible(false).build();
         b.append(&rom_box);
+        let media_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).visible(false).build();
+        b.append(&media_box);
         let meta_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).css_classes(["info-meta"]).build();
         b.append(&meta_box);
         let root = gtk::ScrolledWindow::builder()
@@ -108,6 +112,8 @@ impl InfoPanel {
             grid,
             rom_box,
             rom_task: RefCell::new(None),
+            media_box,
+            media_task: RefCell::new(None),
             meta_box,
             git_task: RefCell::new(None),
             task: RefCell::new(None),
@@ -180,6 +186,9 @@ impl InfoPanel {
         if let Some(t) = self.0.rom_task.borrow_mut().take() {
             t.abort();
         }
+        if let Some(t) = self.0.media_task.borrow_mut().take() {
+            t.abort();
+        }
         self.clear_rows();
         while let Some(c) = self.0.meta_box.first_child() {
             self.0.meta_box.remove(&c);
@@ -199,6 +208,10 @@ impl InfoPanel {
             _ => None,
         };
         self.show_rom(match selection {
+            [one] if !one.is_dir() => one.path(),
+            _ => None,
+        });
+        self.show_media(match selection {
             [one] if !one.is_dir() => one.path(),
             _ => None,
         });
@@ -345,6 +358,41 @@ impl InfoPanel {
             b.set_visible(true);
         });
         *self.0.rom_task.borrow_mut() = Some(task);
+    }
+
+    /// A picture's resolution; a video's (or an animated GIF's), its frame
+    /// rate and codecs (tuck_core::media::media_info: ffprobe, read away
+    /// from the window), under "Picture" or "Video".
+    fn show_media(&self, path: Option<PathBuf>) {
+        let b = &self.0.media_box;
+        let key = path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        if path.is_none() || b.widget_name() != key {
+            // (the same file again keeps what is there until it is read)
+            while let Some(c) = b.first_child() {
+                b.remove(&c);
+            }
+            b.set_visible(false);
+        }
+        let Some(path) = path else { return };
+        b.set_widget_name(&key);
+        let weak = Rc::downgrade(&self.0);
+        let task = glib::MainContext::default().spawn_local(async move {
+            let Ok(Some(info)) = gio::spawn_blocking(move || tuck_core::media::media_info(&path)).await else { return };
+            let Some(inner) = weak.upgrade() else { return };
+            let b = &inner.media_box;
+            while let Some(c) = b.first_child() {
+                b.remove(&c);
+            }
+            let title = if info.moving { "Video" } else { "Picture" };
+            b.append(&gtk::Label::builder().label(title).xalign(0.0).css_classes(["info-heading"]).margin_top(14).build());
+            let grid = gtk::Grid::builder().row_spacing(10).column_spacing(16).css_classes(["info-grid"]).build();
+            for (k, v) in &info.rows {
+                Self::grid_row(&grid, k, v);
+            }
+            b.append(&grid);
+            b.set_visible(true);
+        });
+        *self.0.media_task.borrow_mut() = Some(task);
     }
 
     // ------------------------------------------- tags, rating, comment
