@@ -2,7 +2,7 @@
 # Fedora and openSUSE. Builds offline from the source tarball plus a
 # vendored-crates tarball; packaging/rpm/make-sources.sh creates both.
 Name:           flamingo-files
-Version:        0.2.14
+Version:        0.2.15
 Release:        1%{?dist}
 Summary:        Fast, friendly file manager
 # Flamingo Files is GPL-3.0-or-later; bundled icons are MIT (Tabler) and Apache-2.0
@@ -102,6 +102,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.nykouu.Flam
 %{_datadir}/icons/hicolor/*/apps/io.github.nykouu.FlamingoFiles.*
 
 %changelog
+* Mon Dec 21 2026 nykouu <nykouu@users.noreply.github.com> - 0.2.15-1
+- Font preview and Install All Fonts, Shorten Names at the End, transfers that skip a bad item instead of a whole folder, Windows applications open or install
+
 * Sun Dec 20 2026 nykouu <nykouu@users.noreply.github.com> - 0.2.14-1
 - Builds on Debian, Ubuntu, Fedora and openSUSE again (0.2.13's packages could not be built)
 

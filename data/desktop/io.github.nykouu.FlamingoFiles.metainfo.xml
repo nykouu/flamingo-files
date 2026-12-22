@@ -51,6 +51,11 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.15" date="2026-12-21">
+      <description>
+        <p>Font preview and Install All Fonts, Shorten Names at the End, transfers that skip a bad item instead of a whole folder, Windows applications open or install</p>
+      </description>
+    </release>
     <release version="0.2.14" date="2026-12-20">
       <description>
         <p>Builds on Debian, Ubuntu, Fedora and openSUSE again (0.2.13's packages could not be built)</p>
