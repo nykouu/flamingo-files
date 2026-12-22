@@ -504,7 +504,7 @@ pub(crate) fn place_text(file: &gio::File) -> String {
             return crumbs.iter().map(|c| c.label.as_str()).collect::<Vec<_>>().join("/");
         }
     }
-    crate::address::text(file)
+    crate::address::label(file)
 }
 
 /// The drives a local folder can be on, as the sidebar names them: the

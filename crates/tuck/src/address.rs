@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! How a place is written wherever the window names it (the address bar,
-//! Info, Properties, Copy Path…): a path on this computer, "~" for the home
-//! folder; an address for one on another, "smb://nas/media", never GVfs's
-//! local stand-in for it (/run/user/…/gvfs/smb-share:server=nas,share=media).
+//! Properties, Copy Path…): a path on this computer, "~" for the home
+//! folder, and for a folder on another computer the path GVfs gives it
+//! here (/run/user/…/gvfs/smb-share:server=nas,share=media), which other
+//! programs can open; only one with no such path by its address
+//! ("sftp://…" not connected). Where it is only named, not handed on (the
+//! path's buttons, the Folders panel, Info), `label` gives the address:
+//! "smb://nas/media". (Addresses everywhere, 2026-12-16, made the path one
+//! other programs could not open: the owner's, 2026-12-22.)
 
 use gtk::gio;
 use gtk::gio::prelude::*;
@@ -27,19 +32,27 @@ pub fn server_name(uri: &str) -> Option<String> {
         .or_else(|| remote::host(uri).map(String::from))
 }
 
-/// As shown: "~/Music", "smb://nas/media/My Films"
+/// As shown: "~/Music", "/run/user/1000/gvfs/smb-share:server=nas,share=media/My Films"
 pub fn text(file: &gio::File) -> String {
-    written(file, true)
+    written(file, true, false)
 }
 
 /// As copied: the whole path, "/home/ann/Music"
 pub fn full(file: &gio::File) -> String {
-    written(file, false)
+    written(file, false, false)
 }
 
-fn written(file: &gio::File, tilde: bool) -> String {
+/// As named where it is not handed on: "~/Music", "smb://nas/media/My Films"
+pub fn label(file: &gio::File) -> String {
+    written(file, true, true)
+}
+
+fn written(file: &gio::File, tilde: bool, address: bool) -> String {
     match (uri(file), file.path()) {
-        (Some(u), _) => remote::readable(&u),
+        (Some(u), None) => remote::readable(&u),
+        (Some(u), Some(_)) if address => remote::readable(&u),
+        // (a folder on another computer: GVfs's path for it here, whole)
+        (Some(_), Some(p)) => p.display().to_string(),
         // (inside an archive opened as a folder: the archive's path)
         (None, Some(p)) if tilde => paths::display(&crate::archives_ui::shown_path(&p).unwrap_or(p), &paths::home()),
         (None, Some(p)) => p.display().to_string(),

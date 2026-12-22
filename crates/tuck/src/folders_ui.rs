@@ -169,7 +169,7 @@ impl FoldersPanel {
             } else if root.equal(&gio::File::for_path(tuck_core::paths::home())) {
                 "Home".to_string()
             } else {
-                crate::address::text(&root)
+                crate::address::label(&root)
             };
             info.set_display_name(&name);
             info.set_name(&name);
