@@ -4,9 +4,15 @@
 //! maker, the model the phone reports, its serial), and its volume by the
 //! model and the serial, "TUNA QRD SN:1A402455": these keep the maker and
 //! the model and drop the serials and the words that only describe the
-//! connection ("QRD", "MTP"…): "Nothing TUNA". A model some phones report
-//! by a code name is shown by its own name where it is known ("Nothing
-//! Phone (3)").
+//! connection ("QRD", "MTP"…). A model is then shown by the name it is
+//! sold under where Google Play's list of devices knows it, by its model
+//! ("SM-S918B": "Samsung Galaxy S23 Ultra") or its code name ("shiba":
+//! "Google Pixel 8"): data/supported-devices.tsv.gz, refreshed by
+//! dev/supported-devices.py. A code name the list does not have is looked
+//! up in CODE_NAMES ("TUNA": "Nothing Phone (3)").
+
+use std::collections::HashMap;
+use std::sync::OnceLock;
 
 /// Code names phones report over USB in place of their model's name, by
 /// maker (lower case) and code name (upper case): each one seen on a real
@@ -63,6 +69,17 @@ pub fn volume(name: &str, uri: Option<&str>) -> String {
 /// by its own name where its code name is known
 pub fn clean(maker: &str, model: &str) -> String {
     let maker = maker.replace('_', " ").trim().to_string();
+    // (the model as written, its hyphens kept: "SM-S918B", "Pixel 8")
+    let raw: Vec<&str> = model
+        .split(|c: char| c == '_' || c.is_whitespace())
+        .filter(|w| !w.is_empty() && !is_serial(w) && !NOISE.contains(&w.to_uppercase().as_str()))
+        .filter(|w| !w.eq_ignore_ascii_case(&maker))
+        .collect();
+    // (some list a model with its maker: "ONEPLUS A6003")
+    let raw = raw.join(" ");
+    if let Some(name) = sold_as(&maker, &raw).or_else(|| sold_as(&maker, &format!("{maker} {raw}"))) {
+        return name;
+    }
     let words: Vec<String> = model
         .split(|c: char| c == '_' || c == '-' || c.is_whitespace())
         .filter(|w| !w.is_empty())
@@ -81,6 +98,55 @@ pub fn clean(maker: &str, model: &str) -> String {
         (false, true) => maker,
         (false, false) => format!("{maker} {model}"),
     }
+}
+
+/// The name a model or code name is sold under, with its maker, from
+/// Google Play's list; only a row of the same maker when the maker is known
+fn sold_as(maker: &str, model: &str) -> Option<String> {
+    if model.is_empty() {
+        return None;
+    }
+    let rows = devices().get(&model.to_lowercase())?;
+    let maker = maker.to_lowercase();
+    let (brand, name) = rows.iter().find(|(b, _)| {
+        let b = b.to_lowercase();
+        maker.is_empty() || b == maker || b.contains(&maker) || (!b.is_empty() && maker.contains(&b))
+    })?;
+    if brand.is_empty() || name.to_lowercase().starts_with(&brand.to_lowercase()) {
+        Some(name.clone())
+    } else {
+        Some(format!("{brand} {name}"))
+    }
+}
+
+/// Google Play's devices, by model and by code name (lower case): their
+/// makers and the names they are sold under. Read once.
+fn devices() -> &'static HashMap<String, Vec<(String, String)>> {
+    static DEVICES: OnceLock<HashMap<String, Vec<(String, String)>>> = OnceLock::new();
+    DEVICES.get_or_init(|| {
+        use std::io::Read;
+        let mut text = String::new();
+        let data: &[u8] = include_bytes!("../data/supported-devices.tsv.gz");
+        if flate2::read::GzDecoder::new(data).read_to_string(&mut text).is_err() {
+            return HashMap::new();
+        }
+        let mut map: HashMap<String, Vec<(String, String)>> = HashMap::new();
+        for line in text.lines().filter(|l| !l.starts_with('#')) {
+            let mut f = line.split('\t');
+            let (Some(brand), Some(name), Some(device), Some(model)) = (f.next(), f.next(), f.next(), f.next()) else { continue };
+            for key in [model, device] {
+                if key.is_empty() {
+                    continue;
+                }
+                let e = map.entry(key.to_lowercase()).or_default();
+                let row = (brand.to_string(), name.to_string());
+                if !e.contains(&row) {
+                    e.push(row);
+                }
+            }
+        }
+        map
+    })
 }
 
 /// "SN:1A402455", "S/N…", or a word that looks like a serial number: long,
@@ -128,10 +194,16 @@ mod tests {
     fn others() {
         assert_eq!(from_serial("Google_Pixel_8_3A281FDH2001QG").as_deref(), Some("Google Pixel 8"));
         assert_eq!(from_serial("SAMSUNG_SAMSUNG_Android_R58N12ABCDE").as_deref(), Some("SAMSUNG Android"));
-        assert_eq!(from_serial("OnePlus_ONEPLUS_A6003_8e1f2a3b").as_deref(), Some("OnePlus A6003"));
+        assert_eq!(from_serial("Nothing_A024_0001815CL000216").as_deref(), Some("Nothing Phone (3)"));
+        assert_eq!(from_serial("Nothing_Metroid_0001815CL000216").as_deref(), Some("Nothing Phone (3)"));
+        assert_eq!(from_serial("Google_shiba_3A281FDH2001QG").as_deref(), Some("Google Pixel 8"));
+        assert_eq!(from_serial("SAMSUNG_SM-S918B_R58N12ABCDE").as_deref(), Some("Samsung Galaxy S23 Ultra"));
+        assert_eq!(from_serial("OnePlus_ONEPLUS_A6003_8e1f2a3b").as_deref(), Some("OnePlus 6"));
+        // (not in the list: the maker and the model as reported)
+        assert_eq!(from_serial("Acme_Widget_X1_0123456789AB").as_deref(), Some("Acme Widget X1"));
         assert_eq!(from_uri("gphoto2://[usb:006,009]/"), None);
         assert_eq!(from_uri("smb://nas/media"), None);
         assert_eq!(volume("Canon EOS 80D", Some("gphoto2://[usb:006,009]/")), "Canon EOS 80D");
-        assert_eq!(volume("Pixel 8", None), "Pixel 8");
+        assert_eq!(volume("Pixel 8", None), "Google Pixel 8");
     }
 }
