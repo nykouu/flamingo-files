@@ -141,7 +141,7 @@ How each package is built and how releases are made: [packaging/README.md](packa
 | Show hidden files | <kbd>Ctrl</kbd>+<kbd>H</kbd> |
 | Add folder to Places | <kbd>Ctrl</kbd>+<kbd>B</kbd> |
 | Preferences | <kbd>Ctrl</kbd>+<kbd>,</kbd> |
-| All shortcuts | <kbd>Ctrl</kbd>+<kbd>?</kbd> |
+| All shortcuts | <kbd>Ctrl</kbd>+<kbd>/</kbd> or <kbd>Ctrl</kbd>+<kbd>?</kbd> |
 
 Change any of them in **Preferences › Keyboard**.
 

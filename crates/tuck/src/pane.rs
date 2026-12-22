@@ -1912,6 +1912,18 @@ impl Pane {
         if self.file_shortcut(key, mods, &[]) == glib::Propagation::Stop {
             return glib::Propagation::Stop;
         }
+        // (Ctrl+/ and Ctrl+\ are GTK's lists' own Select All and Select
+        // None, which they take before the window's shortcuts hear them: a
+        // shortcut on either, as Keyboard Shortcuts' Ctrl+/, runs from here)
+        if mods == gdk::ModifierType::CONTROL_MASK && matches!(key.to_lower(), gdk::Key::slash | gdk::Key::backslash) {
+            for (action, ..) in crate::SHORTCUTS {
+                if crate::accels_for(action).iter().any(|a| gtk::accelerator_parse(a).is_some_and(|(k, m)| k.to_lower() == key.to_lower() && m == mods)) {
+                    let (name, target) = gio::Action::parse_detailed_name(action).expect("valid action");
+                    let _ = self.0.root.activate_action(&name, target.as_ref());
+                    return glib::Propagation::Stop;
+                }
+            }
+        }
         if key == gdk::Key::Menu || (key == gdk::Key::F10 && mods == gdk::ModifierType::SHIFT_MASK) {
             self.keyboard_menu();
             return glib::Propagation::Stop;

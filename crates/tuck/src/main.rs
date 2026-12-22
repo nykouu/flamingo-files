@@ -94,7 +94,7 @@ pub const SHORTCUTS: &[(&str, &[&str], &str, &str)] = &[
     ("win.add-to-places", &["<Ctrl>b"], "Navigation", "Bookmark the folder"),
     ("win.filter", &["<Ctrl>i"], "Selection", "Filter items"),
     ("win.selection-mode", &["<Ctrl><Shift>s"], "Selection", "Selection mode"),
-    ("app.shortcuts", &["<Ctrl>question", "<Ctrl>F1"], "General", "Keyboard shortcuts"),
+    ("app.shortcuts", &["<Ctrl>slash", "<Ctrl>question", "<Ctrl>F1"], "General", "Keyboard shortcuts"),
     ("app.preferences", &["<Ctrl>comma"], "General", "Preferences"),
     ("app.quit", &["<Ctrl>q"], "General", "Quit"),
 ];
