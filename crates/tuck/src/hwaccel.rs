@@ -30,6 +30,28 @@ pub fn apply(on: bool) {
 
 // ---------------------------------------------------------------- videos
 
+/// NVIDIA's driver (620.85) crashed the app in GTK 4.24's Vulkan renderer
+/// as a software-decoded video (YUV frames: an XviD .avi's) was drawn at
+/// under half its size, as the information panel draws it: GTK copies
+/// such a frame into a new image to make its mipmaps, and the driver
+/// crashed making that image (gsk_gpu_copy_image → gsk_vulkan_image_new →
+/// libnvidia-glcore, 2026-12-22). With NVIDIA's driver loaded, GTK is told
+/// to make no mipmaps (GSK_GPU_DISABLE=mipmap): a picture shown at under
+/// half its size is filtered without them, which only shows on fine
+/// detail. Called first thing in main, before GTK starts and any thread.
+pub fn nvidia_no_mipmaps() {
+    if !std::path::Path::new("/sys/module/nvidia").exists() {
+        return;
+    }
+    let v = match std::env::var("GSK_GPU_DISABLE") {
+        Ok(v) if v.split([',', ':', ' ']).any(|k| k == "mipmap" || k == "all") => return,
+        Ok(v) if !v.is_empty() => format!("{v},mipmap"),
+        _ => "mipmap".to_string(),
+    };
+    // SAFETY: called first thing in main, with no other thread running.
+    unsafe { std::env::set_var("GSK_GPU_DISABLE", v) };
+}
+
 /// GStreamer's hardware video decoders (VA-API's va*dec, NVIDIA's nv*dec…,
 /// whose kind says "Hardware") in GStreamer's choice at their own rank, or
 /// out of it (rank none), for the video previews played from now on.
