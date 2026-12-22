@@ -67,7 +67,9 @@ fn drives() -> Vec<Drive> {
             None => tuck_core::driveicons::key(None, None, None, Some(&root.uri())),
         };
         let icon = icon_for(key, icon);
-        out.push(Drive { name: m.name().to_string(), icon, root, mount: Some(m) });
+        // (a phone or a camera by its maker and model)
+        let name = tuck_core::devname::from_uri(&root.uri()).unwrap_or_else(|| m.name().to_string());
+        out.push(Drive { name, icon, root, mount: Some(m) });
     }
     out
 }

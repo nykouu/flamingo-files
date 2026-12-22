@@ -919,8 +919,10 @@ impl Sidebar {
             let device = v.identifier("unix-device").map(|d| d.to_string());
             let uuid = v.identifier("uuid").map(|u| u.to_string());
             let key = tuck_core::driveicons::key(uuid.as_deref(), device.as_deref(), None, None);
-            self.place_drive(&mut rows, &v.name(), &icon_for(&key, &icon), Target::Volume(v.clone()), None, Some("Not mounted"));
-            note_drive(&rows, &mut drive_rows, device, &v.name(), None, key, None, &icon);
+            // (a phone not opened yet: "TUNA QRD SN:1A402455" cleaned)
+            let name = tuck_core::devname::volume(&v.name(), v.activation_root().map(|r| r.uri().to_string()).as_deref());
+            self.place_drive(&mut rows, &name, &icon_for(&key, &icon), Target::Volume(v.clone()), None, Some("Not mounted"));
+            note_drive(&rows, &mut drive_rows, device, &name, None, key, None, &icon);
         }
         for (name, icon, root, m) in network {
             let name = server_name(&root).unwrap_or(name);
@@ -1061,7 +1063,7 @@ impl Sidebar {
     fn mount(&self, volume: gio::Volume) {
         let op = gtk::MountOperation::new(self.0.root.root().and_downcast_ref::<gtk::Window>());
         let weak = Rc::downgrade(&self.0);
-        let name = volume.name().to_string();
+        let name = tuck_core::devname::volume(&volume.name(), volume.activation_root().map(|r| r.uri().to_string()).as_deref());
         let v = volume.clone();
         v.mount(gio::MountMountFlags::NONE, Some(&op), gio::Cancellable::NONE, move |res| {
             let Some(inner) = weak.upgrade() else { return };
@@ -1115,7 +1117,8 @@ impl Sidebar {
     fn unmount(&self, mount: gio::Mount) {
         let op = gtk::MountOperation::new(self.0.root.root().and_downcast_ref::<gtk::Window>());
         let weak = Rc::downgrade(&self.0);
-        let name = mount.name().to_string();
+        // (a phone: by its maker and model, not GVfs's "mtp")
+        let name = tuck_core::devname::from_uri(&mount.root().uri()).unwrap_or_else(|| mount.name().to_string());
         let done = move |res: Result<(), glib::Error>| {
             let Some(inner) = weak.upgrade() else { return };
             let sb = Sidebar(inner);
@@ -1415,6 +1418,10 @@ fn user_dir_icon(d: UserDir) -> &'static str {
 fn server_name(file: &gio::File) -> Option<String> {
     if file.path().is_some_and(|p| !p.to_string_lossy().contains("/gvfs/")) {
         return None;
+    }
+    // (a phone or a camera: its maker and model, not its USB serial)
+    if let Some(name) = tuck_core::devname::from_uri(&file.uri()) {
+        return Some(name);
     }
     let uri = glib::Uri::parse(&file.uri(), glib::UriFlags::NONE).ok()?;
     let host = uri.host()?.to_string();

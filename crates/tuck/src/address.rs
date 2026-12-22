@@ -21,7 +21,10 @@ pub fn uri(file: &gio::File) -> Option<String> {
 /// A server's name where its address is not being written out: the one its
 /// bookmark was given, else its host
 pub fn server_name(uri: &str) -> Option<String> {
-    tuck_core::bookmarks::server_label(&tuck_core::bookmarks::load(), uri).or_else(|| remote::host(uri).map(String::from))
+    tuck_core::bookmarks::server_label(&tuck_core::bookmarks::load(), uri)
+        // (a phone or a camera by its maker and model, not GVfs's USB serial)
+        .or_else(|| tuck_core::devname::from_uri(uri))
+        .or_else(|| remote::host(uri).map(String::from))
 }
 
 /// As shown: "~/Music", "smb://nas/media/My Films"
