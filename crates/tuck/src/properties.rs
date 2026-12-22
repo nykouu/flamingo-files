@@ -313,11 +313,11 @@ pub fn show_drive(parent: &gtk::Widget, d: DriveProps, changed: impl Fn() + 'sta
 }
 
 /// A drive's Customization: a Symbol or an Image in place of its icon, in
-/// the sidebar and Preferences › Storage; choosing one replaces the other
+/// the sidebar; choosing one replaces the other
 fn drive_customization(dialog: &adw::PreferencesDialog, key: String, head: &gtk::Image, own: String, changed: std::rc::Rc<dyn Fn()>) -> adw::PreferencesGroup {
     let g = adw::PreferencesGroup::builder()
         .title("Customization")
-        .description("Shown for this drive in the sidebar and in Storage")
+        .description("Shown for this drive in the sidebar")
         .build();
     let (sym_row, sym_prev, sym_clear) = look_row("Symbol", "An icon in place of the drive's own");
     let (img_row, img_prev, img_clear) = look_row("Image", "A picture in place of the drive's icon");

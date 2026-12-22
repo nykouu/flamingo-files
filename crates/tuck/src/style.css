@@ -489,13 +489,6 @@ listview.column-list:focus-visible {
 }
 
 /* ---- Preferences › Storage */
-.storage-card {
-  padding: 16px 18px;
-}
-.storage-big trough {
-  min-height: 12px;
-  border-radius: 99px;
-}
 
 /* ---- sidebar bottom bar */
 .sidebar-tools {

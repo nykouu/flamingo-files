@@ -51,7 +51,7 @@ The test hooks can now also select items, type into dialogs, answer dialogs, ope
 | Information panel (preview + metadata) | ✅ | For ROMs and disc images, what their headers say, and their own icon as the thumbnail (rom-properties' fields; checked against about 44,000 of its own test headers). Thumbnail preview (falls back to a large icon), kind, size, dates, link target, location, item count for folders, multi-selection totals |
 | Terminal panel (F4), follows current folder | ✅ | Embedded VTE terminal under the files, resizable, in the theme's colours, running `$SHELL`. It follows the file view with a ` cd` (leading space keeps it out of history), but only while the shell is at its prompt, never into a running program. `cd` in the terminal moves the file view, via OSC 7 where the shell sends it and `/proc/<pid>/cwd` otherwise. Both directions tested in the app. `exit` closes it; F4 starts a new shell. |
 | Sidebar bottom bar | ✅ | A Preferences button and a Cleaner button where the storage box used to be. Screenshotted. |
-| Storage | ✅ | Each drive in the sidebar (Computer and mounted devices) shows a slim usage bar and "X free of Y", red above 90%. Preferences › Storage has a card per drive: free space, percent used, used/free/total, file system (and read-only), mount point, Open and Eject. Screenshotted. |
+| Storage | ✅ | Each drive in the sidebar (Computer and mounted devices) shows a slim usage bar and "X free of Y", red above 90%. Screenshotted. (Preferences › Storage, a card per drive, was taken out, 2026-12-22.) |
 
 ## File operations
 | Feature | Status | Notes |

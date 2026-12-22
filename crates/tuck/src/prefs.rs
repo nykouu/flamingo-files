@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Preferences: General, Appearance (see `appearance_ui`), Keyboard,
-//! Storage and Updates.
+//! Preferences: General, Appearance (see `appearance_ui`) and Keyboard.
 //! Every change applies at once.
 
 use adw::prelude::*;
@@ -164,7 +163,6 @@ pub fn show_page(parent: Option<&gtk::Window>, page_name: Option<&str>) {
     dialog.add(&page);
 
     dialog.add(&keyboard_page());
-    dialog.add(&crate::storage_ui::page());
     if let Some(n) = page_name {
         dialog.set_visible_page_name(n);
     }

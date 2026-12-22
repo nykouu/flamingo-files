@@ -25,7 +25,6 @@ mod quicklook;
 mod search_ui;
 mod searchbar;
 mod services_ui;
-mod storage_ui;
 mod terminal_ui;
 mod textstyle;
 mod theme_ui;
