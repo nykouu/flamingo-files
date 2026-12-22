@@ -15,6 +15,7 @@ pub mod bookmarks;
 pub mod casefold;
 pub mod cleaner;
 pub mod devname;
+pub mod webdrop;
 pub mod dirsize;
 pub mod foldericons;
 pub mod hiddenset;

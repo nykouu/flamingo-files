@@ -1245,6 +1245,10 @@ impl Window {
             }
             PaneEvent::Open(items) => self.open_files(items, false),
             PaneEvent::Drop { files, target, action } => self.handle_drop(files, target, action),
+            PaneEvent::DropImage { bytes, ext, target } => match target.path() {
+                Some(dest) => self.drop_image(bytes, ext, dest),
+                None => self.toast("Items can't be dropped here."),
+            },
         }
     }
 

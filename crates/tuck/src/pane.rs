@@ -38,6 +38,9 @@ pub enum PaneEvent {
     Open(Vec<FileItem>),
     /// Files dropped onto `target` (a folder).
     Drop { files: Vec<gio::File>, target: gio::File, action: gdk::DragAction },
+    /// A picture dropped as itself (a browser's, with no address): its
+    /// bytes and extension, and the folder it was dropped on
+    DropImage { bytes: glib::Bytes, ext: &'static str, target: gio::File },
 }
 
 type Listener = Rc<dyn Fn(&Pane, PaneEvent)>;
@@ -1744,6 +1747,7 @@ impl Pane {
                 p.set_drop_hover(None);
             }
         });
+        let image_fallback = fallback.clone();
         let weak = self.downgrade();
         let v = view.downgrade();
         target.connect_drop(move |_, value, x, y| {
@@ -1767,6 +1771,76 @@ impl Pane {
             true
         });
         view.add_controller(target);
+
+        // A picture a web browser drops as itself, with no address beside
+        // it (a page's address list goes to the target above, which saves
+        // what it points to): saved as a new file
+        let pictures = gdk::ContentFormats::new(&crate::ops_ui::IMAGE_KINDS.iter().map(|(m, _)| *m).collect::<Vec<_>>());
+        let image = gtk::DropTargetAsync::new(Some(pictures), gdk::DragAction::COPY);
+        image.connect_accept(|_, drop| {
+            let f = drop.formats();
+            !f.contains_type(gdk::FileList::static_type()) && !f.contain_mime_type("text/uri-list")
+                && crate::ops_ui::IMAGE_KINDS.iter().any(|(m, _)| f.contain_mime_type(m))
+        });
+        let weak = self.downgrade();
+        let v = view.downgrade();
+        image.connect_drag_motion(move |_, _, x, y| {
+            let (Some(pane), Some(view)) = (Pane::from_weak(&weak), v.upgrade()) else { return gdk::DragAction::empty() };
+            if pane.in_trash() {
+                return gdk::DragAction::empty();
+            }
+            let cell = match item_at(&view, x, y) {
+                Some((item, cell)) if item.is_dir() => Some(cell),
+                _ => None,
+            };
+            pane.set_drop_hover(cell);
+            gdk::DragAction::COPY
+        });
+        let weak = self.downgrade();
+        image.connect_drag_leave(move |_, _| {
+            if let Some(p) = Pane::from_weak(&weak) {
+                p.set_drop_hover(None);
+            }
+        });
+        let weak = self.downgrade();
+        let v = view.downgrade();
+        image.connect_drop(move |_, drop, x, y| {
+            let (Some(pane), Some(view)) = (Pane::from_weak(&weak), v.upgrade()) else { return false };
+            pane.set_drop_hover(None);
+            let dir = match item_at(&view, x, y) {
+                Some((item, _)) if item.is_dir() => item.target(),
+                _ => (*image_fallback).clone().unwrap_or_else(|| pane.location()),
+            };
+            let drop = drop.clone();
+            glib::MainContext::default().spawn_local(async move {
+                let f = drop.formats();
+                for (mime, ext) in crate::ops_ui::IMAGE_KINDS {
+                    if !f.contain_mime_type(mime) {
+                        continue;
+                    }
+                    let Ok((stream, _)) = drop.read_future(&[mime], glib::Priority::DEFAULT).await else { continue };
+                    let mut out = Vec::new();
+                    loop {
+                        match stream.read_bytes_future(65536, glib::Priority::DEFAULT).await {
+                            Ok(b) if b.is_empty() => break,
+                            Ok(b) => out.extend_from_slice(&b),
+                            Err(_) => {
+                                out.clear();
+                                break;
+                            }
+                        }
+                    }
+                    if !out.is_empty() {
+                        drop.finish(gdk::DragAction::COPY);
+                        pane.emit(PaneEvent::DropImage { bytes: glib::Bytes::from_owned(out), ext, target: dir });
+                        return;
+                    }
+                }
+                drop.finish(gdk::DragAction::empty());
+            });
+            true
+        });
+        view.add_controller(image);
     }
 
     fn set_drop_hover(&self, cell: Option<gtk::Widget>) {

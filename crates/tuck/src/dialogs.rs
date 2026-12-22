@@ -131,6 +131,31 @@ pub async fn confirm(parent: &gtk::Widget, heading: &str, body: &str, action: &s
     d.choose_future(Some(parent)).await == "ok"
 }
 
+/// Focus `entry` once its dialog is shown, with its first `len` characters
+/// selected (a name without its extension). Selected before, as it was, the
+/// dialog's own focus came after and selected the whole name: the text box
+/// selects all of itself as it takes the focus. So the part is selected
+/// after that, the first time it has the focus.
+fn select_when_focused(entry: &gtk::Entry, len: i32) {
+    let done = Rc::new(std::cell::Cell::new(false));
+    let focus = gtk::EventControllerFocus::new();
+    let e = entry.clone();
+    focus.connect_enter(move |_| {
+        if done.replace(true) {
+            return;
+        }
+        let e = e.clone();
+        glib::idle_add_local_once(move || e.select_region(0, len));
+    });
+    entry.add_controller(focus);
+    entry.connect_map(|e| {
+        let e = e.clone();
+        glib::idle_add_local_once(move || {
+            e.grab_focus();
+        });
+    });
+}
+
 /// Ask for a name. `select_stem` selects the part before the extension.
 /// `validate` returns an error to show, or None.
 pub async fn ask_name(
@@ -182,11 +207,7 @@ pub async fn ask_name(
 
     // Select the name without its extension, like Finder and Dolphin.
     let stem_len = if is_dir { initial.chars().count() } else { names::split_ext(initial).0.chars().count() };
-    let e = entry.clone();
-    glib::idle_add_local_once(move || {
-        e.grab_focus();
-        e.select_region(0, stem_len as i32);
-    });
+    select_when_focused(&entry, stem_len as i32);
 
     let resp = d.choose_future(Some(parent)).await;
     (resp == "ok").then(|| entry.text().to_string())
@@ -380,12 +401,7 @@ pub async fn ask_compress(parent: &gtk::Widget, base: &str, dir: std::path::Path
             pw.set_visible(new.supports_password());
         });
     }
-    let n = name.clone();
-    let len = base.chars().count() as i32;
-    glib::idle_add_local_once(move || {
-        n.grab_focus();
-        n.select_region(0, len);
-    });
+    select_when_focused(&name, base.chars().count() as i32);
     if d.choose_future(Some(parent)).await != "ok" {
         return None;
     }

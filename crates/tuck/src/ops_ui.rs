@@ -614,12 +614,60 @@ impl Window {
         });
     }
 
+    /// Web addresses dropped from a browser, each saved into `dest` as a
+    /// file (tuck_core::webdrop), in the background with the other jobs.
+    pub(crate) fn download_dropped(&self, uris: Vec<String>, dest: PathBuf) {
+        let weak = self.downgrade();
+        let title = format!("Saving {} to “{}”", count(uris.len()), name_of(&dest));
+        self.jobs().run(
+            &self.parent_widget(),
+            &title,
+            move |obs, cancel| {
+                let (mut made, mut errors) = (Vec::new(), Vec::new());
+                for u in &uris {
+                    if cancel.is_cancelled() {
+                        break;
+                    }
+                    match tuck_core::webdrop::fetch(u, &dest, obs, cancel) {
+                        Ok(p) => made.push(p),
+                        Err(e) if cancel.is_cancelled() => drop(e),
+                        Err(e) => errors.push(e),
+                    }
+                }
+                (made, errors)
+            },
+            move |(made, errors): (Vec<PathBuf>, Vec<String>)| {
+                let Some(w) = Window::from_weak(&weak) else { return };
+                if !made.is_empty() {
+                    record(Action::Created(made.clone()));
+                    if made.len() == 1 {
+                        w.toast_undo(&format!("Saved “{}”", name_of(&made[0])));
+                    }
+                    w.select_results(&made);
+                }
+                if let Some(e) = errors.first() {
+                    w.toast(&if errors.len() > 1 { format!("{e} (and {} more)", errors.len() - 1) } else { e.clone() });
+                }
+            },
+        );
+    }
+
+    /// A picture dropped from a browser as the picture itself (no address
+    /// came with it), as a new file in `dest`.
+    pub(crate) fn drop_image(&self, bytes: glib::Bytes, ext: &'static str, dest: PathBuf) {
+        self.save_image(bytes, ext, dest, "Dropped Image", "Saved");
+    }
+
     /// A copied picture, as a new file in `dest`.
     fn paste_image(&self, bytes: glib::Bytes, ext: &'static str, dest: PathBuf) {
+        self.save_image(bytes, ext, dest, "Pasted Image", "Pasted");
+    }
+
+    fn save_image(&self, bytes: glib::Bytes, ext: &'static str, dest: PathBuf, base: &'static str, verb: &'static str) {
         let weak = self.downgrade();
         glib::MainContext::default().spawn_local(async move {
             let made = gio::spawn_blocking(move || {
-                let path = ops::create_file(&dest, &names::unique_name(&dest, &format!("Pasted Image.{ext}"), &|_| false), None).map_err(|e| e.to_string())?;
+                let path = ops::create_file(&dest, &names::unique_name(&dest, &format!("{base}.{ext}"), &|_| false), None).map_err(|e| e.to_string())?;
                 std::fs::write(&path, &bytes).map_err(|e| {
                     let _ = std::fs::remove_file(&path);
                     e.to_string()
@@ -631,11 +679,11 @@ impl Window {
             match made {
                 Ok(Ok(path)) => {
                     record(Action::Created(vec![path.clone()]));
-                    w.toast_undo(&format!("Pasted “{}”", name_of(&path)));
+                    w.toast_undo(&format!("{verb} “{}”", name_of(&path)));
                     w.select_results(&[path]);
                 }
-                Ok(Err(e)) => w.toast(&format!("The image couldn't be pasted: {e}")),
-                Err(_) => w.toast("The image couldn't be pasted."),
+                Ok(Err(e)) => w.toast(&format!("The image couldn't be saved: {e}")),
+                Err(_) => w.toast("The image couldn't be saved."),
             }
         });
     }
@@ -1130,6 +1178,16 @@ impl Window {
             self.toast("Items can't be dropped here.");
             return;
         };
+        // (a picture or a link dragged out of a web browser: its address,
+        // saved here as a file)
+        let (web, files): (Vec<gio::File>, Vec<gio::File>) =
+            files.into_iter().partition(|f| f.path().is_none() && tuck_core::webdrop::is_web(&f.uri()));
+        if !web.is_empty() {
+            self.download_dropped(web.iter().map(|f| f.uri().to_string()).collect(), dest.clone());
+            if files.is_empty() {
+                return;
+            }
+        }
         let paths: Vec<PathBuf> = files.iter().filter_map(|f| f.path()).collect();
         if paths.len() != files.len() {
             self.toast("Some dropped items aren't local files and were skipped.");
@@ -1258,13 +1316,16 @@ async fn read_clipboard_files(cb: &gdk::Clipboard) -> Option<(Vec<gio::File>, bo
     None
 }
 
+/// The pictures a drop or the clipboard can carry, by type, and their
+/// extensions (PNG first: browsers offer it beside others they convert to)
+pub(crate) const IMAGE_KINDS: &[(&str, &str)] =
+    &[("image/png", "png"), ("image/jpeg", "jpg"), ("image/webp", "webp"), ("image/gif", "gif"), ("image/svg+xml", "svg"), ("image/avif", "avif"), ("image/tiff", "tiff"), ("image/bmp", "bmp")];
+
 /// A picture on the clipboard and its extension, as it is there (PNG first:
 /// browsers offer it beside others they convert to).
 async fn read_clipboard_image(cb: &gdk::Clipboard) -> Option<(glib::Bytes, &'static str)> {
-    const KINDS: &[(&str, &str)] =
-        &[("image/png", "png"), ("image/jpeg", "jpg"), ("image/webp", "webp"), ("image/gif", "gif"), ("image/svg+xml", "svg"), ("image/avif", "avif"), ("image/tiff", "tiff"), ("image/bmp", "bmp")];
     let formats = cb.formats();
-    for (mime, ext) in KINDS {
+    for (mime, ext) in IMAGE_KINDS {
         if formats.contain_mime_type(mime)
             && let Some(b) = read_bytes(cb, mime).await
             && !b.is_empty()
