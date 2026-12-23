@@ -115,6 +115,8 @@ impl Kind {
             "psf" | "minipsf" | "psf2" | "minipsf2" | "ssf" | "minissf" | "dsf" | "minidsf" | "gsf" | "minigsf" | "2sf" | "mini2sf"
             | "usf" | "miniusf" | "snsf" | "minisnsf" | "ncsf" | "minincsf" | "qsf" | "miniqsf" | "spc" | "nsf" | "nsfe" | "gbs"
             | "vgm" | "vgz" | "gym" | "hes" | "kss" | "sap" | "ay" => Kind::Audio,
+            // (tracker music: GStreamer's openmpt or modplug plays it)
+            "mod" | "xm" | "it" | "s3m" | "mptm" | "mtm" | "stm" | "669" | "umx" | "mo3" | "rmi" | "kar" => Kind::Audio,
             "pdf" => Kind::Pdf,
             "doc" | "docx" | "odt" | "rtf" | "pages" | "epub" | "mobi" | "tex" | "wpd" => Kind::Document,
             "xls" | "xlsx" | "ods" | "csv" | "tsv" | "numbers" => Kind::Spreadsheet,

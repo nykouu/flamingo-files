@@ -65,6 +65,9 @@ Recommends:     ffmpegthumbnailer
 Recommends:     gstreamer-plugins-bad
 %else
 Recommends:     gstreamer1-plugins-bad-free-extras
+# MIDI: GStreamer's FluidSynth and a SoundFont
+Recommends:     gstreamer1-plugins-bad-free-fluidsynth
+Recommends:     fluid-soundfont-gm
 %endif
 Recommends:     git
 Suggests:       flatpak

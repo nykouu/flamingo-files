@@ -17,9 +17,10 @@ pub enum Kind {
     Svg,
     Video,
     Audio,
-    /// Video game music GStreamer can't play: played into a WAV first
-    /// (vgm::render), then like Audio
-    GameMusic,
+    /// Music played into a WAV first (vgm::render), then like Audio: video
+    /// game music GStreamer can't play, and MIDI (whose synthesizer can't be
+    /// in the app twice at once)
+    Rendered,
     Pdf,
     Markdown,
     Text,
@@ -53,11 +54,14 @@ pub fn classify(path: &Path, mime: &str, is_dir: bool) -> Kind {
     }
     // (video game music: played where GStreamer's game music decoder can,
     // else nothing to show yet)
+    if crate::vgm::is_midi(path) {
+        return Kind::Rendered;
+    }
     if let Some(plays) = crate::vgm::playable(path) {
         return if plays {
             Kind::Audio
         } else if crate::vgm::renders(path) {
-            Kind::GameMusic
+            Kind::Rendered
         } else {
             Kind::Unsupported
         };

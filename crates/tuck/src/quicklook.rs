@@ -304,7 +304,7 @@ impl QuickLook {
             Kind::Gif => self.gif(path),
             Kind::Video => self.media(item, true),
             Kind::Audio => self.media(item, false),
-            Kind::GameMusic => self.game_music(item, path),
+            Kind::Rendered => self.rendered(item, path),
             Kind::Pdf => self.pdf(path),
             Kind::Text => self.text(path, item),
             Kind::Markdown => self.markdown(path),
@@ -407,10 +407,10 @@ impl QuickLook {
         self.media_of(item, &item.target(), video);
     }
 
-    /// Video game music GStreamer can't play (PSF and its kin): played into
-    /// a WAV away from the window (tuck_core::vgm::render, a few seconds the
+    /// Music played into a WAV away from the window first (video game music
+    /// GStreamer can't play, MIDI: tuck_core::vgm::render, a few seconds the
     /// first time), then like any sound
-    fn game_music(&self, item: &FileItem, path: PathBuf) {
+    fn rendered(&self, item: &FileItem, path: PathBuf) {
         let page = placeholder(item, true);
         if let Some(b) = page.downcast_ref::<gtk::Box>() {
             b.append(&adw::Spinner::builder().width_request(32).height_request(32).margin_top(12).build());
@@ -435,7 +435,12 @@ impl QuickLook {
                 None => {
                     let page = placeholder(&it, true);
                     if let Some(b) = page.downcast_ref::<gtk::Box>() {
-                        b.append(&note("This music couldn't be played."));
+                        let midi = it.path().is_some_and(|p| tuck_core::vgm::is_midi(&p));
+                        b.append(&note(if midi {
+                            "This can't be played here. MIDI needs a SoundFont: installing one (soundfont-fluid, or fluid-soundfont-gm) and GStreamer's “bad” plugins usually fixes it."
+                        } else {
+                            "This music couldn't be played."
+                        }));
                     }
                     ql.0.content.set_child(Some(&page));
                 }
@@ -476,7 +481,11 @@ impl QuickLook {
             if let Some(b) = page.downcast_ref::<gtk::Box>() {
                 // (video game music: GStreamer's game music decoder, in gst-plugins-bad)
                 let game = it.path().is_some_and(|p| tuck_core::vgm::playable(&p) == Some(true));
-                b.append(&note(if game {
+                // (MIDI: GStreamer's synthesizer has no SoundFont to play it with)
+                let midi = matches!(it.content_type().as_str(), "audio/midi" | "audio/x-midi");
+                b.append(&note(if midi {
+                    "This can't be played here. MIDI needs a SoundFont: installing one (soundfont-fluid, or fluid-soundfont-gm) and GStreamer's “bad” plugins usually fixes it."
+                } else if game {
                     "This can't be played here. Installing GStreamer's “bad” plugins (gst-plugins-bad, or gstreamer1.0-plugins-bad), which play SNES, NES and other game music, usually fixes it."
                 } else {
                     "This can't be played here. Installing the GStreamer plugins for this format (for example gstreamer1.0-libav) usually fixes it."
@@ -1054,7 +1063,7 @@ pub fn panel_preview(item: &FileItem, ready: impl FnOnce(gtk::Widget, Option<gtk
             b.append(&gtk::MediaControls::new(Some(&stream)));
             ready(b.upcast(), Some(stream));
         }
-        Kind::GameMusic => {
+        Kind::Rendered => {
             // (played into a WAV first, away from the window: the icon until then)
             let (tx, rx) = async_channel::bounded(1);
             std::thread::spawn(move || {

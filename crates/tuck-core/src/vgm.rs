@@ -133,13 +133,27 @@ pub fn playable(p: &Path) -> Option<bool> {
     sniff(p).map(|s| s.gstreamer)
 }
 
+/// A MIDI file (standard MIDI, or RIFF's RMID), from its name and first bytes
+pub fn is_midi(p: &Path) -> bool {
+    if !matches!(ext_of(p).as_str(), "mid" | "midi" | "rmi" | "kar") {
+        return false;
+    }
+    let mut head = [0u8; 12];
+    let n = std::fs::File::open(p).and_then(|mut f| f.read(&mut head)).unwrap_or(0);
+    head[..n].starts_with(b"MThd") || (n == 12 && &head[..4] == b"RIFF" && &head[8..12] == b"RMID")
+}
+
 /// The PSF family's consoles `flamingo-vgmplay` plays (vgminfo/vgmplay.cpp):
 /// the Game Boy Advance's GSF
 const RENDERED: &[u8] = &[0x22];
 
-/// Video game music `flamingo-vgmplay` can play into a WAV (`render`), when
-/// it is installed: a song of its own, not a library of other songs' parts
+/// Music `render` can play into a WAV: MIDI (Flamingo Files' own
+/// `--render-midi`), and video game music `flamingo-vgmplay` plays, when it
+/// is installed (a song of its own, not a library of other songs' parts)
 pub fn renders(p: &Path) -> bool {
+    if is_midi(p) {
+        return true;
+    }
     if ext_of(p).ends_with("lib") {
         return false;
     }
@@ -172,8 +186,15 @@ fn render_in(p: &Path, dir: &Path) -> Option<PathBuf> {
     if out.is_file() {
         return Some(out);
     }
-    let player = player()?;
-    let mut child = Command::new(player).arg(p).arg(&out).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()?;
+    // (MIDI: this program again, `--render-midi`; else the player)
+    let mut cmd = if is_midi(p) {
+        let mut c = Command::new(std::env::current_exe().ok()?);
+        c.arg("--render-midi");
+        c
+    } else {
+        Command::new(player()?)
+    };
+    let mut child = cmd.arg(p).arg(&out).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()?;
     let start = Instant::now();
     let ok = loop {
         match child.try_wait() {
@@ -716,6 +737,11 @@ mod tests {
         std::fs::set_permissions(&player, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         unsafe { std::env::set_var("FLAMINGO_VGMPLAY", &player) };
         assert!(renders(&gsf) && !renders(&lib) && !renders(&psf));
+        let mid = d.path().join("a.mid");
+        std::fs::write(&mid, b"MThd\0\0\0\x06\0\0\0\x01\x01\xe0").unwrap();
+        assert!(is_midi(&mid) && renders(&mid));
+        std::fs::write(&mid, b"not a midi").unwrap();
+        assert!(!is_midi(&mid));
         let cache = d.path().join("cache");
         let wav = render_in(&gsf, &cache).unwrap();
         assert_eq!(std::fs::read(&wav).unwrap(), b"RIFF");

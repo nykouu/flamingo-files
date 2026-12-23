@@ -4,6 +4,7 @@
 mod address;
 mod appchooser;
 mod searchprov;
+mod midirender;
 mod addons_ui;
 mod appearance_ui;
 mod archives_ui;
@@ -121,6 +122,12 @@ pub const VIEW_SHORTCUTS: &[(&str, &[&str], &str, &str)] = &[
 ];
 
 fn main() -> glib::ExitCode {
+    // `--render-midi IN OUT.wav`: a MIDI file played into a WAV for Quick
+    // Look, in a process of its own (midirender.rs says why)
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() == 4 && args[1] == "--render-midi" {
+        return midirender::run(&args[2], &args[3]);
+    }
     // (before GTK starts and before any thread)
     hwaccel::nvidia_no_mipmaps();
     // Settings from Tuck, which Flamingo Files was forked from.
