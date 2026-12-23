@@ -51,6 +51,11 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.16" date="2026-12-23">
+      <description>
+        <p>Quick Look shows every page of PDFs and comics and e-books' text; the Information panel reads torrents, layered pictures, subtitles, office files, books, photos, music and video; game music and MIDI play; many more conversion formats</p>
+      </description>
+    </release>
     <release version="0.2.15" date="2026-12-21">
       <description>
         <p>Font preview and Install All Fonts, Shorten Names at the End, transfers that skip a bad item instead of a whole folder, Windows applications open or install</p>
