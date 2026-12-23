@@ -72,9 +72,9 @@ Flamingo Files keeps Tuck's features and changes how it looks and fits in:
 - Format a drive from its menu (ext4, Btrfs, F2FS, XFS, exFAT, NTFS, FAT32, whichever your system can make; never the one the system runs from), with Case-Insensitive Folders for ext4 and F2FS; a folder on such a drive can then be made case-insensitive in its Properties (only while it is empty)
 
 **Built-in tools** (each appears when the program it uses is installed)
-- **Convert Images:** right-click images, or a folder, › Convert Images to WebP, AVIF, JPEG or PNG. Uses ImageMagick, or FFmpeg when that is what is installed.
-- **Convert Video:** right-click › Convert Video to MP4 (H.264 or H.265), WebM (VP9 or AV1), MKV, MOV or GIF, with simple quality and size presets. Uses FFmpeg.
-- **Convert Audio:** right-click music, or a folder of it, › Convert Audio to MP3, M4A, FLAC, Opus or WAV, keeping tags and cover art. Uses FFmpeg.
+- **Convert Images:** right-click images, or a folder, › Convert Images to WebP, AVIF, JPEG XL, HEIC, JPEG, PNG, TIFF, GIF, BMP or an icon (ICO). Reads those and more: GIF and animated WebP (kept animated as GIF or WebP, else their first frame), PSD, TGA, SVG, camera RAW (DNG, CR2, CR3, NEF, ARW, RAF and others) and more. Uses ImageMagick (HEIC, SVG and RAW need its libheif, librsvg and LibRaw support), or FFmpeg when that is what is installed or ImageMagick can't write a format (no HEIC or ICO then).
+- **Convert Video:** right-click › Convert Video to MP4, MKV, WebM, MOV, AVI, MPEG-TS, Ogg, GIF, animated WebP or animated PNG. Codecs: H.264, H.265, VP9, AV1, MPEG-4 (Xvid) or Theora, and ProRes 422 or DNxHR for editing (DaVinci Resolve on Linux reads DNxHR). Simple quality and size presets. Reads most video FFmpeg knows (VOB, MXF, RMVB, DV, GIF…). Uses FFmpeg.
+- **Convert Audio:** right-click music, or a folder of it, › Convert Audio to MP3, M4A (AAC or Apple Lossless), FLAC, Opus, Ogg Vorbis, WAV, AIFF, WavPack, WMA or AC-3, keeping tags and cover art where the format holds them. Reads those and DTS, E-AC-3, AMR, CAF, M4B, TTA, Musepack, DSD and more. Uses FFmpeg.
 - **3D models:** thumbnails and Quick Look for GLB, glTF, OBJ, STL, 3MF, AMF, PLY, OFF, 3DS, COLLADA (.dae), FBX (binary and text), X3D, VRML, USDA/USDZ and Blender (.blend) files, read without Blender, with their colours where the file has them (binary .usdc isn't read yet) (a .blend file's thumbnail is the preview Blender saved in it). Nothing to install.
 
 Every keyboard shortcut can be changed, and Dolphin's service menus work too.

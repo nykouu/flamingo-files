@@ -115,7 +115,9 @@ const SIDES: &[(&str, Option<u32>)] = &[("Original size", None), ("At most 3840 
 fn convert_images(w: &Window) {
     let Some(paths) = w.selected_paths() else { return };
     let Some(prog) = program(w, addons::IMAGE_CONVERTER) else { return };
-    let formats: Vec<&str> = ImageFormat::ALL.iter().map(|f| f.label()).collect();
+    // (FFmpeg alone writes no HEIC or ICO)
+    let offered: Vec<ImageFormat> = ImageFormat::ALL.into_iter().filter(|f| prog != "ffmpeg" || f.ffmpeg()).collect();
+    let formats: Vec<&str> = offered.iter().map(|f| f.label()).collect();
     let fmt = combo("Format", &formats, 0);
     // (the video's steps: High quality, Balanced, Smallest file, Same as Original)
     let quality = combo("Quality", &VideoQuality::ALL.iter().map(|q| q.label()).collect::<Vec<_>>(), 1);
@@ -123,9 +125,11 @@ fn convert_images(w: &Window) {
     let replace = replace_row("image");
     {
         let q = quality.clone();
-        fmt.connect_selected_notify(move |f| q.set_visible(ImageFormat::ALL[f.selected() as usize].lossy()));
+        let offered = offered.clone();
+        fmt.connect_selected_notify(move |f| q.set_visible(offered[f.selected() as usize].lossy()));
     }
     recall(&fmt, "image.format");
+    quality.set_visible(offered[fmt.selected() as usize].lossy());
     recall(&quality, "image.quality");
     recall(&size, "image.size");
     let d = adw::AlertDialog::new(Some("Convert Images"), None);
@@ -141,7 +145,7 @@ fn convert_images(w: &Window) {
             return;
         }
         let o = ImageOptions {
-            format: ImageFormat::ALL[fmt.selected() as usize],
+            format: offered[fmt.selected() as usize],
             quality: VideoQuality::ALL[quality.selected() as usize].image_quality(),
             max_side: SIDES[size.selected() as usize].1,
         };
@@ -241,7 +245,8 @@ fn convert_video(w: &Window) {
             };
             keep(&video, &c.video().iter().map(|v| v.label()).collect::<Vec<_>>());
             keep(&audio, &c.audio().iter().map(|a| a.label()).collect::<Vec<_>>());
-            quality.set_visible(c != Container::Gif);
+            // (a WebP animation has a quality, a GIF's and a PNG's none)
+            quality.set_visible(!matches!(c, Container::Gif | Container::Apng));
         }
     };
     recall(&container, "video.container");

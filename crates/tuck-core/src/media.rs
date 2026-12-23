@@ -35,19 +35,32 @@ pub struct Outcome {
 pub enum ImageFormat {
     Webp,
     Avif,
+    Jxl,
+    Heic,
     Jpeg,
     Png,
+    Tiff,
+    Gif,
+    Bmp,
+    Ico,
 }
 
 impl ImageFormat {
-    pub const ALL: [ImageFormat; 4] = [Self::Webp, Self::Avif, Self::Jpeg, Self::Png];
+    pub const ALL: [ImageFormat; 10] =
+        [Self::Webp, Self::Avif, Self::Jxl, Self::Heic, Self::Jpeg, Self::Png, Self::Tiff, Self::Gif, Self::Bmp, Self::Ico];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Webp => "WebP",
             Self::Avif => "AVIF",
+            Self::Jxl => "JPEG XL",
+            Self::Heic => "HEIC",
             Self::Jpeg => "JPEG",
             Self::Png => "PNG",
+            Self::Tiff => "TIFF",
+            Self::Gif => "GIF",
+            Self::Bmp => "BMP",
+            Self::Ico => "Icon (ICO)",
         }
     }
 
@@ -55,13 +68,39 @@ impl ImageFormat {
         match self {
             Self::Webp => "webp",
             Self::Avif => "avif",
+            Self::Jxl => "jxl",
+            Self::Heic => "heic",
             Self::Jpeg => "jpg",
             Self::Png => "png",
+            Self::Tiff => "tif",
+            Self::Gif => "gif",
+            Self::Bmp => "bmp",
+            Self::Ico => "ico",
         }
     }
 
     pub fn lossy(self) -> bool {
-        self != Self::Png
+        matches!(self, Self::Webp | Self::Avif | Self::Jxl | Self::Heic | Self::Jpeg)
+    }
+
+    /// ImageMagick's name for it (the prefix of the output's name)
+    fn magick(self) -> &'static str {
+        match self {
+            Self::Jpeg => "jpeg",
+            Self::Tiff => "tiff",
+            f => f.ext(),
+        }
+    }
+
+    /// FFmpeg can write it too (where ImageMagick is not installed): it has
+    /// no HEIC or ICO encoder
+    pub fn ffmpeg(self) -> bool {
+        !matches!(self, Self::Heic | Self::Ico)
+    }
+
+    /// Keeps an animation (a GIF's or a WebP's frames)
+    fn animates(self) -> bool {
+        matches!(self, Self::Webp | Self::Gif)
     }
 }
 
@@ -74,8 +113,25 @@ pub struct ImageOptions {
     pub max_side: Option<u32>,
 }
 
-/// Still-image extensions ImageMagick reads (animated GIFs are left alone).
-pub const IMAGE_EXTS: &[&str] = &["jpg", "jpeg", "png", "webp", "avif", "heic", "heif", "bmp", "tif", "tiff", "jxl"];
+/// Picture extensions ImageMagick reads (a file of several pictures, an
+/// animation, an icon or a layered PSD, gives its first, unless the format
+/// it becomes can animate). Camera RAW needs ImageMagick's LibRaw delegate,
+/// SVG its librsvg one.
+pub const IMAGE_EXTS: &[&str] = &[
+    "jpg", "jpeg", "jpe", "jfif", "png", "apng", "webp", "avif", "heic", "heif", "jxl", "jp2", "j2k", "bmp", "tif", "tiff", "gif",
+    "ico", "cur", "tga", "psd", "xcf", "svg", "svgz", "ppm", "pgm", "pbm", "pnm", "pam", "pcx", "qoi", "dds", "exr", "hdr", "xpm",
+    "dng", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "orf", "rw2", "raf", "pef", "srw", "x3f", "3fr", "kdc", "dcr", "mrw",
+];
+
+/// Formats that hold several pictures or an animation
+fn many_frames(p: &Path) -> bool {
+    matches!(ext_of(p).as_str(), "gif" | "apng" | "webp" | "ico" | "cur" | "tif" | "tiff" | "psd" | "xcf")
+}
+
+/// Formats that can be animated
+fn animated_input(p: &Path) -> bool {
+    matches!(ext_of(p).as_str(), "gif" | "apng" | "webp")
+}
 
 fn ext_of(p: &Path) -> String {
     p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
@@ -121,19 +177,35 @@ pub fn output_for(input: &Path, ext: &str, taken: &dyn Fn(&str) -> bool) -> Path
 
 /// ImageMagick arguments (after the program name).
 pub fn image_args(input: &Path, output: &Path, o: &ImageOptions) -> Vec<OsString> {
-    let mut a: Vec<OsString> = vec![input.into(), "-auto-orient".into()];
-    if let Some(n) = o.max_side {
+    let keep_frames = o.format.animates() && animated_input(input);
+    let mut first = OsString::from(input);
+    if many_frames(input) && !keep_frames {
+        // (the first picture: one file out, a PSD's flattened layer)
+        first.push("[0]");
+    }
+    let mut a: Vec<OsString> = vec![first];
+    if keep_frames {
+        // (each frame whole before it is resized)
+        a.push("-coalesce".into());
+    }
+    a.push("-auto-orient".into());
+    // (an icon holds 256 px at most)
+    let side = if o.format == ImageFormat::Ico { Some(o.max_side.unwrap_or(256).min(256)) } else { o.max_side };
+    if let Some(n) = side {
         a.extend(["-resize".into(), format!("{n}x{n}>").into()]);
     }
     // Camera data and profiles are most of a small file; drop them.
     a.push("-strip".into());
-    if o.format.lossy() {
-        a.extend(["-quality".into(), image_quality(input, o).to_string().into()]);
-    } else {
-        a.extend(["-define".into(), "png:compression-level=9".into()]);
+    match o.format {
+        f if f.lossy() => a.extend(["-quality".into(), image_quality(input, o).to_string().into()]),
+        ImageFormat::Png => a.extend(["-define".into(), "png:compression-level=9".into()]),
+        // (lossless, and read everywhere)
+        ImageFormat::Tiff => a.extend(["-compress".into(), "lzw".into()]),
+        ImageFormat::Gif if keep_frames => a.extend(["-layers".into(), "optimize".into()]),
+        _ => {}
     }
     // The prefix fixes the format whatever the name says.
-    let mut out = OsString::from(format!("{}:", o.format.ext().replace("jpg", "jpeg")));
+    let mut out = OsString::from(format!("{}:", o.format.magick()));
     out.push(output);
     a.push(out);
     a
@@ -145,10 +217,22 @@ pub fn image_args_ffmpeg(input: &Path, output: &Path, o: &ImageOptions) -> Vec<O
     let q = image_quality(input, o) as u32;
     let mut a: Vec<OsString> = ["-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i"].map(OsString::from).to_vec();
     a.push(input.into());
-    a.extend(["-frames:v".into(), "1".into(), "-map_metadata".into(), "-1".into()]);
+    let keep_frames = o.format.animates() && animated_input(input);
+    if !keep_frames {
+        a.extend(["-frames:v".into(), "1".into()]);
+    }
+    a.extend(["-map_metadata".into(), "-1".into()]);
+    // (never larger: only when a side is longer than n; a GIF's own
+    // 256-colour palette after it, in the same filter)
+    let mut vf: Vec<String> = Vec::new();
     if let Some(n) = o.max_side {
-        // (never larger: only when a side is longer than n)
-        a.extend(["-vf".into(), format!("scale='if(gt(iw,ih),min({n},iw),-2)':'if(gt(iw,ih),-2,min({n},ih))'").into()]);
+        vf.push(format!("scale='if(gt(iw,ih),min({n},iw),-2)':'if(gt(iw,ih),-2,min({n},ih))'"));
+    }
+    if o.format == ImageFormat::Gif {
+        vf.push("split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse".into());
+    }
+    if !vf.is_empty() {
+        a.extend(["-vf".into(), vf.join(",").into()]);
     }
     match o.format {
         ImageFormat::Webp => a.extend(["-c:v", "libwebp", "-quality", &q.to_string()].map(OsString::from)),
@@ -157,16 +241,35 @@ pub fn image_args_ffmpeg(input: &Path, output: &Path, o: &ImageOptions) -> Vec<O
         // (JPEG's scale: 2 best to 31)
         ImageFormat::Jpeg => a.extend(["-q:v", &(2 + (100 - q) * 29 / 100).to_string()].map(OsString::from)),
         ImageFormat::Png => a.extend(["-compression_level", "9"].map(OsString::from)),
+        // (libjxl's distance: 0 lossless … about 1 at 90, 9 at 10)
+        ImageFormat::Jxl => a.extend(["-c:v", "libjxl", "-distance", &format!("{:.1}", 0.1 + (100 - q.min(100)) as f32 * 0.09)].map(OsString::from)),
+        _ => {}
     }
-    // (the format whatever the name says; JPEG and PNG as single pictures)
+    if keep_frames {
+        a.extend(["-loop".into(), "0".into()]);
+    }
+    // (the format whatever the name says; the others as single pictures)
     a.extend(["-f".into(), match o.format {
         ImageFormat::Webp => "webp",
         ImageFormat::Avif => "avif",
-        ImageFormat::Jpeg | ImageFormat::Png => "image2",
+        ImageFormat::Gif => "gif",
+        _ => "image2",
     }
     .into()]);
-    if matches!(o.format, ImageFormat::Jpeg | ImageFormat::Png) {
-        a.extend(["-c:v".into(), if o.format == ImageFormat::Png { "png" } else { "mjpeg" }.into(), "-update".into(), "1".into()]);
+    let single = match o.format {
+        ImageFormat::Jpeg => Some("mjpeg"),
+        ImageFormat::Png => Some("png"),
+        ImageFormat::Tiff => Some("tiff"),
+        ImageFormat::Bmp => Some("bmp"),
+        // (its encoder chosen above)
+        ImageFormat::Jxl => Some(""),
+        _ => None,
+    };
+    if let Some(c) = single {
+        if !c.is_empty() {
+            a.extend(["-c:v".into(), c.into()]);
+        }
+        a.extend(["-update".into(), "1".into()]);
     }
     a.push(output.into());
     a
@@ -201,7 +304,16 @@ pub fn convert_images(program: &str, files: &[PathBuf], o: &ImageOptions, obs: &
                     return;
                 }
                 let args = if program == "ffmpeg" { image_args_ffmpeg(&files[i], &outputs[i], o) } else { image_args(&files[i], &outputs[i], o) };
-                let r = run(Command::new(program).args(args), cancel);
+                let mut r = run(Command::new(program).args(args), cancel);
+                // (an ImageMagick built without a format's library, AVIF's or
+                // JPEG XL's: FFmpeg, where it is installed and can write it)
+                if program != "ffmpeg" && o.format.ffmpeg() && r.as_ref().is_err_and(|e| e != CANCELLED) && ffmpeg_here() {
+                    let _ = std::fs::remove_file(&outputs[i]);
+                    let again = run(Command::new("ffmpeg").args(image_args_ffmpeg(&files[i], &outputs[i], o)), cancel);
+                    if again.is_ok() {
+                        r = again;
+                    }
+                }
                 if r.is_err() {
                     let _ = std::fs::remove_file(&outputs[i]);
                 }
@@ -216,6 +328,11 @@ pub fn convert_images(program: &str, files: &[PathBuf], o: &ImageOptions, obs: &
     });
     out.cancelled = cancel.is_cancelled();
     out
+}
+
+/// FFmpeg is installed
+fn ffmpeg_here() -> bool {
+    std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("ffmpeg").is_file()))
 }
 
 fn name(p: &Path) -> String {
@@ -449,11 +566,17 @@ pub enum Container {
     Mkv,
     Webm,
     Mov,
+    Avi,
+    Ts,
+    Ogv,
     Gif,
+    Webp,
+    Apng,
 }
 
 impl Container {
-    pub const ALL: [Container; 5] = [Self::Mp4, Self::Mkv, Self::Webm, Self::Mov, Self::Gif];
+    pub const ALL: [Container; 10] =
+        [Self::Mp4, Self::Mkv, Self::Webm, Self::Mov, Self::Avi, Self::Ts, Self::Ogv, Self::Gif, Self::Webp, Self::Apng];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -461,7 +584,12 @@ impl Container {
             Self::Mkv => "MKV",
             Self::Webm => "WebM",
             Self::Mov => "MOV",
+            Self::Avi => "AVI",
+            Self::Ts => "MPEG-TS",
+            Self::Ogv => "Ogg Video",
             Self::Gif => "GIF",
+            Self::Webp => "Animated WebP",
+            Self::Apng => "Animated PNG",
         }
     }
 
@@ -471,33 +599,50 @@ impl Container {
             Self::Mkv => "mkv",
             Self::Webm => "webm",
             Self::Mov => "mov",
+            Self::Avi => "avi",
+            Self::Ts => "ts",
+            Self::Ogv => "ogv",
             Self::Gif => "gif",
+            Self::Webp => "webp",
+            Self::Apng => "apng",
         }
     }
 
-    /// The video codecs it can hold, the usual one first (none for a GIF).
+    /// An animated picture: no codecs to choose and no sound (15 frames a
+    /// second, 480 px tall unless a size is chosen)
+    pub fn animation(self) -> bool {
+        matches!(self, Self::Gif | Self::Webp | Self::Apng)
+    }
+
+    /// The video codecs it can hold, the usual one first (none for an animation).
     pub fn video(self) -> &'static [VideoCodec] {
         use VideoCodec::*;
         match self {
-            Self::Mp4 => &[H264, H265, Av1],
-            Self::Mkv => &[H264, H265, Vp9, Av1],
+            Self::Mp4 => &[H264, H265, Av1, Mpeg4],
+            Self::Mkv => &[H264, H265, Vp9, Av1, Mpeg4, Theora, ProRes, Dnxhr],
             Self::Webm => &[Vp9, Av1],
-            Self::Mov => &[H264, H265],
-            Self::Gif => &[],
+            Self::Mov => &[H264, H265, ProRes, Dnxhr],
+            Self::Avi => &[Mpeg4, H264],
+            Self::Ts => &[H264, H265],
+            Self::Ogv => &[Theora],
+            Self::Gif | Self::Webp | Self::Apng => &[],
         }
     }
 
-    /// The audio codecs it can hold, the usual one first (none for a GIF).
+    /// The audio codecs it can hold, the usual one first (none for an animation).
     /// Keeping the original's sound is offered only where any codec fits
     /// (MKV): elsewhere FFmpeg would refuse many originals.
     pub fn audio(self) -> &'static [AudioCodec] {
         use AudioCodec::*;
         match self {
             Self::Mp4 => &[Aac, Opus, Mp3, Ac3, Silent],
-            Self::Mkv => &[Aac, Opus, Mp3, Vorbis, Flac, Ac3, Copy, Silent],
+            Self::Mkv => &[Aac, Opus, Mp3, Vorbis, Flac, Ac3, Pcm, Copy, Silent],
             Self::Webm => &[Opus, Vorbis, Silent],
             Self::Mov => &[Aac, Alac, Pcm, Silent],
-            Self::Gif => &[],
+            Self::Avi => &[Mp3, Ac3, Pcm, Silent],
+            Self::Ts => &[Aac, Mp3, Ac3, Silent],
+            Self::Ogv => &[Vorbis, Opus, Flac, Silent],
+            Self::Gif | Self::Webp | Self::Apng => &[],
         }
     }
 }
@@ -508,6 +653,13 @@ pub enum VideoCodec {
     H265,
     Vp9,
     Av1,
+    /// MPEG-4 Part 2 (what DivX and Xvid players read)
+    Mpeg4,
+    Theora,
+    /// Apple ProRes 422, for editing
+    ProRes,
+    /// Avid DNxHR, for editing (DaVinci Resolve on Linux reads it)
+    Dnxhr,
 }
 
 impl VideoCodec {
@@ -517,7 +669,22 @@ impl VideoCodec {
             Self::H265 => "H.265 (HEVC)",
             Self::Vp9 => "VP9",
             Self::Av1 => "AV1",
+            Self::Mpeg4 => "MPEG-4 (Xvid)",
+            Self::Theora => "Theora",
+            Self::ProRes => "ProRes 422 (editing)",
+            Self::Dnxhr => "DNxHR (editing)",
         }
+    }
+
+    /// Graphics cards encode it (NVENC, VA-API)
+    pub fn hardware(self) -> bool {
+        matches!(self, Self::H264 | Self::H265 | Self::Vp9 | Self::Av1)
+    }
+
+    /// An editing codec: a profile in place of a quality, 4:2:2 colour, no
+    /// bitrate to keep
+    fn intermediate(self) -> bool {
+        matches!(self, Self::ProRes | Self::Dnxhr)
     }
 }
 
@@ -587,14 +754,18 @@ pub struct VideoOptions {
 impl VideoOptions {
     /// What the job is called: "MP4 (H.264, AAC)", "GIF".
     pub fn label(&self) -> String {
-        if self.container == Container::Gif {
-            return Container::Gif.label().into();
+        if self.container.animation() {
+            return self.container.label().into();
         }
         format!("{} ({}, {})", self.container.label(), self.video.label(), self.audio.label())
     }
 }
 
-pub const VIDEO_EXTS: &[&str] = &["mp4", "m4v", "mov", "mkv", "webm", "avi", "wmv", "flv", "mpg", "mpeg", "ts", "mts", "m2ts", "3gp", "ogv"];
+/// What FFmpeg reads as video (a GIF too: Convert Video makes it an MP4)
+pub const VIDEO_EXTS: &[&str] = &[
+    "mp4", "m4v", "mov", "qt", "mkv", "webm", "avi", "divx", "wmv", "asf", "flv", "f4v", "mpg", "mpeg", "m1v", "m2v", "mpv", "vob",
+    "ts", "mts", "m2ts", "tod", "mod", "3gp", "3g2", "ogv", "ogm", "mxf", "dv", "rm", "rmvb", "nut", "y4m", "gif",
+];
 
 pub fn is_video(p: &Path) -> bool {
     VIDEO_EXTS.contains(&ext_of(p).as_str())
@@ -625,6 +796,8 @@ impl Gpu {
             (Gpu::Vaapi(_), VideoCodec::H265) => "hevc_vaapi",
             (Gpu::Vaapi(_), VideoCodec::Av1) => "av1_vaapi",
             (Gpu::Vaapi(_), VideoCodec::Vp9) => "vp9_vaapi",
+            // (not asked for: hardware_encoder finds none for the others)
+            (_, _) => "",
         }
     }
 
@@ -635,7 +808,7 @@ impl Gpu {
         let q = match v {
             VideoCodec::H264 => crf + 1,
             VideoCodec::H265 => crf + 5,
-            VideoCodec::Vp9 | VideoCodec::Av1 => crf + 8,
+            _ => crf + 8,
         }
         .clamp(1, 51)
         .to_string();
@@ -672,6 +845,9 @@ impl Gpu {
 /// (and remembered while the app runs).
 pub fn hardware_encoder(v: VideoCodec) -> Option<Gpu> {
     use std::collections::HashMap;
+    if !v.hardware() {
+        return None;
+    }
     use std::sync::{Mutex, OnceLock};
     static FOUND: OnceLock<Mutex<HashMap<&'static str, Option<Gpu>>>> = OnceLock::new();
     let key = v.label();
@@ -713,7 +889,7 @@ pub fn video_args_on(input: &Path, output: &Path, o: &VideoOptions, gpu: Option<
     let same_audio = src_a.map(|b| format!("{}k", (b / 1000).clamp(64, 512)));
     let audio = same_audio.as_deref().unwrap_or(audio);
     let mut a: Vec<OsString> = ["-hide_banner", "-nostdin", "-y"].map(OsString::from).to_vec();
-    let gpu = gpu.filter(|_| o.container != Container::Gif);
+    let gpu = gpu.filter(|_| !o.container.animation() && o.video.hardware());
     if let Some(Gpu::Vaapi(node)) = gpu {
         a.extend(["-vaapi_device".into(), node.into()]);
     }
@@ -722,11 +898,20 @@ pub fn video_args_on(input: &Path, output: &Path, o: &VideoOptions, gpu: Option<
     // Even width (the codecs need it), never upscale.
     let scale = o.max_height.map(|h| format!("scale=-2:'min({h},ih)'"));
     let s = |v: &[&str]| v.iter().map(OsString::from).collect::<Vec<_>>();
-    if o.container == Container::Gif {
-        // (a GIF: 15 frames a second, its own 256-colour palette, no sound;
-        // 480 px tall unless a size was chosen)
+    if o.container.animation() {
+        // (an animation: 15 frames a second, no sound, 480 px tall unless a
+        // size was chosen; a GIF with its own 256-colour palette, a WebP at
+        // the quality's picture quality, a PNG lossless)
         let h = o.max_height.unwrap_or(480);
-        a.extend(s(&["-vf", &format!("fps=15,scale=-2:'min({h},ih)':flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4"), "-an", "-loop", "0"]));
+        let frames = format!("fps=15,scale=-2:'min({h},ih)':flags=lanczos");
+        match o.container {
+            Container::Webp => {
+                let q = if o.quality == VideoQuality::Same { 90 } else { o.quality.image_quality() };
+                a.extend(s(&["-vf", &frames, "-an", "-c:v", "libwebp", "-quality", &q.to_string(), "-loop", "0", "-f", "webp"]));
+            }
+            Container::Apng => a.extend(s(&["-vf", &frames, "-an", "-c:v", "apng", "-plays", "0", "-f", "apng"])),
+            _ => a.extend(s(&["-vf", &format!("{frames},split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4"), "-an", "-loop", "0"])),
+        }
     } else {
         // (each codec's own scale for the same three steps)
         let c = crf as i32;
@@ -745,7 +930,29 @@ pub fn video_args_on(input: &Path, output: &Path, o: &VideoOptions, gpu: Option<
                 }
             };
             let enc = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<String>>();
+            // (the editing codecs: a profile for each step, Same as High)
+            let step = match o.quality {
+                VideoQuality::High | VideoQuality::Same => 0,
+                VideoQuality::Balanced => 1,
+                VideoQuality::Small => 2,
+            };
             let args: Vec<String> = match o.video {
+                VideoCodec::ProRes => enc(&["-c:v", "prores_ks", "-profile:v", ["3", "2", "1"][step], "-vendor", "apl0", "-pix_fmt", "yuv422p10le"]),
+                VideoCodec::Dnxhr => enc(&["-c:v", "dnxhd", "-profile:v", ["dnxhr_hq", "dnxhr_sq", "dnxhr_lb"][step], "-pix_fmt", "yuv422p"]),
+                // (MPEG-4's scale: 2 best to 31; Theora's 0 to 10 best)
+                VideoCodec::Mpeg4 => {
+                    // (named Xvid in an AVI, which is what its players look for)
+                    let tag = if o.container == Container::Avi { enc(&["-vtag", "xvid"]) } else { vec![] };
+                    let r = match src_v {
+                        Some(b) => enc(&["-b:v", &b.to_string()]),
+                        None => enc(&["-q:v", ["3", "5", "8"][step]]),
+                    };
+                    [enc(&["-c:v", "mpeg4"]), tag, r].concat()
+                }
+                VideoCodec::Theora => match src_v {
+                    Some(b) => enc(&["-c:v", "libtheora", "-b:v", &b.to_string()]),
+                    None => enc(&["-c:v", "libtheora", "-q:v", ["8", "6", "4"][step]]),
+                },
                 VideoCodec::H265 => [enc(&["-c:v", "libx265", "-preset", "medium"]), rate((c + 4).to_string())].concat(),
                 VideoCodec::Vp9 => {
                     let r = if src_v.is_some() { rate(String::new()) } else { vec!["-crf".into(), (c + 10).to_string(), "-b:v".into(), "0".into()] };
@@ -755,7 +962,9 @@ pub fn video_args_on(input: &Path, output: &Path, o: &VideoOptions, gpu: Option<
                 VideoCodec::H264 => [enc(&["-c:v", "libx264", "-preset", "medium"]), rate(crf.to_string())].concat(),
             };
             a.extend(args.into_iter().map(OsString::from));
-            a.extend(s(&["-pix_fmt", "yuv420p"]));
+            if !o.video.intermediate() {
+                a.extend(s(&["-pix_fmt", "yuv420p"]));
+            }
         }
         if o.video == VideoCodec::H265 && apple {
             // (Apple's players need it to be named so)
@@ -803,7 +1012,7 @@ pub fn parse_duration(line: &str) -> Option<f64> {
 pub fn convert_videos(files: &[PathBuf], o: &VideoOptions, obs: &mut dyn Observer, cancel: &Cancel) -> Outcome {
     // (on the graphics card when asked and one can; a video it fails on is
     // made again on the processor)
-    let gpu = if o.hardware && o.container != Container::Gif { hardware_encoder(o.video) } else { None };
+    let gpu = if o.hardware && !o.container.animation() { hardware_encoder(o.video) } else { None };
     match &gpu {
         Some(g) => ffmpeg_each_or(files, o.container.ext(), &|i, out| video_args_on(i, out, o, Some(g)),
                                   Some(&|i, out| video_args(i, out, o)), obs, cancel),
@@ -867,11 +1076,18 @@ pub enum AudioFormat {
     AlacM4a,
     Flac,
     Opus,
+    Vorbis,
     Wav,
+    Aiff,
+    WavPack,
+    Wma,
+    Ac3,
 }
 
 impl AudioFormat {
-    pub const ALL: [AudioFormat; 6] = [Self::Mp3, Self::AacM4a, Self::AlacM4a, Self::Flac, Self::Opus, Self::Wav];
+    pub const ALL: [AudioFormat; 11] = [
+        Self::Mp3, Self::AacM4a, Self::AlacM4a, Self::Flac, Self::Opus, Self::Vorbis, Self::Wav, Self::Aiff, Self::WavPack, Self::Wma, Self::Ac3,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -880,7 +1096,12 @@ impl AudioFormat {
             Self::AlacM4a => "M4A (Apple Lossless)",
             Self::Flac => "FLAC",
             Self::Opus => "Opus",
+            Self::Vorbis => "Ogg Vorbis",
             Self::Wav => "WAV",
+            Self::Aiff => "AIFF",
+            Self::WavPack => "WavPack",
+            Self::Wma => "WMA",
+            Self::Ac3 => "Dolby Digital (AC-3)",
         }
     }
 
@@ -890,13 +1111,18 @@ impl AudioFormat {
             Self::AacM4a | Self::AlacM4a => "m4a",
             Self::Flac => "flac",
             Self::Opus => "opus",
+            Self::Vorbis => "ogg",
             Self::Wav => "wav",
+            Self::Aiff => "aiff",
+            Self::WavPack => "wv",
+            Self::Wma => "wma",
+            Self::Ac3 => "ac3",
         }
     }
 
     /// Lossy formats take a bitrate.
     pub fn lossy(self) -> bool {
-        matches!(self, Self::Mp3 | Self::AacM4a | Self::Opus)
+        matches!(self, Self::Mp3 | Self::AacM4a | Self::Opus | Self::Vorbis | Self::Wma | Self::Ac3)
     }
 
     fn codec(self) -> &'static str {
@@ -906,7 +1132,12 @@ impl AudioFormat {
             Self::AlacM4a => "alac",
             Self::Flac => "flac",
             Self::Opus => "libopus",
+            Self::Vorbis => "libvorbis",
             Self::Wav => "pcm_s16le",
+            Self::Aiff => "pcm_s16be",
+            Self::WavPack => "wavpack",
+            Self::Wma => "wmav2",
+            Self::Ac3 => "ac3",
         }
     }
 
@@ -923,7 +1154,10 @@ pub struct AudioOptions {
     pub bitrate: u32,
 }
 
-pub const AUDIO_EXTS: &[&str] = &["mp3", "m4a", "aac", "flac", "alac", "ogg", "oga", "opus", "wav", "aif", "aiff", "wma", "ape", "wv", "mka"];
+pub const AUDIO_EXTS: &[&str] = &[
+    "mp3", "mp2", "m4a", "m4b", "aac", "flac", "alac", "ogg", "oga", "opus", "spx", "wav", "w64", "aif", "aiff", "aifc", "caf",
+    "wma", "ape", "wv", "tta", "mpc", "mka", "ac3", "eac3", "dts", "amr", "awb", "au", "snd", "voc", "dsf", "dff",
+];
 
 pub fn is_audio(p: &Path) -> bool {
     AUDIO_EXTS.contains(&ext_of(p).as_str())
@@ -943,12 +1177,18 @@ pub fn audio_args(input: &Path, output: &Path, o: &AudioOptions) -> Vec<OsString
         push(&["-vn"]);
     }
     push(&["-c:a", o.format.codec()]);
+    if o.format == AudioFormat::Wma {
+        // (WMA holds two channels at most)
+        push(&["-ac", "2"]);
+    }
     if o.format.lossy() {
         let k = if o.bitrate == 0 { source_bitrates(input).1.map_or(192, |b| (b / 1000) as u32) } else { o.bitrate };
         // (each encoder's most)
         let most = match o.format {
-            AudioFormat::Mp3 => 320,
+            AudioFormat::Mp3 | AudioFormat::Wma => 320,
             AudioFormat::Opus => 510,
+            AudioFormat::Vorbis => 500,
+            AudioFormat::Ac3 => 640,
             _ => 512,
         };
         a.extend(["-b:a".into(), format!("{}k", k.clamp(32, most)).into()]);
@@ -1208,6 +1448,26 @@ mod tests {
         let o = ImageOptions { format: ImageFormat::Png, quality: 70, max_side: None };
         let a = image_args(Path::new("/x.jpg"), Path::new("/x.png"), &o);
         assert!(a.iter().any(|s| s == "png:compression-level=9") && !a.iter().any(|s| s == "-quality"));
+        let s = |v: Vec<OsString>| v.iter().map(|s| s.to_string_lossy().into_owned()).collect::<Vec<_>>();
+        // A GIF's first frame as a JPEG XL; its frames kept as a WebP.
+        let a = s(image_args(Path::new("/p/c.gif"), Path::new("/p/c.jxl"), &ImageOptions { format: ImageFormat::Jxl, quality: 80, max_side: None }));
+        assert_eq!(a[0], "/p/c.gif[0]");
+        assert_eq!(a.last().unwrap(), "jxl:/p/c.jxl");
+        let a = s(image_args(Path::new("/p/c.gif"), Path::new("/p/c.webp"), &ImageOptions { format: ImageFormat::Webp, quality: 80, max_side: None }));
+        assert_eq!(&a[..2], ["/p/c.gif", "-coalesce"]);
+        // An icon: 256 px at most; a TIFF: LZW, no quality.
+        let a = s(image_args(Path::new("/p/d.png"), Path::new("/p/d.ico"), &ImageOptions { format: ImageFormat::Ico, quality: 80, max_side: Some(1920) }));
+        assert!(a.windows(2).any(|w| w == ["-resize", "256x256>"]) && a.last().unwrap() == "ico:/p/d.ico");
+        let a = s(image_args(Path::new("/p/d.cr2"), Path::new("/p/d.tif"), &ImageOptions { format: ImageFormat::Tiff, quality: 80, max_side: None }));
+        assert!(a.windows(2).any(|w| w == ["-compress", "lzw"]) && !a.iter().any(|x| x == "-quality") && a.last().unwrap() == "tiff:/p/d.tif");
+        // FFmpeg: JPEG XL by distance, a GIF with its palette in the scale's filter.
+        let f = s(image_args_ffmpeg(Path::new("/p/e.png"), Path::new("/p/e.jxl"), &ImageOptions { format: ImageFormat::Jxl, quality: 90, max_side: None }));
+        assert!(f.windows(2).any(|w| w == ["-c:v", "libjxl"]) && f.windows(2).any(|w| w == ["-distance", "1.0"]) && f.windows(2).any(|w| w == ["-f", "image2"]));
+        let f = s(image_args_ffmpeg(Path::new("/p/e.png"), Path::new("/p/e.gif"), &ImageOptions { format: ImageFormat::Gif, quality: 90, max_side: Some(640) }));
+        assert_eq!(f.iter().filter(|x| *x == "-vf").count(), 1);
+        assert!(f.iter().any(|x| x.starts_with("scale=") && x.contains("palettegen")) && f.windows(2).any(|w| w == ["-frames:v", "1"]));
+        assert!(!ImageFormat::Heic.ffmpeg() && !ImageFormat::Ico.ffmpeg() && ImageFormat::Jxl.ffmpeg());
+        assert!(is_image(Path::new("x.NEF")) && is_image(Path::new("x.svg")) && !is_image(Path::new("x.mp4")));
     }
 
     #[test]
@@ -1294,10 +1554,30 @@ mod tests {
         assert!(d.windows(2).any(|x| x == ["-b:a", "256k"]));
         // (every container's choices are its own: its first are the defaults)
         for c in Container::ALL {
-            assert_eq!(c.video().is_empty(), c == Container::Gif);
-            assert_eq!(c.audio().is_empty(), c == Container::Gif);
+            assert_eq!(c.video().is_empty(), c.animation());
+            assert_eq!(c.audio().is_empty(), c.animation());
         }
         assert_eq!(o.label(), "MP4 (H.264, AAC)");
+        // Editing codecs: a profile, 4:2:2, no bitrate; never on the graphics card.
+        let p = s2(video_args(Path::new("/v/in.mp4"), Path::new("/v/in.mov"), &VideoOptions { container: Container::Mov, video: VideoCodec::ProRes, audio: AudioCodec::Pcm, quality: VideoQuality::Same, ..o }));
+        assert!(p.windows(2).any(|x| x == ["-c:v", "prores_ks"]) && p.windows(2).any(|x| x == ["-profile:v", "3"]) && p.windows(2).any(|x| x == ["-pix_fmt", "yuv422p10le"]));
+        assert!(!p.iter().any(|x| x == "yuv420p" || x == "-crf" || x == "-b:v"));
+        let d = s2(video_args_on(Path::new("/v/in.mp4"), Path::new("/v/in.mov"), &VideoOptions { container: Container::Mov, video: VideoCodec::Dnxhr, audio: AudioCodec::Pcm, quality: VideoQuality::Small, ..o }, Some(&Gpu::Nvenc)));
+        assert!(d.windows(2).any(|x| x == ["-profile:v", "dnxhr_lb"]) && !d.iter().any(|x| x.contains("nvenc")));
+        assert!(hardware_encoder(VideoCodec::ProRes).is_none());
+        let x = s2(video_args(Path::new("/v/in.mkv"), Path::new("/v/in.avi"), &VideoOptions { container: Container::Avi, video: VideoCodec::Mpeg4, audio: AudioCodec::Mp3, ..o }));
+        assert!(x.windows(2).any(|w| w == ["-vtag", "xvid"]) && x.windows(2).any(|w| w == ["-q:v", "5"]));
+        let x = s2(video_args(Path::new("/v/in.mkv"), Path::new("/v/in.mp4"), &VideoOptions { container: Container::Mp4, video: VideoCodec::Mpeg4, ..o }));
+        assert!(!x.iter().any(|w| w == "xvid"));
+        let t = s2(video_args(Path::new("/v/in.mp4"), Path::new("/v/in.ogv"), &VideoOptions { container: Container::Ogv, video: VideoCodec::Theora, audio: AudioCodec::Vorbis, ..o }));
+        assert!(t.windows(2).any(|w| w == ["-c:v", "libtheora"]) && t.windows(2).any(|w| w == ["-c:a", "libvorbis"]));
+        // Animations: no sound; a WebP at its quality, a PNG that plays forever.
+        let w = s2(video_args(Path::new("/v/in.mp4"), Path::new("/v/in.webp"), &VideoOptions { container: Container::Webp, ..o }));
+        assert!(w.iter().any(|x| x == "-an") && w.windows(2).any(|x| x == ["-quality", "75"]) && w.windows(2).any(|x| x == ["-f", "webp"]));
+        let a = s2(video_args(Path::new("/v/in.mp4"), Path::new("/v/in.apng"), &VideoOptions { container: Container::Apng, ..o }));
+        assert!(a.windows(2).any(|x| x == ["-plays", "0"]) && !a.iter().any(|x| x.contains("palettegen")));
+        assert_eq!(VideoOptions { container: Container::Webp, ..o }.label(), "Animated WebP");
+        assert!(is_video(Path::new("x.vob")) && is_video(Path::new("x.gif")));
         // (on the card: NVENC's own rate control, VA-API's frames uploaded
         // after the scaling, its device named before the input)
         let n = s2(video_args_on(Path::new("/v/in.mov"), Path::new("/v/o.mp4"), &o, Some(&Gpu::Nvenc)));
@@ -1335,6 +1615,16 @@ mod tests {
         let a = s(audio_args(Path::new("/m/clip.mp4"), Path::new("/m/clip.m4a"), &AudioOptions { format: AudioFormat::AacM4a, bitrate: 256 }));
         assert!(a.iter().any(|x| x == "-vn"));
         assert!(is_audio(Path::new("x.FLAC")) && !is_audio(Path::new("x.mp4")));
+        // Vorbis: a bitrate; AIFF: big-endian PCM; WMA: two channels.
+        let a = s(audio_args(Path::new("/m/a.flac"), Path::new("/m/a.ogg"), &AudioOptions { format: AudioFormat::Vorbis, bitrate: 192 }));
+        assert!(a.windows(2).any(|w| w == ["-c:a", "libvorbis"]) && a.windows(2).any(|w| w == ["-b:a", "192k"]) && a.iter().any(|x| x == "-vn"));
+        let a = s(audio_args(Path::new("/m/a.flac"), Path::new("/m/a.aiff"), &AudioOptions { format: AudioFormat::Aiff, bitrate: 192 }));
+        assert!(a.windows(2).any(|w| w == ["-c:a", "pcm_s16be"]) && !a.iter().any(|x| x == "-b:a"));
+        let a = s(audio_args(Path::new("/m/a.dts"), Path::new("/m/a.wma"), &AudioOptions { format: AudioFormat::Wma, bitrate: 320 }));
+        assert!(a.windows(2).any(|w| w == ["-ac", "2"]));
+        let a = s(audio_args(Path::new("/m/a.wav"), Path::new("/m/a.ac3"), &AudioOptions { format: AudioFormat::Ac3, bitrate: 1000 }));
+        assert!(a.windows(2).any(|w| w == ["-b:a", "640k"]));
+        assert!(AudioFormat::ALL.iter().all(|f| !f.ext().is_empty()) && is_audio(Path::new("b.dsf")));
     }
 
     /// Real conversion with FFmpeg when it is installed (no ImageMagick).
