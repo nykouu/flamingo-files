@@ -461,7 +461,7 @@ impl QuickLook {
             v.upcast()
         } else {
             let b = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).valign(gtk::Align::Center).halign(gtk::Align::Center).width_request(420).build();
-            b.append(&gtk::Image::builder().gicon(&item.icon()).pixel_size(160).build());
+            b.append(&music_picture(item, 160, 280));
             b.append(&gtk::Label::builder().label(item.name()).css_classes(["title-2"]).wrap(true).build());
             b.append(&gtk::MediaControls::new(Some(&stream)));
             stream.play();
@@ -1059,7 +1059,9 @@ pub fn panel_preview(item: &FileItem, ready: impl FnOnce(gtk::Widget, Option<gtk
             let stream: gtk::MediaStream = gtk::MediaFile::for_file(&item.target()).upcast();
             sound_sync(&stream);
             let b = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).build();
-            b.append(&gtk::Image::builder().gicon(&item.icon()).pixel_size(128).css_classes(["info-icon"]).build());
+            let pic = music_picture(item, 128, 200);
+            pic.add_css_class("info-icon");
+            b.append(&pic);
             b.append(&gtk::MediaControls::new(Some(&stream)));
             ready(b.upcast(), Some(stream));
         }
@@ -1190,6 +1192,37 @@ fn note(text: &str) -> gtk::Label {
 
 /// Large icon with the item's details: the instant placeholder, and the
 /// final preview for types we can't show (with `details`).
+/// A sound file's picture: its icon (`icon` px), swapped for its cover art
+/// (`cover` px tall at most) once that is found, away from the window
+/// (tuck_core::media::cover_art: inside the file, else its folder's)
+fn music_picture(item: &FileItem, icon: i32, cover: i32) -> gtk::Widget {
+    let stack = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).halign(gtk::Align::Center).build();
+    stack.add_named(&gtk::Image::builder().gicon(&item.icon()).pixel_size(icon).build(), Some("icon"));
+    let Some(path) = item.path() else { return stack.upcast() };
+    let (tx, rx) = async_channel::bounded(1);
+    std::thread::spawn(move || {
+        let _ = tx.send_blocking(tuck_core::media::cover_art(&path));
+    });
+    let s = stack.clone();
+    glib::MainContext::default().spawn_local(async move {
+        let Ok(Some(art)) = rx.recv().await else { return };
+        let Ok(texture) = gtk::gdk::Texture::from_filename(&art) else { return };
+        // (its own shape, at most `cover` px on its longer side)
+        let (w, h) = (texture.width().max(1) as f64, texture.height().max(1) as f64);
+        let k = cover as f64 / w.max(h);
+        let pic = gtk::Picture::builder()
+            .paintable(&texture)
+            .content_fit(gtk::ContentFit::Contain)
+            .width_request((w * k).round() as i32)
+            .height_request((h * k).round() as i32)
+            .css_classes(["music-cover"])
+            .build();
+        s.add_named(&pic, Some("cover"));
+        s.set_visible_child_name("cover");
+    });
+    stack.upcast()
+}
+
 fn placeholder(item: &FileItem, details: bool) -> gtk::Widget {
     let b = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).valign(gtk::Align::Center).halign(gtk::Align::Center).margin_top(24).margin_bottom(24).margin_start(24).margin_end(24).build();
     let img = gtk::Image::builder().gicon(&item.icon()).pixel_size(192).build();

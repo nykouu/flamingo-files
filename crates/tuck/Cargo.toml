@@ -13,7 +13,7 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock", "s
 async-channel = "2.5.0"
 libc = "0.2.191"
 sourceview5 = "0.11.2"
-poppler-rs = "0.26.0"
+poppler-rs = { version = "0.26.0", features = ["v21_12"] }  # (poppler 21.12, 2021: signatures, dates)
 image = { version = "0.25.10", default-features = false, features = ["gif"] }
 vte4 = "0.10.0"
 # (Preferences › Hardware Acceleration: the video previews' decoders, the

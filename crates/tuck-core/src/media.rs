@@ -1275,11 +1275,24 @@ fn run_ffmpeg(args: &[OsString], cancel: &Cancel, report: &mut dyn FnMut(f64)) -
 pub struct MediaInfo {
     pub moving: bool,
     pub rows: Vec<(&'static str, String)>,
+    /// A photo's place (its EXIF GPS: latitude, longitude)
+    pub location: Option<(f64, f64)>,
 }
 
 /// A picture's size from its header (the image crate), else ffprobe's; a
 /// video's streams from ffprobe. None for anything else, or unreadable.
 pub fn media_info(p: &Path) -> Option<MediaInfo> {
+    let mut info = media_info_bare(p)?;
+    // (a photo: its camera, exposure, when and where, from EXIF)
+    if !info.moving {
+        let photo = crate::photo::read(p);
+        info.rows.extend(photo.rows);
+        info.location = photo.location;
+    }
+    Some(info)
+}
+
+fn media_info_bare(p: &Path) -> Option<MediaInfo> {
     let ext = ext_of(p);
     let still = is_image(p) || ext == "gif";
     if !still && !is_video(p) {
@@ -1290,7 +1303,7 @@ pub fn media_info(p: &Path) -> Option<MediaInfo> {
         && ext != "webp"
         && let Ok((w, h)) = image::ImageReader::open(p).and_then(|r| r.with_guessed_format()).map_err(|_| ()).and_then(|r| r.into_dimensions().map_err(|_| ()))
     {
-        return Some(MediaInfo { moving: false, rows: vec![("Resolution", resolution(w, h))] });
+        return Some(MediaInfo { moving: false, rows: vec![("Resolution", resolution(w, h))], location: None });
     }
     let out = Command::new("ffprobe")
         .args(["-v", "error", "-count_packets", "-show_entries",
@@ -1323,7 +1336,7 @@ fn parse_media(json: &str, still: bool) -> Option<MediaInfo> {
     let frames = video.get("nb_read_packets").and_then(|x| x.as_str()).and_then(|x| x.parse::<u64>().ok());
     let moving = !still || frames.is_some_and(|n| n > 1);
     if !moving {
-        return Some(MediaInfo { moving, rows });
+        return Some(MediaInfo { moving, rows, location: None });
     }
     let rate = |k: &str| {
         let s = video.get(k)?.as_str()?;
@@ -1346,18 +1359,216 @@ fn parse_media(json: &str, still: bool) -> Option<MediaInfo> {
             if let Some(hz) = a.get("sample_rate").and_then(|x| x.as_str()).and_then(|x| x.parse::<f64>().ok()) {
                 s += &format!(", {} kHz", trim_num(hz / 1000.0, 1));
             }
-            match a.get("channels").and_then(|x| x.as_u64()) {
-                Some(1) => s += ", mono",
-                Some(2) => s += ", stereo",
-                Some(6) => s += ", 5.1",
-                Some(8) => s += ", 7.1",
-                Some(n) if n > 0 => s += &format!(", {n} channels"),
-                _ => {}
+            if let Some(c) = channels(a.get("channels").and_then(|x| x.as_u64())) {
+                s += &format!(", {c}");
             }
             rows.push(("Audio Codec", s));
         }
     }
-    Some(MediaInfo { moving, rows })
+    Some(MediaInfo { moving, rows, location: None })
+}
+
+/// "mono", "stereo", "5.1", "4 channels"
+fn channels(n: Option<u64>) -> Option<String> {
+    Some(match n? {
+        0 => return None,
+        1 => "mono".into(),
+        2 => "stereo".into(),
+        6 => "5.1".into(),
+        8 => "7.1".into(),
+        n => format!("{n} channels"),
+    })
+}
+
+// ------------------------------------------------------------ music tags
+
+/// The pictures a music folder's cover is kept in, any case, any of jpg,
+/// jpeg, png, webp
+const COVER_NAMES: &[&str] = &["cover", "folder", "front", "album", "albumart", "albumartsmall"];
+
+/// A sound file's cover: the picture inside it (ID3's, MP4's, FLAC's;
+/// written once into ~/.cache/flamingo-files/covers), else its folder's
+/// cover.jpg or folder.jpg. Slow (ffmpeg): away from the window.
+pub fn cover_art(p: &Path) -> Option<PathBuf> {
+    if !is_audio(p) {
+        return None;
+    }
+    cover_inside(p, &crate::paths::cache_dir().join("covers")).or_else(|| cover_beside(p))
+}
+
+fn cover_inside(p: &Path, dir: &Path) -> Option<PathBuf> {
+    use std::hash::{Hash, Hasher};
+    let meta = std::fs::metadata(p).ok()?;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    p.hash(&mut h);
+    meta.len().hash(&mut h);
+    meta.modified().ok().hash(&mut h);
+    let out = dir.join(format!("{:016x}.png", h.finish()));
+    // (looked for before: an empty file says there is none)
+    if let Ok(m) = std::fs::metadata(&out) {
+        return (m.len() > 0).then_some(out);
+    }
+    std::fs::create_dir_all(dir).ok()?;
+    let part = dir.join(format!("{:016x}.part.png", h.finish()));
+    let ok = Command::new("ffmpeg")
+        .args(["-v", "error", "-nostdin", "-y", "-i"])
+        .arg(p)
+        .args(["-map", "0:v:0", "-frames:v", "1", "-vf", "scale='min(512,iw)':-2", "-c:v", "png"])
+        .arg(&part)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+        && std::fs::metadata(&part).is_ok_and(|m| m.len() > 0);
+    if ok {
+        std::fs::rename(&part, &out).ok()?;
+        prune_covers(dir);
+        return Some(out);
+    }
+    let _ = std::fs::remove_file(&part);
+    let _ = std::fs::write(&out, b"");
+    None
+}
+
+fn cover_beside(p: &Path) -> Option<PathBuf> {
+    let dir = p.parent()?;
+    let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|f| {
+            let stem = f.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
+            COVER_NAMES.contains(&stem.as_str()) && matches!(ext_of(f).as_str(), "jpg" | "jpeg" | "png" | "webp") && f.is_file()
+        })
+        .collect();
+    // (the names in COVER_NAMES' order: cover before folder before front)
+    found.sort_by_key(|f| COVER_NAMES.iter().position(|n| f.file_stem().is_some_and(|s| s.to_string_lossy().to_lowercase() == *n)));
+    found.into_iter().next()
+}
+
+/// The covers' cache keeps the newest 256
+fn prune_covers(dir: &Path) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let mut all: Vec<(std::time::SystemTime, PathBuf)> =
+        rd.flatten().filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).collect();
+    if all.len() <= 256 {
+        return;
+    }
+    all.sort_by_key(|f| std::cmp::Reverse(f.0));
+    for (_, old) in all.into_iter().skip(256) {
+        let _ = std::fs::remove_file(old);
+    }
+}
+
+/// A sound file's tags and format for the Info panel's Audio section
+/// (ffprobe): title, artist, album, track, year, genre, length, and its
+/// codec, bit depth or bitrate, sample rate and channels
+pub fn audio_info(p: &Path) -> Option<Vec<(&'static str, String)>> {
+    if !is_audio(p) {
+        return None;
+    }
+    let out = Command::new("ffprobe")
+        .args(["-v", "error", "-show_entries",
+               "format=duration,bit_rate,format_name:format_tags:stream=codec_type,codec_name,sample_rate,channels,bits_per_raw_sample,bits_per_sample,bit_rate,sample_fmt,duration:stream_tags:stream_disposition=attached_pic",
+               "-of", "json"])
+        .arg(p)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    parse_audio(&String::from_utf8_lossy(&out.stdout))
+}
+
+fn parse_audio(json: &str) -> Option<Vec<(&'static str, String)>> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    let streams = v.get("streams")?.as_array()?;
+    let audio = streams.iter().find(|s| s.get("codec_type").and_then(|c| c.as_str()) == Some("audio"))?;
+    let format = v.get("format");
+    // (tags: the container's, then the stream's (Ogg and Opus keep them
+    // there), any case)
+    let mut tags: std::collections::HashMap<String, String> = Default::default();
+    for t in [audio.get("tags"), format.and_then(|f| f.get("tags"))].into_iter().flatten() {
+        if let Some(o) = t.as_object() {
+            for (k, val) in o {
+                if let Some(s) = val.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                    tags.entry(k.to_lowercase()).or_insert_with(|| s.to_string());
+                }
+            }
+        }
+    }
+    let tag = |keys: &[&str]| keys.iter().find_map(|k| tags.get(*k).cloned());
+    let mut rows: Vec<(&'static str, String)> = Vec::new();
+    let artist = tag(&["artist"]);
+    for (label, keys) in [("Title", &["title"][..]), ("Artist", &["artist"]), ("Album", &["album"])] {
+        if let Some(t) = tag(keys) {
+            rows.push((label, t));
+        }
+    }
+    if let Some(a) = tag(&["album_artist", "albumartist", "album artist"]).filter(|a| Some(a) != artist.as_ref()) {
+        rows.push(("Album Artist", a));
+    }
+    // "3/12", or a separate total
+    let of = |n: Option<String>, total: Option<String>| -> Option<String> {
+        let n = n?;
+        let (num, tot) = match n.split_once('/') {
+            Some((a, b)) => (a.trim().to_string(), Some(b.trim().to_string())),
+            None => (n.trim().to_string(), total),
+        };
+        let num = num.trim_start_matches('0');
+        let num = if num.is_empty() { "0" } else { num };
+        match tot.map(|t| t.trim_start_matches('0').to_string()).filter(|t| !t.is_empty() && t != "0") {
+            Some(t) => Some(format!("{num} of {t}")),
+            None => Some(num.to_string()),
+        }
+    };
+    if let Some(t) = of(tag(&["track", "tracknumber"]), tag(&["tracktotal", "totaltracks"])) {
+        rows.push(("Track", t));
+    }
+    // (a disc only where there is more than one)
+    if let Some(d) = of(tag(&["disc", "discnumber"]), tag(&["disctotal", "totaldiscs"])).filter(|d| d != "1" && d != "1 of 1") {
+        rows.push(("Disc", d));
+    }
+    if let Some(y) = tag(&["date", "year", "originaldate"]) {
+        // (a full date stays one; a timestamp's year is enough)
+        let y = if y.len() > 10 && y.as_bytes().get(4) == Some(&b'-') { y[..10].to_string() } else { y };
+        rows.push(("Year", y));
+    }
+    for (label, keys) in [("Genre", &["genre"][..]), ("Composer", &["composer"])] {
+        if let Some(t) = tag(keys) {
+            rows.push((label, t));
+        }
+    }
+    // (the container's length, else the sound's own)
+    let secs = [format, Some(audio)].into_iter().flatten().find_map(|o| o.get("duration").and_then(|d| d.as_str()).and_then(|d| d.parse::<f64>().ok()));
+    if let Some(s) = secs.filter(|s| *s > 0.0) {
+        let t = s.round() as u64;
+        rows.push(("Length", if t >= 3600 { format!("{}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60) } else { format!("{}:{:02}", t / 60, t % 60) }));
+    }
+    // Format: "FLAC · 24-bit · 96 kHz · stereo", "MP3 · 320 kbit/s · 44.1 kHz · stereo"
+    let num = |o: &serde_json::Value, k: &str| -> Option<u64> { o.get(k).and_then(|x| x.as_str().and_then(|s| s.parse().ok()).or_else(|| x.as_u64())) };
+    let codec = audio.get("codec_name").and_then(|c| c.as_str()).unwrap_or("");
+    let mut parts = vec![codec_name(codec)];
+    let lossless = matches!(codec, "flac" | "alac" | "wavpack" | "ape" | "tta" | "mlp" | "truehd") || codec.starts_with("pcm_");
+    let bits = num(audio, "bits_per_raw_sample").or_else(|| num(audio, "bits_per_sample")).filter(|b| *b > 0);
+    if lossless {
+        if let Some(b) = bits {
+            parts.push(format!("{b}-bit"));
+        }
+    } else if let Some(b) = num(audio, "bit_rate").or_else(|| format.and_then(|f| num(f, "bit_rate"))).filter(|b| *b > 0) {
+        parts.push(format!("{} kbit/s", (b as f64 / 1000.0).round() as u64));
+    }
+    if let Some(hz) = num(audio, "sample_rate").filter(|h| *h > 0) {
+        parts.push(format!("{} kHz", trim_num(hz as f64 / 1000.0, 1)));
+    }
+    if let Some(c) = channels(audio.get("channels").and_then(|x| x.as_u64())) {
+        parts.push(c);
+    }
+    rows.push(("Format", parts.join(" · ")));
+    if let Some(c) = tag(&["comment", "description"]).filter(|c| c.chars().count() <= 200) {
+        rows.push(("Comment", c));
+    }
+    Some(rows)
 }
 
 fn resolution(w: u32, h: u32) -> String {
@@ -1398,7 +1609,12 @@ fn codec_name(n: &str) -> String {
         "mp3" => "MP3".into(),
         "mp2" => "MP2".into(),
         "flac" => "FLAC".into(),
-        "alac" => "ALAC".into(),
+        "alac" => "Apple Lossless".into(),
+        "wavpack" => "WavPack".into(),
+        "ape" => "Monkey's Audio".into(),
+        "tta" => "TTA".into(),
+        "musepack7" | "musepack8" => "Musepack".into(),
+        n if n.starts_with("dsd_") => "DSD".into(),
         "ac3" => "Dolby Digital (AC-3)".into(),
         "eac3" => "Dolby Digital Plus (E-AC-3)".into(),
         "truehd" => "Dolby TrueHD".into(),
@@ -1597,6 +1813,47 @@ mod tests {
         assert_eq!(parse_duration("  Duration: 00:01:02.50, start: 0.000000, bitrate: 1 kb/s"), Some(62.5));
         assert_eq!(parse_duration("  Duration: N/A, bitrate: N/A"), None);
         assert_eq!(parse_duration("Stream #0:0"), None);
+    }
+
+    #[test]
+    fn music_tags() {
+        // FLAC: Vorbis comments in capitals, totals apart, lossless
+        let flac = r#"{"streams":[{"codec_type":"audio","codec_name":"flac","sample_rate":"96000","channels":2,"bits_per_raw_sample":"24"},
+            {"codec_type":"video","codec_name":"mjpeg","disposition":{"attached_pic":1}}],
+            "format":{"duration":"245.6","bit_rate":"2900000","tags":{"TITLE":"Song","ARTIST":"Band","ALBUM":"Record","ALBUMARTIST":"Band",
+            "TRACKNUMBER":"03","TRACKTOTAL":"12","DISCNUMBER":"1","DISCTOTAL":"1","DATE":"2019","GENRE":"Rock"}}}"#;
+        let rows = parse_audio(flac).unwrap();
+        let rows: Vec<(&str, &str)> = rows.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        assert_eq!(rows, [("Title", "Song"), ("Artist", "Band"), ("Album", "Record"), ("Track", "3 of 12"), ("Year", "2019"),
+                          ("Genre", "Rock"), ("Length", "4:06"), ("Format", "FLAC · 24-bit · 96 kHz · stereo")]);
+        // MP3: ID3's "4/10", a second disc, a timestamp's date, a bitrate
+        let mp3 = r#"{"streams":[{"codec_type":"audio","codec_name":"mp3","sample_rate":"44100","channels":2,"bit_rate":"320000"}],
+            "format":{"duration":"3725","tags":{"title":"Long","artist":"A","album_artist":"Various","track":"4/10","disc":"2/2",
+            "date":"2001-07-04T00:00:00Z","comment":"ripped"}}}"#;
+        let rows = parse_audio(mp3).unwrap();
+        let rows: Vec<(&str, &str)> = rows.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        assert_eq!(rows, [("Title", "Long"), ("Artist", "A"), ("Album Artist", "Various"), ("Track", "4 of 10"), ("Disc", "2 of 2"),
+                          ("Year", "2001-07-04"), ("Length", "1:02:05"), ("Format", "MP3 · 320 kbit/s · 44.1 kHz · stereo"), ("Comment", "ripped")]);
+        // Opus: its tags on the stream; no tags at all is still a format
+        let opus = r#"{"streams":[{"codec_type":"audio","codec_name":"opus","sample_rate":"48000","channels":1,"tags":{"title":"Voice"}}],"format":{"bit_rate":"64000"}}"#;
+        assert_eq!(parse_audio(opus).unwrap(), vec![("Title", "Voice".to_string()), ("Format", "Opus · 64 kbit/s · 48 kHz · mono".to_string())]);
+        assert!(parse_audio(r#"{"streams":[{"codec_type":"video"}]}"#).is_none());
+    }
+
+    #[test]
+    fn covers_beside_music() {
+        let d = tempfile::tempdir().unwrap();
+        let song = d.path().join("01 Song.flac");
+        std::fs::write(&song, b"").unwrap();
+        assert_eq!(cover_beside(&song), None);
+        std::fs::write(d.path().join("Folder.JPG"), b"x").unwrap();
+        assert_eq!(cover_beside(&song), Some(d.path().join("Folder.JPG")));
+        std::fs::write(d.path().join("cover.png"), b"x").unwrap();
+        assert_eq!(cover_beside(&song), Some(d.path().join("cover.png")));
+        // (a song with no picture inside: looked for once, remembered)
+        let cache = d.path().join("cache");
+        assert_eq!(cover_inside(&song, &cache), None);
+        assert_eq!(std::fs::read_dir(&cache).unwrap().count(), 1);
     }
 
     #[test]

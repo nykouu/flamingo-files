@@ -12,6 +12,9 @@ use tuck_core::{format, git, meta, rom, vgm};
 
 use crate::item::{ATTRS, FileItem};
 
+/// What reads a section's rows from a file (label, value)
+type ReadRows = fn(&Path) -> Option<Vec<(&'static str, String)>>;
+
 /// The preview's height range (dragged), in pixels.
 const PREVIEW_MIN: i32 = 120;
 const PREVIEW_MAX: i32 = 800;
@@ -32,6 +35,10 @@ pub struct Inner {
     media_task: RefCell<Option<glib::JoinHandle<()>>>,
     vgm_box: gtk::Box,
     vgm_task: RefCell<Option<glib::JoinHandle<()>>>,
+    audio_box: gtk::Box,
+    audio_task: RefCell<Option<glib::JoinHandle<()>>>,
+    doc_box: gtk::Box,
+    doc_task: RefCell<Option<glib::JoinHandle<()>>>,
     /// Rating, tags and comment of the shown file.
     meta_box: gtk::Box,
     git_task: RefCell<Option<glib::JoinHandle<()>>>,
@@ -98,6 +105,10 @@ impl InfoPanel {
         b.append(&media_box);
         let vgm_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).visible(false).build();
         b.append(&vgm_box);
+        let audio_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).visible(false).build();
+        b.append(&audio_box);
+        let doc_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).visible(false).build();
+        b.append(&doc_box);
         let meta_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).css_classes(["info-meta"]).build();
         b.append(&meta_box);
         // (its content at its natural height, scrolled when taller than the
@@ -125,6 +136,10 @@ impl InfoPanel {
             media_task: RefCell::new(None),
             vgm_box,
             vgm_task: RefCell::new(None),
+            audio_box,
+            audio_task: RefCell::new(None),
+            doc_box,
+            doc_task: RefCell::new(None),
             meta_box,
             git_task: RefCell::new(None),
             task: RefCell::new(None),
@@ -203,6 +218,11 @@ impl InfoPanel {
         if let Some(t) = self.0.vgm_task.borrow_mut().take() {
             t.abort();
         }
+        for t in [&self.0.audio_task, &self.0.doc_task] {
+            if let Some(t) = t.borrow_mut().take() {
+                t.abort();
+            }
+        }
         self.clear_rows();
         while let Some(c) = self.0.meta_box.first_child() {
             self.0.meta_box.remove(&c);
@@ -233,6 +253,13 @@ impl InfoPanel {
             [one] if !one.is_dir() => one.path(),
             _ => None,
         });
+        let one = match selection {
+            [one] if !one.is_dir() => one.path(),
+            _ => None,
+        };
+        // (a sound file's tags and format; a PDF's properties)
+        Self::show_section(&self.0.audio_box, &self.0.audio_task, one.clone().filter(|p| tuck_core::media::is_audio(p)), "Audio", tuck_core::media::audio_info);
+        Self::show_section(&self.0.doc_box, &self.0.doc_task, one.filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))), "Document", crate::pdf::info);
         if let Some(p) = single {
             self.show_meta(p.clone());
             self.show_git(p);
@@ -378,6 +405,45 @@ impl InfoPanel {
         *self.0.rom_task.borrow_mut() = Some(task);
     }
 
+    /// A section of rows `read` finds in the file, under `title`, read away
+    /// from the window (`task` keeps the work so it can be stopped)
+    fn show_section(
+        b: &gtk::Box,
+        task: &RefCell<Option<glib::JoinHandle<()>>>,
+        path: Option<PathBuf>,
+        title: &'static str,
+        read: ReadRows,
+    ) {
+        let key = path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        if path.is_none() || b.widget_name() != key {
+            // (the same file again keeps what is there until it is read)
+            while let Some(c) = b.first_child() {
+                b.remove(&c);
+            }
+            b.set_visible(false);
+        }
+        let Some(path) = path else { return };
+        b.set_widget_name(&key);
+        let b = b.clone();
+        let t = glib::MainContext::default().spawn_local(async move {
+            let Ok(Some(rows)) = gio::spawn_blocking(move || read(&path)).await else { return };
+            if rows.is_empty() {
+                return;
+            }
+            while let Some(c) = b.first_child() {
+                b.remove(&c);
+            }
+            b.append(&gtk::Label::builder().label(title).xalign(0.0).css_classes(["info-heading"]).margin_top(14).build());
+            let grid = gtk::Grid::builder().row_spacing(10).column_spacing(16).css_classes(["info-grid"]).build();
+            for (k, v) in &rows {
+                Self::grid_row(&grid, k, v);
+            }
+            b.append(&grid);
+            b.set_visible(true);
+        });
+        *task.borrow_mut() = Some(t);
+    }
+
     /// Video game music (PSF, SPC, NDS, GBA…): its tags, and what VGMTrans
     /// finds in it (tuck_core::vgm: its sound driver, sequences,
     /// instruments, samples, songs), under "Music".
@@ -439,7 +505,14 @@ impl InfoPanel {
             b.append(&gtk::Label::builder().label(title).xalign(0.0).css_classes(["info-heading"]).margin_top(14).build());
             let grid = gtk::Grid::builder().row_spacing(10).column_spacing(16).css_classes(["info-grid"]).build();
             for (k, v) in &info.rows {
-                Self::grid_row(&grid, k, v);
+                let label = Self::grid_row(&grid, k, v);
+                // (where a photo was taken: a link to the map there)
+                if *k == "Location"
+                    && let Some(at) = info.location
+                {
+                    let url = tuck_core::photo::map_link(at);
+                    label.set_markup(&format!("<a href=\"{}\" title=\"Show on a Map\">{}</a>", glib::markup_escape_text(&url), glib::markup_escape_text(v)));
+                }
             }
             b.append(&grid);
             b.set_visible(true);

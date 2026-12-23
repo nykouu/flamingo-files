@@ -280,6 +280,12 @@ columnview.file-details > header > button {
   margin-bottom: 10px;
 }
 
+/* A song's cover art, in place of its icon (Quick Look, the panel) */
+.music-cover {
+  border-radius: 8px;
+  box-shadow: 0 2px 8px alpha(black, 0.25);
+}
+
 /* Quick Look's preview in the information panel, in place of the icon */
 .info-preview {
   margin-bottom: 2px;
