@@ -39,6 +39,10 @@ pub struct Inner {
     audio_task: RefCell<Option<glib::JoinHandle<()>>>,
     doc_box: gtk::Box,
     doc_task: RefCell<Option<glib::JoinHandle<()>>>,
+    /// A torrent's, a layered picture's, subtitles', an office file's or
+    /// a book's own details (`tuck_core::details`)
+    details_box: gtk::Box,
+    details_task: RefCell<Option<glib::JoinHandle<()>>>,
     /// Rating, tags and comment of the shown file.
     meta_box: gtk::Box,
     git_task: RefCell<Option<glib::JoinHandle<()>>>,
@@ -109,6 +113,8 @@ impl InfoPanel {
         b.append(&audio_box);
         let doc_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).visible(false).build();
         b.append(&doc_box);
+        let details_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).visible(false).build();
+        b.append(&details_box);
         let meta_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).css_classes(["info-meta"]).build();
         b.append(&meta_box);
         // (its content at its natural height, scrolled when taller than the
@@ -140,6 +146,8 @@ impl InfoPanel {
             audio_task: RefCell::new(None),
             doc_box,
             doc_task: RefCell::new(None),
+            details_box,
+            details_task: RefCell::new(None),
             meta_box,
             git_task: RefCell::new(None),
             task: RefCell::new(None),
@@ -259,6 +267,7 @@ impl InfoPanel {
         };
         // (a sound file's tags and format; a PDF's properties)
         Self::show_section(&self.0.audio_box, &self.0.audio_task, one.clone().filter(|p| tuck_core::media::is_audio(p)), "Audio", tuck_core::media::audio_info);
+        Self::show_details(&self.0.details_box, &self.0.details_task, one.clone().filter(|p| tuck_core::details::is_candidate(p)));
         Self::show_section(&self.0.doc_box, &self.0.doc_task, one.filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))), "Document", crate::pdf::info);
         if let Some(p) = single {
             self.show_meta(p.clone());
@@ -437,6 +446,42 @@ impl InfoPanel {
             let grid = gtk::Grid::builder().row_spacing(10).column_spacing(16).css_classes(["info-grid"]).build();
             for (k, v) in &rows {
                 Self::grid_row(&grid, k, v);
+            }
+            b.append(&grid);
+            b.set_visible(true);
+        });
+        *task.borrow_mut() = Some(t);
+    }
+
+    /// What `tuck_core::details` reads in a torrent, a layered picture,
+    /// subtitles, an office file or a book, under its own title; a row with
+    /// a link (a torrent's magnet) is drawn as one
+    fn show_details(b: &gtk::Box, task: &RefCell<Option<glib::JoinHandle<()>>>, path: Option<PathBuf>) {
+        let key = path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        if path.is_none() || b.widget_name() != key {
+            while let Some(c) = b.first_child() {
+                b.remove(&c);
+            }
+            b.set_visible(false);
+        }
+        let Some(path) = path else { return };
+        b.set_widget_name(&key);
+        let b = b.clone();
+        let t = glib::MainContext::default().spawn_local(async move {
+            let Ok(Some(s)) = gio::spawn_blocking(move || tuck_core::details::read(&path)).await else { return };
+            if s.rows.is_empty() {
+                return;
+            }
+            while let Some(c) = b.first_child() {
+                b.remove(&c);
+            }
+            b.append(&gtk::Label::builder().label(s.title).xalign(0.0).css_classes(["info-heading"]).margin_top(14).build());
+            let grid = gtk::Grid::builder().row_spacing(10).column_spacing(16).css_classes(["info-grid"]).build();
+            for (k, v) in &s.rows {
+                let label = Self::grid_row(&grid, k, v);
+                if let Some((_, url)) = s.links.iter().find(|(name, _)| name == k) {
+                    label.set_markup(&format!("<a href=\"{}\">{}</a>", glib::markup_escape_text(url), glib::markup_escape_text(v)));
+                }
             }
             b.append(&grid);
             b.set_visible(true);

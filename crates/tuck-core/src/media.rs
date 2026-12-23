@@ -1305,10 +1305,21 @@ fn media_info_bare(p: &Path) -> Option<MediaInfo> {
     {
         return Some(MediaInfo { moving: false, rows: vec![("Resolution", resolution(w, h))], location: None });
     }
-    let out = Command::new("ffprobe")
-        .args(["-v", "error", "-count_packets", "-show_entries",
-               "stream=codec_type,codec_name,profile,width,height,avg_frame_rate,r_frame_rate,nb_read_packets,sample_rate,channels:stream_side_data=rotation",
-               "-of", "json"])
+    // (a picture's frames are counted, to tell an animation from a still;
+    // a video's never: that reads the whole file)
+    let mut cmd = Command::new("ffprobe");
+    cmd.args(["-v", "error"]);
+    if still {
+        cmd.args(["-count_packets", "-show_entries",
+                  "stream=codec_type,codec_name,profile,width,height,avg_frame_rate,r_frame_rate,nb_read_packets:stream_side_data=rotation"]);
+    } else {
+        cmd.args(["-show_chapters", "-show_entries",
+                  "stream=codec_type,codec_name,profile,width,height,avg_frame_rate,r_frame_rate,sample_rate,channels,pix_fmt,color_transfer,bits_per_raw_sample\
+                   :stream_tags=language,title:stream_disposition=default,forced,attached_pic,hearing_impaired\
+                   :stream_side_data=rotation,side_data_type,dv_profile:format=duration,bit_rate:format_tags=title:chapter=id"]);
+    }
+    let out = cmd
+        .args(["-of", "json"])
         .arg(p)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -1348,24 +1359,121 @@ fn parse_media(json: &str, still: bool) -> Option<MediaInfo> {
         rows.push(("Frame Rate", frame_rate(fps)));
     }
     if !still {
+        let format = v.get("format");
+        let text = |o: Option<&serde_json::Value>, k: &str| o.and_then(|o| o.get(k)).and_then(|x| x.as_str()).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+        if let Some(t) = text(format.and_then(|f| f.get("tags")), "title") {
+            rows.insert(0, ("Title", t));
+        }
+        let secs = text(format, "duration").and_then(|d| d.parse::<f64>().ok()).filter(|s| *s > 0.0);
+        if let Some(s) = secs {
+            let t = s.round() as u64;
+            rows.push(("Length", if t >= 3600 { format!("{}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60) } else { format!("{}:{:02}", t / 60, t % 60) }));
+        }
         let name = video.get("codec_name").and_then(|c| c.as_str()).unwrap_or("");
         let profile = video.get("profile").and_then(|c| c.as_str()).filter(|p| !p.is_empty() && *p != "unknown");
-        rows.push(("Video Codec", match profile {
+        let mut codec = match profile {
             Some(p) if !matches!(name, "gif" | "webp") => format!("{} ({p})", codec_name(name)),
             _ => codec_name(name),
-        }));
-        if let Some(a) = of("audio") {
-            let mut s = codec_name(a.get("codec_name").and_then(|c| c.as_str()).unwrap_or(""));
-            if let Some(hz) = a.get("sample_rate").and_then(|x| x.as_str()).and_then(|x| x.parse::<f64>().ok()) {
-                s += &format!(", {} kHz", trim_num(hz / 1000.0, 1));
+        };
+        // (its bit depth, from the pixel format: yuv420p10le is 10-bit)
+        let pix = video.get("pix_fmt").and_then(|x| x.as_str()).unwrap_or("");
+        let depth = ["16", "14", "12", "10"].into_iter().find(|d| pix.contains(&format!("p{d}")) || pix.ends_with(&format!("{d}le")) || pix.ends_with(&format!("{d}be")));
+        if let Some(d) = depth {
+            codec += &format!(" · {d}-bit");
+        }
+        rows.push(("Video Codec", codec));
+        // HDR: its transfer (PQ is HDR10, HLG), HDR10+'s dynamic metadata,
+        // Dolby Vision's configuration record
+        let side: Vec<&serde_json::Value> = video.get("side_data_list").and_then(|l| l.as_array()).map(|l| l.iter().collect()).unwrap_or_default();
+        let has = |kind: &str| side.iter().any(|d| d.get("side_data_type").and_then(|t| t.as_str()).is_some_and(|t| t.contains(kind)));
+        let mut hdr: Vec<String> = Vec::new();
+        if let Some(dv) = side.iter().find(|d| d.get("side_data_type").and_then(|t| t.as_str()).is_some_and(|t| t.contains("DOVI"))) {
+            hdr.push(match dv.get("dv_profile").and_then(|p| p.as_u64()) {
+                Some(n) => format!("Dolby Vision (profile {n})"),
+                None => "Dolby Vision".into(),
+            });
+        }
+        match video.get("color_transfer").and_then(|c| c.as_str()) {
+            Some("smpte2084") => hdr.push(if has("SMPTE2094-40") { "HDR10+".into() } else { "HDR10".into() }),
+            Some("arib-std-b67") => hdr.push("HLG".into()),
+            _ => {}
+        }
+        if !hdr.is_empty() {
+            rows.push(("HDR", hdr.join(" · ")));
+        }
+        if let Some(b) = text(format, "bit_rate").and_then(|b| b.parse::<f64>().ok()).filter(|b| *b > 0.0) {
+            rows.push(("Bitrate", if b >= 1e6 { format!("{} Mbit/s", trim_num(b / 1e6, 1)) } else { format!("{} kbit/s", (b / 1e3).round()) }));
+        }
+        // Its sound and subtitle tracks, with their languages
+        let lang = |s: &serde_json::Value| -> Option<String> {
+            let tags = s.get("tags");
+            let code = text(tags, "language").filter(|l| l != "und");
+            let name = code.as_deref().and_then(crate::details::language_name).map(str::to_string).or(code);
+            let title = text(tags, "title");
+            match (name, title) {
+                (Some(n), Some(t)) if !t.eq_ignore_ascii_case(&n) => Some(format!("{n} “{t}”")),
+                (Some(n), _) => Some(n),
+                (None, t) => t,
             }
-            if let Some(c) = channels(a.get("channels").and_then(|x| x.as_u64())) {
-                s += &format!(", {c}");
-            }
-            rows.push(("Audio Codec", s));
+        };
+        let flag = |s: &serde_json::Value, k: &str| s.get("disposition").and_then(|d| d.get(k)).and_then(|x| x.as_u64()) == Some(1);
+        let kind = |k: &str| -> Vec<&serde_json::Value> { streams.iter().filter(|s| s.get("codec_type").and_then(|c| c.as_str()) == Some(k)).collect() };
+        let audio: Vec<String> = kind("audio")
+            .into_iter()
+            .map(|a| {
+                let mut s = codec_name(a.get("codec_name").and_then(|c| c.as_str()).unwrap_or(""));
+                if let Some(hz) = a.get("sample_rate").and_then(|x| x.as_str()).and_then(|x| x.parse::<f64>().ok()) {
+                    s += &format!(", {} kHz", trim_num(hz / 1000.0, 1));
+                }
+                if let Some(c) = channels(a.get("channels").and_then(|x| x.as_u64())) {
+                    s += &format!(", {c}");
+                }
+                match lang(a) {
+                    Some(l) => format!("{l} · {s}"),
+                    None => s,
+                }
+            })
+            .collect();
+        match audio.len() {
+            0 => {}
+            1 => rows.push(("Audio Codec", audio[0].clone())),
+            n => rows.push(("Audio Tracks", list_of(&audio, 6, n))),
+        }
+        let subs: Vec<String> = kind("subtitle")
+            .into_iter()
+            .map(|s| {
+                let mut v = lang(s).unwrap_or_else(|| codec_name(s.get("codec_name").and_then(|c| c.as_str()).unwrap_or("")));
+                let mut marks = Vec::new();
+                if flag(s, "forced") {
+                    marks.push("forced");
+                }
+                if flag(s, "hearing_impaired") {
+                    marks.push("SDH");
+                }
+                if !marks.is_empty() {
+                    v += &format!(" ({})", marks.join(", "));
+                }
+                v
+            })
+            .collect();
+        if !subs.is_empty() {
+            rows.push(("Subtitles", list_of(&subs, 8, subs.len())));
+        }
+        let chapters = v.get("chapters").and_then(|c| c.as_array()).map(|c| c.len()).unwrap_or(0);
+        if chapters > 0 {
+            rows.push(("Chapters", chapters.to_string()));
         }
     }
     Some(MediaInfo { moving, rows, location: None })
+}
+
+/// The first `most` of a list, one a line, and how many more
+fn list_of(items: &[String], most: usize, n: usize) -> String {
+    let mut shown: Vec<String> = items.iter().take(most).cloned().collect();
+    if n > most {
+        shown.push(format!("and {} more", n - most));
+    }
+    shown.join("\n")
 }
 
 /// "mono", "stereo", "5.1", "4 channels"
@@ -1534,10 +1642,42 @@ fn parse_audio(json: &str) -> Option<Vec<(&'static str, String)>> {
         let y = if y.len() > 10 && y.as_bytes().get(4) == Some(&b'-') { y[..10].to_string() } else { y };
         rows.push(("Year", y));
     }
-    for (label, keys) in [("Genre", &["genre"][..]), ("Composer", &["composer"])] {
+    for (label, keys) in [
+        ("Genre", &["genre"][..]),
+        ("Composer", &["composer"]),
+        ("Conductor", &["conductor"]),
+        ("Lyricist", &["lyricist"]),
+        ("Label", &["label", "publisher", "organization"]),
+        ("Catalog No.", &["catalognumber", "catalog_number"]),
+        ("ISRC", &["isrc", "tsrc"]),
+        ("Copyright", &["copyright"]),
+    ] {
         if let Some(t) = tag(keys) {
             rows.push((label, t));
         }
+    }
+    // Tempo and key (DJ software's, and ID3's TBPM, TKEY)
+    if let Some(bpm) = tag(&["bpm", "tbpm", "tempo"]).and_then(|b| b.parse::<f64>().ok()).filter(|b| *b > 0.0) {
+        rows.push(("BPM", trim_num(bpm, 1)));
+    }
+    if let Some(k) = tag(&["initialkey", "key", "tkey"]) {
+        rows.push(("Key", k));
+    }
+    if tag(&["compilation", "tcmp", "cpil"]).is_some_and(|c| c == "1" || c.eq_ignore_ascii_case("true")) {
+        rows.push(("Compilation", "Yes".into()));
+    }
+    // (lyrics: ID3's USLT is "lyrics-eng" and its kin)
+    if tags.keys().any(|k| k == "lyrics" || k == "unsyncedlyrics" || k.starts_with("lyrics-") || k == "uslt") {
+        rows.push(("Lyrics", "Included".into()));
+    }
+    // ReplayGain: how much quieter or louder it plays, track and album
+    let gain = |k: &str| tag(&[k]).and_then(|g| g.trim_end_matches("dB").trim().parse::<f64>().ok());
+    let rg: Vec<String> = [("Track", gain("replaygain_track_gain")), ("Album", gain("replaygain_album_gain"))]
+        .into_iter()
+        .filter_map(|(what, g)| g.map(|g| format!("{what} {}{:.1} dB", if g > 0.0 { "+" } else { "" }, g).replace('-', "−")))
+        .collect();
+    if !rg.is_empty() {
+        rows.push(("ReplayGain", rg.join(" · ")));
     }
     // (the container's length, else the sound's own)
     let secs = [format, Some(audio)].into_iter().flatten().find_map(|o| o.get("duration").and_then(|d| d.as_str()).and_then(|d| d.parse::<f64>().ok()));
@@ -1565,6 +1705,10 @@ fn parse_audio(json: &str) -> Option<Vec<(&'static str, String)>> {
         parts.push(c);
     }
     rows.push(("Format", parts.join(" · ")));
+    // (what made the file, unless it is FFmpeg's own mark)
+    if let Some(e) = tag(&["encoded_by", "encoder", "encoder_settings", "tool"]).filter(|e| !e.starts_with("Lavf") && !e.starts_with("Lavc")) {
+        rows.push(("Encoder", e));
+    }
     if let Some(c) = tag(&["comment", "description"]).filter(|c| c.chars().count() <= 200) {
         rows.push(("Comment", c));
     }
@@ -1650,6 +1794,31 @@ mod tests {
         assert_eq!(m.rows.len(), 2);
         let j = r#"{"streams":[{"codec_type":"video","codec_name":"gif","width":48,"height":48,"avg_frame_rate":"0/0","nb_read_packets":"1"}]}"#;
         assert!(!parse_media(j, true).unwrap().moving);
+        // A film: its title, length, 10-bit HDR10 with Dolby Vision, bitrate,
+        // two sound tracks and subtitles in their languages, chapters
+        let film = r#"{"streams":[
+            {"codec_type":"video","codec_name":"hevc","profile":"Main 10","width":3840,"height":2160,"avg_frame_rate":"24000/1001","pix_fmt":"yuv420p10le",
+             "color_transfer":"smpte2084","side_data_list":[{"side_data_type":"DOVI configuration record","dv_profile":8}]},
+            {"codec_type":"audio","codec_name":"truehd","sample_rate":"48000","channels":8,"tags":{"language":"eng","title":"Atmos"}},
+            {"codec_type":"audio","codec_name":"ac3","sample_rate":"48000","channels":6,"tags":{"language":"fre"}},
+            {"codec_type":"subtitle","codec_name":"subrip","tags":{"language":"eng"},"disposition":{"forced":1,"hearing_impaired":0}},
+            {"codec_type":"subtitle","codec_name":"hdmv_pgs_subtitle","tags":{"language":"spa"},"disposition":{"forced":0,"hearing_impaired":1}}],
+            "chapters":[{"id":0},{"id":1},{"id":2}],
+            "format":{"duration":"7384.5","bit_rate":"45200000","tags":{"title":"The Film"}}}"#;
+        let m = parse_media(film, false).unwrap();
+        let rows: Vec<(&str, &str)> = m.rows.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        assert_eq!(rows, [
+            ("Title", "The Film"),
+            ("Resolution", "3840 \u{00d7} 2160"),
+            ("Frame Rate", "23.976 fps"),
+            ("Length", "2:03:05"),
+            ("Video Codec", "HEVC (H.265) (Main 10) · 10-bit"),
+            ("HDR", "Dolby Vision (profile 8) · HDR10"),
+            ("Bitrate", "45.2 Mbit/s"),
+            ("Audio Tracks", "English “Atmos” · Dolby TrueHD, 48 kHz, 7.1\nFrench · Dolby Digital (AC-3), 48 kHz, 5.1"),
+            ("Subtitles", "English (forced)\nSpanish (SDH)"),
+            ("Chapters", "3"),
+        ]);
         assert_eq!(frame_rate(23.976_023_976), "23.976 fps");
         assert_eq!(frame_rate(25.0), "25 fps");
     }
@@ -1838,6 +2007,15 @@ mod tests {
         let opus = r#"{"streams":[{"codec_type":"audio","codec_name":"opus","sample_rate":"48000","channels":1,"tags":{"title":"Voice"}}],"format":{"bit_rate":"64000"}}"#;
         assert_eq!(parse_audio(opus).unwrap(), vec![("Title", "Voice".to_string()), ("Format", "Opus · 64 kbit/s · 48 kHz · mono".to_string())]);
         assert!(parse_audio(r#"{"streams":[{"codec_type":"video"}]}"#).is_none());
+        // The rest a DJ's or a collector's file has
+        let dj = r#"{"streams":[{"codec_type":"audio","codec_name":"mp3","sample_rate":"44100","channels":2,"bit_rate":"320000"}],
+            "format":{"tags":{"title":"T","label":"Records Ltd","TBPM":"128","initialkey":"8A","compilation":"1","lyrics-eng":"la la",
+            "REPLAYGAIN_TRACK_GAIN":"-6.20 dB","replaygain_album_gain":"+1.5 dB","encoded_by":"LAME 3.100","encoder":"Lavf60.16.100","ISRC":"USRC17607839"}}}"#;
+        let rows = parse_audio(dj).unwrap();
+        let rows: Vec<(&str, &str)> = rows.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        assert_eq!(rows, [("Title", "T"), ("Label", "Records Ltd"), ("ISRC", "USRC17607839"), ("BPM", "128"), ("Key", "8A"), ("Compilation", "Yes"),
+                          ("Lyrics", "Included"), ("ReplayGain", "Track −6.2 dB · Album +1.5 dB"), ("Format", "MP3 · 320 kbit/s · 44.1 kHz · stereo"),
+                          ("Encoder", "LAME 3.100")]);
     }
 
     #[test]

@@ -271,6 +271,23 @@ pub fn is_font_type(mime: &str) -> bool {
     mime.starts_with("font/") || matches!(mime, "application/x-font-ttf" | "application/x-font-otf" | "application/vnd.ms-opentype")
 }
 
+/// E-books and comics, whose covers are drawn here (`details::cover`)
+pub fn is_book_type(mime: &str) -> bool {
+    matches!(
+        mime,
+        "application/epub+zip"
+            | "application/x-mobipocket-ebook"
+            | "application/vnd.amazon.mobi8-ebook"
+            | "application/x-mobi8-ebook"
+            | "application/vnd.comicbook+zip"
+            | "application/x-cbz"
+            | "application/vnd.comicbook-rar"
+            | "application/x-cbr"
+            | "application/x-cb7"
+            | "application/x-fictionbook+xml"
+    )
+}
+
 pub fn decodes_natively(mime: &str) -> bool {
     matches!(
         mime,
@@ -306,7 +323,7 @@ impl Thumbnails {
     }
 
     pub fn can_thumbnail(&self, mime: &str) -> bool {
-        decodes_natively(mime) || is_font_type(mime) || self.thumbnailers.contains_key(mime)
+        decodes_natively(mime) || is_font_type(mime) || is_book_type(mime) || self.thumbnailers.contains_key(mime)
     }
 
     /// An existing valid thumbnail (ours or another app's), at `size` or larger.
@@ -346,6 +363,16 @@ impl Thumbnails {
         } else if is_font_type(mime) && crate::fonts::is_font(path) {
             // (drawn here: a system's font thumbnailer is not needed)
             crate::fonts::thumbnail(path, size.pixels()).map(image::DynamicImage::from).ok_or_else(|| io::Error::other("no letters"))
+        } else if is_book_type(mime) {
+            // (its own cover, or a comic's first page; else the system's
+            // thumbnailer, if one is installed)
+            match self.book(path, size) {
+                Ok(img) => Ok(img),
+                Err(e) => match self.thumbnailers.get(mime) {
+                    Some(t) => self.external(t, path, &uri, size),
+                    None => Err(e),
+                },
+            }
         } else if let Some(t) = self.thumbnailers.get(mime) {
             self.external(t, path, &uri, size)
         } else {
@@ -379,6 +406,15 @@ impl Thumbnails {
         let mut png = Vec::new();
         img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).map_err(io::Error::other)?;
         self.store_png(path, size, &png)
+    }
+
+    fn book(&self, path: &Path, size: Size) -> io::Result<image::DynamicImage> {
+        let bytes = crate::details::cover(path).ok_or_else(|| io::Error::other("no cover"))?;
+        if bytes.len() as u64 > self.max_native_bytes {
+            return Err(io::Error::other("too large"));
+        }
+        let img = image::ImageReader::new(io::Cursor::new(bytes)).with_guessed_format()?.decode().map_err(io::Error::other)?;
+        Ok(scale(img, size.pixels()))
     }
 
     fn native(&self, path: &Path, size: Size) -> io::Result<image::DynamicImage> {
@@ -518,6 +554,28 @@ mod tests {
         let f = fs::File::options().write(true).open(&img_path).unwrap();
         f.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(1_000_000)).unwrap();
         assert!(t.lookup(&img_path, Size::Normal).is_none());
+    }
+
+    #[test]
+    fn draws_a_comics_first_page() {
+        use std::io::Write;
+        let d = tempfile::tempdir().unwrap();
+        let mut page = Vec::new();
+        image::RgbaImage::from_pixel(300, 450, image::Rgba([20, 90, 200, 255]))
+            .write_to(&mut io::Cursor::new(&mut page), image::ImageFormat::Png)
+            .unwrap();
+        let cbz = d.path().join("issue.cbz");
+        let mut z = zip::ZipWriter::new(fs::File::create(&cbz).unwrap());
+        for name in ["p10.png", "p2.png"] {
+            z.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(&page).unwrap();
+        }
+        z.finish().unwrap();
+        let t = Thumbnails::with_root(d.path().join("cache"), HashMap::new());
+        assert!(t.can_thumbnail("application/vnd.comicbook+zip"));
+        let Outcome::Ready(p) = t.get(&cbz, "application/vnd.comicbook+zip", Size::Normal) else { panic!("no cover") };
+        let thumb = image::open(&p).unwrap();
+        assert_eq!((thumb.width(), thumb.height()), (85, 128));
     }
 
     #[test]
