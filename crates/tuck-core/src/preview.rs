@@ -17,6 +17,9 @@ pub enum Kind {
     Svg,
     Video,
     Audio,
+    /// Video game music GStreamer can't play: played into a WAV first
+    /// (vgm::render), then like Audio
+    GameMusic,
     Pdf,
     Markdown,
     Text,
@@ -51,7 +54,13 @@ pub fn classify(path: &Path, mime: &str, is_dir: bool) -> Kind {
     // (video game music: played where GStreamer's game music decoder can,
     // else nothing to show yet)
     if let Some(plays) = crate::vgm::playable(path) {
-        return if plays { Kind::Audio } else { Kind::Unsupported };
+        return if plays {
+            Kind::Audio
+        } else if crate::vgm::renders(path) {
+            Kind::GameMusic
+        } else {
+            Kind::Unsupported
+        };
     }
     let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
     let ext = crate::entry::extension_of(&name);

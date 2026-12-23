@@ -127,10 +127,89 @@ pub fn type_label(content_type: &str) -> Option<&'static str> {
     })
 }
 
-/// Video game music Quick Look can play (GStreamer's gme decoder), and
-/// whether it is music it can't play: None for any other file
+/// Video game music GStreamer plays itself (its gme decoder): Some(true);
+/// other video game music, Some(false); None for any other file
 pub fn playable(p: &Path) -> Option<bool> {
     sniff(p).map(|s| s.gstreamer)
+}
+
+/// The PSF family's consoles `flamingo-vgmplay` plays (vgminfo/vgmplay.cpp):
+/// the Game Boy Advance's GSF
+const RENDERED: &[u8] = &[0x22];
+
+/// Video game music `flamingo-vgmplay` can play into a WAV (`render`), when
+/// it is installed: a song of its own, not a library of other songs' parts
+pub fn renders(p: &Path) -> bool {
+    if ext_of(p).ends_with("lib") {
+        return false;
+    }
+    let mut head = [0u8; 4];
+    let read = std::fs::File::open(p).and_then(|mut f| f.read_exact(&mut head)).is_ok();
+    read && &head[..3] == b"PSF" && RENDERED.contains(&head[3]) && player().is_some()
+}
+
+/// How many played songs the cache keeps
+const CACHE_SONGS: usize = 16;
+/// How long playing one song may take
+const RENDER_TIMEOUT: Duration = Duration::from_secs(90);
+
+/// `p` played into a WAV, in the cache (`~/.cache/flamingo-files/music`):
+/// made once per file and change, the oldest dropped past CACHE_SONGS.
+/// Slow (seconds): away from the window.
+pub fn render(p: &Path) -> Option<PathBuf> {
+    render_in(p, &crate::paths::cache_dir().join("music"))
+}
+
+fn render_in(p: &Path, dir: &Path) -> Option<PathBuf> {
+    use std::hash::{Hash, Hasher};
+    let meta = std::fs::metadata(p).ok()?;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    p.hash(&mut h);
+    meta.len().hash(&mut h);
+    meta.modified().ok().hash(&mut h);
+    std::fs::create_dir_all(dir).ok()?;
+    let out = dir.join(format!("{:016x}.wav", h.finish()));
+    if out.is_file() {
+        return Some(out);
+    }
+    let player = player()?;
+    let mut child = Command::new(player).arg(p).arg(&out).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()?;
+    let start = Instant::now();
+    let ok = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status.success(),
+            Ok(None) if start.elapsed() < RENDER_TIMEOUT => std::thread::sleep(Duration::from_millis(30)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break false;
+            }
+        }
+    };
+    prune(dir);
+    (ok && out.is_file()).then_some(out)
+}
+
+/// The cache's songs past the newest CACHE_SONGS go, and any unfinished one
+fn prune(dir: &Path) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let mut songs: Vec<(std::time::SystemTime, PathBuf)> = Vec::new();
+    for e in rd.flatten() {
+        let path = e.path();
+        let when = e.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+        if path.extension().is_some_and(|x| x == "part") {
+            // (one being written now is young: left alone)
+            if when.elapsed().is_ok_and(|d| d > RENDER_TIMEOUT) {
+                let _ = std::fs::remove_file(&path);
+            }
+        } else if path.extension().is_some_and(|x| x == "wav") {
+            songs.push((when, path));
+        }
+    }
+    songs.sort_by_key(|s| std::cmp::Reverse(s.0));
+    for (_, old) in songs.into_iter().skip(CACHE_SONGS) {
+        let _ = std::fs::remove_file(old);
+    }
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -490,24 +569,32 @@ fn parse_found(json: &str) -> Option<Found> {
 /// `flamingo-vgminfo`: FLAMINGO_VGMINFO, beside this program, in the
 /// package's libexec folder (system, Flatpak, ~/.local), then PATH
 pub fn helper() -> Option<PathBuf> {
-    const NAME: &str = "flamingo-vgminfo";
+    find_program("flamingo-vgminfo", "FLAMINGO_VGMINFO")
+}
+
+/// `flamingo-vgmplay`, found as `helper` is (FLAMINGO_VGMPLAY)
+pub fn player() -> Option<PathBuf> {
+    find_program("flamingo-vgmplay", "FLAMINGO_VGMPLAY")
+}
+
+fn find_program(name: &str, env: &str) -> Option<PathBuf> {
     let mut cands: Vec<PathBuf> = Vec::new();
-    if let Some(p) = std::env::var_os("FLAMINGO_VGMINFO") {
+    if let Some(p) = std::env::var_os(env) {
         cands.push(p.into());
     }
     if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
-        cands.push(dir.join(NAME));
-        cands.push(dir.join("../libexec/flamingo-files").join(NAME));
-        cands.push(dir.join("../lib/flamingo-files").join(NAME));
+        cands.push(dir.join(name));
+        cands.push(dir.join("../libexec/flamingo-files").join(name));
+        cands.push(dir.join("../lib/flamingo-files").join(name));
     }
     for d in ["/usr/libexec/flamingo-files", "/usr/lib/flamingo-files", "/app/libexec/flamingo-files", "/usr/local/libexec/flamingo-files"] {
-        cands.push(Path::new(d).join(NAME));
+        cands.push(Path::new(d).join(name));
     }
     if let Some(h) = std::env::var_os("HOME") {
-        cands.push(Path::new(&h).join(".local/libexec/flamingo-files").join(NAME));
+        cands.push(Path::new(&h).join(".local/libexec/flamingo-files").join(name));
     }
     if let Some(path) = std::env::var_os("PATH") {
-        cands.extend(std::env::split_paths(&path).map(|d| d.join(NAME)));
+        cands.extend(std::env::split_paths(&path).map(|d| d.join(name)));
     }
     cands.into_iter().find(|p| p.is_file())
 }
@@ -612,6 +699,29 @@ mod tests {
         std::fs::write(d.path().join("f.psf"), [0x36, 0x04, 0, 8]).unwrap();
         assert_eq!(kind(&d.path().join("f.psf")), None);
         assert!(is_candidate(&psf) && !is_candidate(Path::new("a.mp3")));
+    }
+
+    #[test]
+    fn what_the_player_plays() {
+        let d = tempfile::tempdir().unwrap();
+        let gsf = d.path().join("a.minigsf");
+        std::fs::write(&gsf, b"PSF\x22\0\0\0\0\0\0\0\0\0\0\0\0").unwrap();
+        let lib = d.path().join("a.gsflib");
+        std::fs::write(&lib, b"PSF\x22\0\0\0\0\0\0\0\0\0\0\0\0").unwrap();
+        let psf = d.path().join("a.psf");
+        std::fs::write(&psf, b"PSF\x01\0\0\0\0\0\0\0\0\0\0\0\0").unwrap();
+        // (with a player of its own: a script standing in)
+        let player = d.path().join("player");
+        std::fs::write(&player, "#!/bin/sh\nprintf RIFF > \"$2\"\n").unwrap();
+        std::fs::set_permissions(&player, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        unsafe { std::env::set_var("FLAMINGO_VGMPLAY", &player) };
+        assert!(renders(&gsf) && !renders(&lib) && !renders(&psf));
+        let cache = d.path().join("cache");
+        let wav = render_in(&gsf, &cache).unwrap();
+        assert_eq!(std::fs::read(&wav).unwrap(), b"RIFF");
+        // (the same file again: the cache's copy)
+        assert_eq!(render_in(&gsf, &cache), Some(wav));
+        unsafe { std::env::remove_var("FLAMINGO_VGMPLAY") };
     }
 
     #[test]

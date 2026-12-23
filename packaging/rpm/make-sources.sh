@@ -3,7 +3,7 @@
 # Make the three tarballs flamingo-files.spec builds from, in DIR (default: ~/rpmbuild/SOURCES):
 #   flamingo-files-VERSION.tar.gz         the source tree at HEAD (git archive)
 #   flamingo-files-VERSION-vendor.tar.xz  every crate dependency (cargo vendor), for offline builds
-#   flamingo-files-VERSION-vgmtrans.tar.xz  VGMTrans at vgminfo/vgmtrans.pin, for flamingo-vgminfo
+#   flamingo-files-VERSION-vgm.tar.xz     VGMTrans, mGBA and psflib at vgminfo/*.pin, for the music helpers
 set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=${1:-$HOME/rpmbuild/SOURCES}
@@ -15,6 +15,6 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cargo vendor --quiet --locked --versioned-dirs "$tmp/vendor" >/dev/null
 tar -C "$tmp" -cJf "$OUT/flamingo-files-$VERSION-vendor.tar.xz" vendor
-sh "$ROOT/packaging/vgminfo.sh" source "$tmp/vgmtrans"
-tar -C "$tmp" -cJf "$OUT/flamingo-files-$VERSION-vgmtrans.tar.xz" vgmtrans
-echo "Wrote $OUT/flamingo-files-$VERSION.tar.gz, $OUT/flamingo-files-$VERSION-vendor.tar.xz and $OUT/flamingo-files-$VERSION-vgmtrans.tar.xz"
+sh "$ROOT/packaging/vgminfo.sh" source "$tmp/vgmsrc"
+tar -C "$tmp" -cJf "$OUT/flamingo-files-$VERSION-vgm.tar.xz" vgmsrc
+echo "Wrote $OUT/flamingo-files-$VERSION.tar.gz, $OUT/flamingo-files-$VERSION-vendor.tar.xz and $OUT/flamingo-files-$VERSION-vgm.tar.xz"

@@ -6,7 +6,7 @@ pkgrel=1
 pkgdesc="The file manager of the Flamingo desktop, a fork of Tuck"
 arch=('x86_64' 'aarch64')
 url="https://github.com/nykouu/flamingo-files"
-license=('GPL-3.0-or-later' 'MIT' 'Apache-2.0' 'Zlib' 'BSD-3-Clause' 'LGPL-3.0-only')
+license=('GPL-3.0-or-later' 'MIT' 'Apache-2.0' 'Zlib' 'BSD-3-Clause' 'LGPL-3.0-only' 'LGPL-2.1-only' 'MPL-2.0')
 depends=('gtk4>=4.16' 'libadwaita>=1.6' 'gtksourceview5' 'poppler-glib' 'libarchive' 'vte4' 'hicolor-icon-theme'
          # Trash, drives, network folders and phones
          'gvfs' 'gvfs-smb' 'gvfs-nfs' 'gvfs-mtp' 'udisks2'

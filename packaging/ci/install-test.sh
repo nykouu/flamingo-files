@@ -46,6 +46,14 @@ if [ "$1" = flamingo-files ]; then
     elif ldd "$vgm" | grep "not found" || ! "$vgm" /etc/os-release | grep -q '"files"'; then
         echo "flamingo-vgminfo: does not run" >&2; fail=1
     fi
+    # and the GSF player: there, its libraries found ("no format it plays": 2)
+    play=/usr/libexec/flamingo-files/flamingo-vgmplay
+    if [ ! -x "$play" ] || ldd "$play" | grep "not found"; then
+        echo "flamingo-vgmplay: not installed, or libraries missing" >&2; fail=1
+    else
+        code=0; "$play" /etc/os-release /tmp/os.wav || code=$?
+        [ "$code" = 2 ] || { echo "flamingo-vgmplay: does not run" >&2; fail=1; }
+    fi
     # (recommended only, on some systems)
     for f in libgstlibav.so ffmpeg ffmpegthumbnailer; do
         [ -n "$(find /usr/lib /usr/lib64 /usr/bin -name "$f" 2>/dev/null | head -n1)" ] || echo "note: no $f here"

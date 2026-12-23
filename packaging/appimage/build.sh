@@ -39,7 +39,7 @@ export DESKTOP=/usr/share/applications/io.github.nykouu.FlamingoFiles.desktop
 export OUTPATH="$OUT"
 export OUTNAME="Flamingo-Files-$VERSION-$ARCH.AppImage"
 # (with flamingo-vgminfo beside it: crates/tuck-core/src/vgm.rs looks there)
-./quick-sharun /usr/bin/flamingo-files /usr/libexec/flamingo-files/flamingo-vgminfo
+./quick-sharun /usr/bin/flamingo-files /usr/libexec/flamingo-files/flamingo-vgminfo /usr/libexec/flamingo-files/flamingo-vgmplay
 ./quick-sharun --make-appimage
 # Starts it under a virtual display and fails the build if it crashes.
 ./quick-sharun --test "$OUT/$OUTNAME"

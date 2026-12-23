@@ -7,12 +7,13 @@ Release:        1%{?dist}
 Summary:        Fast, friendly file manager
 # Flamingo Files is GPL-3.0-or-later; bundled icons are MIT (Tabler) and Apache-2.0
 # (Material Symbols); vendored Rust crates are MIT/Apache-2.0/BSD/Zlib/Unicode.
-License:        GPL-3.0-or-later AND MIT AND Apache-2.0 AND Zlib AND BSD-3-Clause AND LGPL-3.0-only
+License:        GPL-3.0-or-later AND MIT AND Apache-2.0 AND Zlib AND BSD-3-Clause AND LGPL-3.0-only AND LGPL-2.1-only AND MPL-2.0
 URL:            https://github.com/nykouu/flamingo-files
 Source0:        %{name}-%{version}.tar.gz
 Source1:        %{name}-%{version}-vendor.tar.xz
-# VGMTrans (zlib) and the libraries it bundles, for flamingo-vgminfo
-Source2:        %{name}-%{version}-vgmtrans.tar.xz
+# VGMTrans (zlib) and the libraries it bundles, mGBA (MPL-2.0) and psflib
+# (MIT), for flamingo-vgminfo and flamingo-vgmplay
+Source2:        %{name}-%{version}-vgm.tar.xz
 
 BuildRequires:  cargo >= 1.88
 BuildRequires:  rust >= 1.88
@@ -89,7 +90,7 @@ CFG
 %build
 export RUSTFLAGS="%{?build_rustflags}"
 cargo build --release --locked --offline -p flamingo-files
-VGMTRANS_SRC=vgmtrans sh packaging/vgminfo.sh
+VGM_SOURCES=vgmsrc sh packaging/vgminfo.sh
 
 %install
 ./install.sh --no-build --prefix %{_prefix} --destdir %{buildroot}
@@ -105,6 +106,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.nykouu.Flam
 %doc README.md
 %{_bindir}/flamingo-files
 %{_prefix}/libexec/flamingo-files/flamingo-vgminfo
+%{_prefix}/libexec/flamingo-files/flamingo-vgmplay
 %{_datadir}/applications/io.github.nykouu.FlamingoFiles.desktop
 %{_datadir}/metainfo/io.github.nykouu.FlamingoFiles.metainfo.xml
 %{_datadir}/xdg-desktop-portal/portals/flamingofiles.portal

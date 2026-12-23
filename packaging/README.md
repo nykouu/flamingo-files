@@ -71,16 +71,19 @@ packaging/ci/install-test.sh out flamingo-files                # install it here
 
 ## Each format
 
-### The Music section's helper: `packaging/vgminfo.sh`
+### The video game music helpers: `packaging/vgminfo.sh`
 
-Every package also builds `flamingo-vgminfo` (`vgminfo/`: VGMTrans's core,
-fetched at the commit `vgminfo/vgmtrans.pin` names) and installs it as
-`PREFIX/libexec/flamingo-files/flamingo-vgminfo`. It needs cmake 3.25+, a
-C++20 compiler and git, and takes a few minutes. The Arch, Debian, Flatpak
-and AppImage builds fetch VGMTrans over the network; the RPM, built
-offline, gets it from a third tarball (`make-sources.sh` writes it with
-`packaging/vgminfo.sh source DIR`). To move the pin, put the new commit in
-`vgmtrans.pin` and check the Music section on a few PSF, SPC and NDS files.
+Every package also builds the helpers in `vgminfo/` and installs them in
+`PREFIX/libexec/flamingo-files/`: `flamingo-vgminfo` (VGMTrans's core, for
+the Info panel's Music section) and `flamingo-vgmplay` (mGBA and psflib,
+playing GSF music for Quick Look). Their sources are fetched at the commits
+`vgminfo/vgmtrans.pin`, `mgba.pin` and `psflib.pin` name. They need cmake
+3.25+, a C++20 compiler and git, and take a few minutes. The Arch, Debian,
+Flatpak and AppImage builds fetch them over the network; the RPM, built
+offline, gets them from a third tarball (`make-sources.sh` writes it with
+`packaging/vgminfo.sh source DIR`). To move a pin, put the new commit in its
+file and check the Music section and Quick Look on a few PSF, SPC, GSF and
+NDS files.
 
 ### From source: `install.sh`
 

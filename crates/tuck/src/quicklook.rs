@@ -304,6 +304,7 @@ impl QuickLook {
             Kind::Gif => self.gif(path),
             Kind::Video => self.media(item, true),
             Kind::Audio => self.media(item, false),
+            Kind::GameMusic => self.game_music(item, path),
             Kind::Pdf => self.pdf(path),
             Kind::Text => self.text(path, item),
             Kind::Markdown => self.markdown(path),
@@ -403,8 +404,48 @@ impl QuickLook {
     // ------------------------------------------------------- video/audio
 
     fn media(&self, item: &FileItem, video: bool) {
-        let file = item.target();
-        let media = gtk::MediaFile::for_file(&file);
+        self.media_of(item, &item.target(), video);
+    }
+
+    /// Video game music GStreamer can't play (PSF and its kin): played into
+    /// a WAV away from the window (tuck_core::vgm::render, a few seconds the
+    /// first time), then like any sound
+    fn game_music(&self, item: &FileItem, path: PathBuf) {
+        let page = placeholder(item, true);
+        if let Some(b) = page.downcast_ref::<gtk::Box>() {
+            b.append(&adw::Spinner::builder().width_request(32).height_request(32).margin_top(12).build());
+        }
+        self.0.content.set_child(Some(&page));
+        let (tx, rx) = async_channel::bounded(1);
+        std::thread::spawn(move || {
+            let _ = tx.send_blocking(tuck_core::vgm::render(&path));
+        });
+        let weak = Rc::downgrade(&self.0);
+        let gen_ = self.0.generation.get();
+        let it = item.clone();
+        glib::MainContext::default().spawn_local(async move {
+            let Ok(wav) = rx.recv().await else { return };
+            let Some(inner) = weak.upgrade() else { return };
+            let ql = QuickLook(inner);
+            if ql.0.generation.get() != gen_ {
+                return;
+            }
+            match wav {
+                Some(wav) => ql.media_of(&it, &gio::File::for_path(wav), false),
+                None => {
+                    let page = placeholder(&it, true);
+                    if let Some(b) = page.downcast_ref::<gtk::Box>() {
+                        b.append(&note("This music couldn't be played."));
+                    }
+                    ql.0.content.set_child(Some(&page));
+                }
+            }
+        });
+    }
+
+    /// `file` played, shown as `item` (its name and icon)
+    fn media_of(&self, item: &FileItem, file: &gio::File, video: bool) {
+        let media = gtk::MediaFile::for_file(file);
         media.set_loop(false);
         let stream: gtk::MediaStream = media.clone().upcast();
         sound_sync(&stream);
@@ -1012,6 +1053,23 @@ pub fn panel_preview(item: &FileItem, ready: impl FnOnce(gtk::Widget, Option<gtk
             b.append(&gtk::Image::builder().gicon(&item.icon()).pixel_size(128).css_classes(["info-icon"]).build());
             b.append(&gtk::MediaControls::new(Some(&stream)));
             ready(b.upcast(), Some(stream));
+        }
+        Kind::GameMusic => {
+            // (played into a WAV first, away from the window: the icon until then)
+            let (tx, rx) = async_channel::bounded(1);
+            std::thread::spawn(move || {
+                let _ = tx.send_blocking(tuck_core::vgm::render(&path));
+            });
+            let icon = item.icon();
+            glib::MainContext::default().spawn_local(async move {
+                let Ok(Some(wav)) = rx.recv().await else { return };
+                let stream: gtk::MediaStream = gtk::MediaFile::for_file(&gio::File::for_path(wav)).upcast();
+                sound_sync(&stream);
+                let b = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).build();
+                b.append(&gtk::Image::builder().gicon(&icon).pixel_size(128).css_classes(["info-icon"]).build());
+                b.append(&gtk::MediaControls::new(Some(&stream)));
+                ready(b.upcast(), Some(stream));
+            });
         }
         _ => return false,
     }
