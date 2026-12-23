@@ -48,6 +48,11 @@ pub fn classify(path: &Path, mime: &str, is_dir: bool) -> Kind {
     if is_dir {
         return Kind::Folder;
     }
+    // (video game music: played where GStreamer's game music decoder can,
+    // else nothing to show yet)
+    if let Some(plays) = crate::vgm::playable(path) {
+        return if plays { Kind::Audio } else { Kind::Unsupported };
+    }
     let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
     let ext = crate::entry::extension_of(&name);
     if PACKAGE_EXTS.contains(&ext.as_str())

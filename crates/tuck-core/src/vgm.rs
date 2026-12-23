@@ -27,28 +27,46 @@ fn ext_of(p: &Path) -> String {
     p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
 }
 
+/// A file the Music section is for (VGMTrans's formats, and NSF and GBS,
+/// whose tags are read here)
 pub fn is_candidate(p: &Path) -> bool {
-    EXTS.contains(&ext_of(p).as_str())
+    let e = ext_of(p);
+    EXTS.contains(&e.as_str()) || matches!(e.as_str(), "nsf" | "gbs")
 }
 
-/// What kind of music file it is, from its first bytes: the system's guess
-/// by name calls a .psf a console font and a .spc a certificate
-pub fn kind(p: &Path) -> Option<&'static str> {
-    if !is_candidate(p) {
+/// Extensions of the formats GStreamer's game music decoder (gst-plugins-bad's
+/// gme, Game Music Emu) plays: NES, Game Boy, Mega Drive, PC Engine, MSX,
+/// Atari and ZX Spectrum music, and SPC (one of EXTS)
+const GME_EXTS: &[&str] = &["nsf", "nsfe", "gbs", "vgm", "gym", "hes", "kss", "sap", "ay"];
+
+/// What a music file is, from its first bytes
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Sniff {
+    /// Its content type (GStreamer's names where shared-mime-info has none)
+    content_type: &'static str,
+    label: &'static str,
+    /// GStreamer plays it (with gst-plugins-bad's gme)
+    gstreamer: bool,
+}
+
+fn sniff(p: &Path) -> Option<Sniff> {
+    let ext = ext_of(p);
+    if !EXTS.contains(&ext.as_str()) && !GME_EXTS.contains(&ext.as_str()) {
         return None;
     }
     let mut head = [0u8; 27];
     let n = std::fs::File::open(p).ok()?.read(&mut head).ok()?;
     let head = &head[..n];
+    let s = |content_type, label, gstreamer| Some(Sniff { content_type, label, gstreamer });
     if head.starts_with(b"SNES-SPC700 Sound File Data") {
-        return Some("SNES music (SPC)");
+        return s("audio/x-spc", "SNES music (SPC)", true);
     }
     if head.starts_with(b"SDAT") {
-        return Some("Nintendo DS sound data");
+        return Some(Sniff { content_type: "", label: "Nintendo DS sound data", gstreamer: false });
     }
     if head.len() >= 4 && &head[..3] == b"PSF" {
         // (the PSF family: its fourth byte names the console)
-        return Some(match head[3] {
+        let label = match head[3] {
             0x01 => "PlayStation music (PSF)",
             0x02 => "PlayStation 2 music (PSF2)",
             0x11 => "Sega Saturn music (SSF)",
@@ -60,9 +78,59 @@ pub fn kind(p: &Path) -> Option<&'static str> {
             0x25 => "Nintendo DS music (NCSF)",
             0x41 => "Capcom QSound music (QSF)",
             _ => "Video game music (PSF)",
-        });
+        };
+        // (shared-mime-info's own types; a library holds no song of its own)
+        let ct = if ext.starts_with("mini") { "audio/x-minipsf" } else if ext.ends_with("lib") { "audio/x-psflib" } else { "audio/x-psf" };
+        return s(ct, label, false);
     }
-    None
+    let magic: &[(&[u8], &str, &str)] = &[
+        (b"NESM\x1a", "audio/x-nsf", "NES music (NSF)"),
+        (b"NSFE", "audio/x-nsf", "NES music (NSFe)"),
+        (b"GBS", "audio/x-gbs", "Game Boy music (GBS)"),
+        (b"Vgm ", "audio/x-vgm", "Video game music (VGM)"),
+        (b"GYMX", "audio/x-gym", "Mega Drive music (GYM)"),
+        (b"HESM", "audio/x-hes", "PC Engine music (HES)"),
+        (b"KSCC", "audio/x-kss", "MSX music (KSS)"),
+        (b"KSSX", "audio/x-kss", "MSX music (KSS)"),
+        (b"SAP\r\n", "audio/x-sap", "Atari music (SAP)"),
+        (b"ZXAYEMUL", "audio/x-ay", "ZX Spectrum music (AY)"),
+    ];
+    magic.iter().find(|m| head.starts_with(m.0)).and_then(|m| s(m.1, m.2, true))
+}
+
+/// What kind of music file it is, from its first bytes: the system's guess
+/// by name calls a .psf a console font and a .spc a certificate
+pub fn kind(p: &Path) -> Option<&'static str> {
+    sniff(p).map(|s| s.label)
+}
+
+/// Its content type, from its first bytes, where the name's guess is wrong
+/// (a music icon, music players to open it with)
+pub fn content_type(p: &Path) -> Option<&'static str> {
+    sniff(p).map(|s| s.content_type).filter(|c| !c.is_empty())
+}
+
+/// A name for the content types `content_type` gives that the system has
+/// none for (where there is no file to read)
+pub fn type_label(content_type: &str) -> Option<&'static str> {
+    Some(match content_type {
+        "audio/x-spc" => "SNES music (SPC)",
+        "audio/x-nsf" => "NES music (NSF)",
+        "audio/x-gbs" => "Game Boy music (GBS)",
+        "audio/x-vgm" => "Video game music (VGM)",
+        "audio/x-gym" => "Mega Drive music (GYM)",
+        "audio/x-hes" => "PC Engine music (HES)",
+        "audio/x-kss" => "MSX music (KSS)",
+        "audio/x-sap" => "Atari music (SAP)",
+        "audio/x-ay" => "ZX Spectrum music (AY)",
+        _ => return None,
+    })
+}
+
+/// Video game music Quick Look can play (GStreamer's gme decoder), and
+/// whether it is music it can't play: None for any other file
+pub fn playable(p: &Path) -> Option<bool> {
+    sniff(p).map(|s| s.gstreamer)
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -78,10 +146,14 @@ pub fn info(p: &Path) -> Option<VgmInfo> {
     let ext = ext_of(p);
     let mut tag = match ext.as_str() {
         "spc" => spc_tag(p),
+        "nsf" | "gbs" => nes_gb_tag(p),
         e if e.contains("sf") => psf_tag(p),
         _ => Tag::default(),
     };
-    let found = std::fs::metadata(p).is_ok_and(|m| m.len() <= MAX_SCAN).then(|| helper().and_then(|h| scan(&h, p))).flatten();
+    // (VGMTrans reads none of NSF and GBS)
+    let found = (EXTS.contains(&ext.as_str()) && std::fs::metadata(p).is_ok_and(|m| m.len() <= MAX_SCAN))
+        .then(|| helper().and_then(|h| scan(&h, p)))
+        .flatten();
     if let Some(f) = &found {
         tag.fill_from(&f.tag);
     }
@@ -97,6 +169,8 @@ pub fn info(p: &Path) -> Option<VgmInfo> {
 
 #[derive(Debug, Default, Clone, PartialEq)]
 struct Tag {
+    /// How many songs the file holds (NSF, GBS)
+    songs: u8,
     title: String,
     game: String,
     artist: String,
@@ -129,6 +203,9 @@ impl Tag {
         }
         if let Some(s) = self.seconds.filter(|s| *s > 0.0) {
             r.push(("Length", length(s)));
+        }
+        if self.songs > 1 {
+            r.push(("Songs", format!("{}", self.songs)));
         }
         for (k, v) in [("Copyright", &self.copyright), ("Ripped By", &self.ripper), ("Comment", &self.comment)] {
             if !v.is_empty() {
@@ -219,6 +296,30 @@ fn parse_psf_tags(body: &[u8]) -> Tag {
         last = Some(key);
     }
     t
+}
+
+/// NSF's and GBS's title, artist and copyright (32 bytes each), and how
+/// many songs they hold
+fn nes_gb_tag(p: &Path) -> Tag {
+    let Ok(mut f) = std::fs::File::open(p) else { return Tag::default() };
+    let mut h = [0u8; 0x70];
+    if f.read_exact(&mut h).is_err() {
+        return Tag::default();
+    }
+    let (songs, at) = if h.starts_with(b"NESM\x1a") {
+        (h[6], 0x0E)
+    } else if h.starts_with(b"GBS") {
+        (h[4], 0x10)
+    } else {
+        return Tag::default();
+    };
+    Tag {
+        title: text(&h[at..at + 32]),
+        artist: text(&h[at + 32..at + 64]),
+        copyright: text(&h[at + 64..at + 96]),
+        songs,
+        ..Tag::default()
+    }
 }
 
 /// SPC's ID666 tag, text or binary (the two layouts differ after the date).
@@ -491,6 +592,21 @@ mod tests {
         std::fs::write(&psf, &p).unwrap();
         assert_eq!(psf_tag(&psf).title, "Song");
         assert_eq!(kind(&psf), Some("PlayStation music (PSF)"));
+        assert_eq!((content_type(&psf), playable(&psf)), (Some("audio/x-minipsf"), Some(false)));
+        assert_eq!((content_type(&spc), playable(&spc)), (Some("audio/x-spc"), Some(true)));
+        // NSF: GStreamer plays it; its tags and songs.
+        let nsf = d.path().join("c.nsf");
+        let mut n = vec![0u8; 0x80];
+        n[..5].copy_from_slice(b"NESM\x1a");
+        n[6] = 12;
+        n[0x0E..0x0E + 11].copy_from_slice(b"Mega Man 2\0");
+        n[0x2E..0x2E + 13].copy_from_slice(b"Takashi Tateishi"[..13].as_ref());
+        std::fs::write(&nsf, &n).unwrap();
+        assert_eq!((kind(&nsf), content_type(&nsf), playable(&nsf)), (Some("NES music (NSF)"), Some("audio/x-nsf"), Some(true)));
+        let rows = info(&nsf).unwrap().rows;
+        assert_eq!(rows, vec![("Title", "Mega Man 2".into()), ("Artist", "Takashi Tatei".into()), ("Songs", "12".into())]);
+        assert_eq!(playable(Path::new("/nonexistent.mp3")), None);
+        assert_eq!(type_label("audio/x-gbs"), Some("Game Boy music (GBS)"));
         assert_eq!(kind(&spc), Some("SNES music (SPC)"));
         // A console font named .psf is not one.
         std::fs::write(d.path().join("f.psf"), [0x36, 0x04, 0, 8]).unwrap();

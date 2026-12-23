@@ -42,7 +42,8 @@ depends = """$auto, libgtk-4-1 (>= 4.16), libadwaita-1-0 (>= 1.6), \
 gvfs, gvfs-backends, gvfs-fuse, udisks2, \
 libgtk-4-media-gstreamer, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-libav, \
 ffmpeg, ffmpegthumbnailer, librsvg2-common, shared-mime-info, desktop-file-utils, xdg-utils"""
-recommends = "git"
+# (gstreamer1.0-plugins-bad: SNES, NES and other game music in Quick Look)
+recommends = "git, gstreamer1.0-plugins-bad"
 suggests = "flatpak, unrar, imagemagick"
 assets = [
     ["target/release/flamingo-files", "usr/bin/", "755"],

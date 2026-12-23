@@ -495,6 +495,11 @@ fn system_file_icon(name: &str, is_dir: bool, path: Option<&Path>) -> gio::Icon 
         return gio::ThemedIcon::from_names(&names).upcast();
     }
     let (ctype, _) = gio::content_type_guess(Some(name), None);
+    // (video game music, which the system's guess calls a font or a
+    // certificate: the music icon)
+    if !ctype.starts_with("audio/") && tuck_core::search::Kind::of(name, false) == tuck_core::search::Kind::Audio {
+        return gio::ThemedIcon::from_names(&["audio-x-generic"]).upcast();
+    }
     gio::content_type_get_icon(&ctype)
 }
 

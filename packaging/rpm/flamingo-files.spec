@@ -59,6 +59,12 @@ Recommends:     /usr/bin/ffmpeg
 # codecs are left out of some of these systems' repositories: they are
 # installed by default where there are any.
 Recommends:     ffmpegthumbnailer
+# SNES, NES and other game music in Quick Look (GStreamer's gme)
+%if 0%{?suse_version}
+Recommends:     gstreamer-plugins-bad
+%else
+Recommends:     gstreamer1-plugins-bad-free-extras
+%endif
 Recommends:     git
 Suggests:       flatpak
 Suggests:       ImageMagick

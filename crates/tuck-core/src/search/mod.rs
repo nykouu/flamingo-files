@@ -109,6 +109,12 @@ impl Kind {
             | "raw" | "cr2" | "cr3" | "nef" | "arw" | "dng" | "orf" | "rw2" | "jxl" | "xcf" | "psd" | "kra" => Kind::Image,
             "mp4" | "mkv" | "webm" | "mov" | "avi" | "m4v" | "wmv" | "flv" | "mpg" | "mpeg" | "3gp" | "ogv" | "m2ts" => Kind::Video,
             "mp3" | "flac" | "ogg" | "oga" | "opus" | "wav" | "m4a" | "aac" | "wma" | "aiff" | "aif" | "mid" | "midi" => Kind::Audio,
+            // (video game music: the PSF family, SPC, NSF and the others
+            // GStreamer's game music decoder plays, by name; a .psf can also
+            // be a console font, rarely met outside the system's folders)
+            "psf" | "minipsf" | "psf2" | "minipsf2" | "ssf" | "minissf" | "dsf" | "minidsf" | "gsf" | "minigsf" | "2sf" | "mini2sf"
+            | "usf" | "miniusf" | "snsf" | "minisnsf" | "ncsf" | "minincsf" | "qsf" | "miniqsf" | "spc" | "nsf" | "nsfe" | "gbs"
+            | "vgm" | "vgz" | "gym" | "hes" | "kss" | "sap" | "ay" => Kind::Audio,
             "pdf" => Kind::Pdf,
             "doc" | "docx" | "odt" | "rtf" | "pages" | "epub" | "mobi" | "tex" | "wpd" => Kind::Document,
             "xls" | "xlsx" | "ods" | "csv" | "tsv" | "numbers" => Kind::Spreadsheet,

@@ -19,6 +19,7 @@ optdepends=('git: git status in folders'
             'flatpak: installing .flatpakref files'
             'unrar: password-protected RAR archives'
             'imagemagick: Convert Images'
+            'gst-plugins-bad: SNES, NES and other game music in Quick Look'
             'gvfs-gphoto2: cameras'
             'gvfs-afc: iPhone and iPad')
 options=('!lto' '!debug')

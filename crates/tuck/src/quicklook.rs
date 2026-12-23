@@ -433,7 +433,13 @@ impl QuickLook {
             }
             let page = placeholder(&it, true);
             if let Some(b) = page.downcast_ref::<gtk::Box>() {
-                b.append(&note("This can't be played here. Installing the GStreamer plugins for this format (for example gstreamer1.0-libav) usually fixes it."));
+                // (video game music: GStreamer's game music decoder, in gst-plugins-bad)
+                let game = it.path().is_some_and(|p| tuck_core::vgm::playable(&p) == Some(true));
+                b.append(&note(if game {
+                    "This can't be played here. Installing GStreamer's “bad” plugins (gst-plugins-bad, or gstreamer1.0-plugins-bad), which play SNES, NES and other game music, usually fixes it."
+                } else {
+                    "This can't be played here. Installing the GStreamer plugins for this format (for example gstreamer1.0-libav) usually fixes it."
+                }));
             }
             ql.0.content.set_child(Some(&page));
         });

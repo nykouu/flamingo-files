@@ -373,7 +373,14 @@ fn guess_content_type(name: &str, is_dir: bool) -> String {
 /// A .otf is an OpenType font or an OpenDocument formula template, and
 /// shared-mime-info's guess by name says the template (and offers
 /// LibreOffice Math): its first bytes tell them apart (a template is a zip)
+///
+/// Video game music too: shared-mime-info calls a .psf a console font and
+/// a .spc a certificate, so it gets a document's icon and no player; its
+/// first bytes say what it is (an audio type: the music icon)
 fn font_or_template(name: &str, ct: String, path: Option<&std::path::Path>) -> String {
+    if let Some(music) = path.and_then(tuck_core::vgm::content_type) {
+        return music.into();
+    }
     if ct == "application/vnd.oasis.opendocument.formula-template"
         && name.to_ascii_lowercase().ends_with(".otf")
         && path.is_some_and(tuck_core::fonts::looks_like_font)
@@ -390,7 +397,7 @@ fn font_or_template(name: &str, ct: String, path: Option<&std::path::Path>) -> S
 /// console font or game music, a .spc a certificate or SNES music.
 fn describe_named(name: &str, content_type: &str, path: Option<&std::path::Path>) -> String {
     let lower = name.to_lowercase();
-    if let Some(k) = path.and_then(tuck_core::vgm::kind) {
+    if let Some(k) = path.and_then(tuck_core::vgm::kind).or_else(|| tuck_core::vgm::type_label(content_type)) {
         return k.into();
     }
     if lower.ends_with(".obj") {
