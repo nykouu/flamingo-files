@@ -152,11 +152,6 @@ mod tests {
     }
 }
 
-pub fn page_count(path: &Path) -> Option<i32> {
-    let uri = tuck_core::thumbs::uri_for(path);
-    poppler::Document::from_file(&uri, None).ok().map(|d| d.n_pages())
-}
-
 /// Render page `index` so its longer side is `max_px`.
 pub fn render(path: &Path, index: i32, max_px: u32) -> Option<Page> {
     let uri = tuck_core::thumbs::uri_for(path);
@@ -166,7 +161,20 @@ pub fn render(path: &Path, index: i32, max_px: u32) -> Option<Page> {
     if w <= 0.0 || h <= 0.0 {
         return None;
     }
-    let scale = max_px as f64 / w.max(h);
+    draw(&page, max_px as f64 / w.max(h))
+}
+
+/// Render `page` `width` pixels wide
+pub fn render_page(page: &poppler::Page, width: u32) -> Option<Page> {
+    let (w, h) = page.size();
+    if w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    draw(page, width as f64 / w)
+}
+
+fn draw(page: &poppler::Page, scale: f64) -> Option<Page> {
+    let (w, h) = page.size();
     let (pw, ph) = ((w * scale).ceil() as i32, (h * scale).ceil() as i32);
     let mut surface = cairo::ImageSurface::create(cairo::Format::ARgb32, pw, ph).ok()?;
     {

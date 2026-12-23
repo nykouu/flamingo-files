@@ -22,6 +22,10 @@ pub enum Kind {
     /// in the app twice at once)
     Rendered,
     Pdf,
+    /// E-books (EPUB, Kindle, FictionBook): their text (`reader::text`)
+    Book,
+    /// Comics (CBZ, CBR, CB7): their pages (`reader::comic`)
+    Comic,
     Markdown,
     Text,
     Archive,
@@ -77,6 +81,12 @@ pub fn classify(path: &Path, mime: &str, is_dir: bool) -> Kind {
         || mime == "application/x-ms-dos-executable"
     {
         return Kind::Package;
+    }
+    if crate::reader::is_book(path) {
+        return Kind::Book;
+    }
+    if crate::reader::is_comic(path) {
+        return Kind::Comic;
     }
     if crate::model3d::is_model(path, mime) {
         return Kind::Model;
@@ -341,6 +351,8 @@ mod tests {
         assert_eq!(classify(&p.join("a.gif"), "image/gif", false), Kind::Gif);
         assert_eq!(classify(&p.join("a.mp4"), "video/mp4", false), Kind::Video);
         assert_eq!(classify(&p.join("a.pdf"), "application/pdf", false), Kind::Pdf);
+        assert_eq!(classify(&p.join("a.epub"), "application/epub+zip", false), Kind::Book);
+        assert_eq!(classify(&p.join("a.CBZ"), "application/vnd.comicbook+zip", false), Kind::Comic);
         assert_eq!(classify(&p.join("tool.AppImage"), "application/vnd.appimage", false), Kind::Package);
         assert_eq!(classify(&p.join("setup.exe"), "application/x-msdownload", false), Kind::Package);
         assert_eq!(classify(&p.join("Inter.ttf"), "font/ttf", false), Kind::Font);

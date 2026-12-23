@@ -305,7 +305,9 @@ fn step_once(app: &adw::Application, s: &str) {
             None
         }
         let dialog = win.clone().and_downcast::<adw::ApplicationWindow>().and_then(|w| w.visible_dialog());
-        let root: Option<gtk::Widget> = dialog.map(|d| d.upcast()).or_else(|| win.clone().map(|w| w.upcast()));
+        // (Quick Look's, when it is open)
+        let ql = win.as_ref().and_then(crate::window::Window::find).and_then(|x| x.quicklook_window()).filter(|q| q.is_visible());
+        let root: Option<gtk::Widget> = ql.map(|q| q.upcast()).or_else(|| dialog.map(|d| d.upcast())).or_else(|| win.clone().map(|w| w.upcast()));
         if let (Some(r), Ok(px)) = (root, px.parse::<f64>())
             && let Some(sc) = first_scroller(&r) {
                 sc.vadjustment().set_value(px);

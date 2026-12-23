@@ -18,6 +18,7 @@ mod launcher;
 mod notify;
 mod menus;
 mod ops_ui;
+mod pages;
 mod pdf;
 mod picker;
 mod portal;

@@ -47,12 +47,12 @@ fn series(name: Option<String>, number: Option<String>) -> Option<String> {
 
 // ----------------------------------------------------------------- EPUB
 
-type Zip = zip::ZipArchive<std::fs::File>;
+pub(crate) type Zip = zip::ZipArchive<std::fs::File>;
 
 /// Reads one file out of a comic's archive by its name
 type ReadEntry = Box<dyn Fn(&str) -> Option<Vec<u8>>>;
 
-fn zip_bytes(z: &mut Zip, name: &str, max: u64) -> Option<Vec<u8>> {
+pub(crate) fn zip_bytes(z: &mut Zip, name: &str, max: u64) -> Option<Vec<u8>> {
     let mut e = z.by_name(name).ok()?;
     let mut b = Vec::new();
     (&mut e).take(max).read_to_end(&mut b).ok()?;
@@ -61,7 +61,7 @@ fn zip_bytes(z: &mut Zip, name: &str, max: u64) -> Option<Vec<u8>> {
 
 /// A path inside the zip, relative to `base` (the OPF's folder), with
 /// "../" and percent-escapes resolved
-fn join(base: &str, href: &str) -> String {
+pub(crate) fn join(base: &str, href: &str) -> String {
     let href = href.split('#').next().unwrap_or(href);
     let decoded = percent_decode(href);
     let mut parts: Vec<&str> = if base.is_empty() { Vec::new() } else { base.split('/').collect() };
@@ -312,11 +312,11 @@ fn fb2(p: &Path) -> Option<Book> {
 
 // --------------------------------------------------------------- comics
 
-const PAGE_EXTS: &[&str] = &["jpg", "jpeg", "png", "webp", "gif", "bmp", "avif", "jxl"];
+pub(crate) const PAGE_EXTS: &[&str] = &["jpg", "jpeg", "png", "webp", "gif", "bmp", "avif", "jxl"];
 
 /// Pages in reading order: names compared with their numbers as numbers
 /// ("page 2" before "page 10")
-fn natural(a: &str, b: &str) -> std::cmp::Ordering {
+pub(crate) fn natural(a: &str, b: &str) -> std::cmp::Ordering {
     let key = |s: &str| -> Vec<(String, u64)> {
         let mut out = Vec::new();
         let mut text = String::new();

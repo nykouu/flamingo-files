@@ -305,7 +305,9 @@ impl QuickLook {
             Kind::Video => self.media(item, true),
             Kind::Audio => self.media(item, false),
             Kind::Rendered => self.rendered(item, path),
-            Kind::Pdf => self.pdf(path),
+            Kind::Pdf => self.pdf(path, item),
+            Kind::Comic => self.pages(crate::pages::comic(path), "Page", item),
+            Kind::Book => self.book(path, item),
             Kind::Text => self.text(path, item),
             Kind::Markdown => self.markdown(path),
             Kind::Archive => self.archive(path),
@@ -499,50 +501,46 @@ impl QuickLook {
 
     // --------------------------------------------------------------- pdf
 
-    fn pdf(&self, path: PathBuf) {
-        const MAX_PAGES: i32 = 12;
-        let scroll = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
-        let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).margin_top(18).margin_bottom(18).margin_start(18).margin_end(18).build();
-        scroll.set_child(Some(&col));
-        let shown = Rc::new(Cell::new(false));
-        // Pages arrive one by one; the first replaces the placeholder.
-        let (tx, rx) = async_channel::unbounded::<(i32, i32, crate::pdf::Page)>();
-        let p = path.clone();
-        std::thread::spawn(move || {
-            let n = crate::pdf::page_count(&p).unwrap_or(0);
-            for i in 0..n.min(MAX_PAGES) {
-                match crate::pdf::render(&p, i, 1400) {
-                    Some(page) => {
-                        if tx.send_blocking((i, n, page)).is_err() {
-                            return;
-                        }
-                    }
-                    None => return,
-                }
-            }
-        });
-        let weak = Rc::downgrade(&self.0);
+    fn pdf(&self, path: PathBuf, item: &FileItem) {
+        self.pages(crate::pages::pdf(path), "Page", item);
+    }
+
+    /// A PDF's or a comic's pages, all of them, drawn as they come into
+    /// view (crate::pages)
+    fn pages(&self, open: crate::pages::Opener, label: &'static str, item: &FileItem) {
         let gen_ = self.0.generation.get();
-        glib::MainContext::default().spawn_local(async move {
-            while let Ok((i, n, page)) = rx.recv().await {
-                let Some(inner) = weak.upgrade() else { return };
-                let ql = QuickLook(inner);
-                if ql.0.generation.get() != gen_ {
-                    return;
+        let (w1, w2, w3) = (Rc::downgrade(&self.0), Rc::downgrade(&self.0), Rc::downgrade(&self.0));
+        let it = item.clone();
+        crate::pages::view(
+            open,
+            label,
+            move |widget| {
+                if let Some(inner) = w1.upgrade() {
+                    inner.content.set_child(Some(&widget));
                 }
-                let pic = gtk::Picture::for_paintable(&page.texture());
-                pic.set_can_shrink(true);
-                pic.set_content_fit(gtk::ContentFit::Contain);
-                pic.add_css_class("pdf-page");
-                pic.update_property(&[gtk::accessible::Property::Label(&format!("Page {} of {n}", i + 1))]);
-                col.append(&pic);
-                if !shown.get() {
-                    shown.set(true);
-                    ql.0.content.set_child(Some(&scroll));
+            },
+            move || {
+                if let Some(inner) = w2.upgrade() {
+                    inner.content.set_child(Some(&placeholder(&it, true)));
                 }
-                if i + 1 == MAX_PAGES.min(n) && n > MAX_PAGES {
-                    col.append(&note(&format!("Showing the first {MAX_PAGES} of {n} pages. Open the document to see the rest.")));
+            },
+            move || w3.upgrade().is_some_and(|inner| inner.generation.get() == gen_),
+        );
+    }
+
+    // -------------------------------------------------------------- book
+
+    /// An e-book's text from its start (tuck_core::reader::text)
+    fn book(&self, path: PathBuf, item: &FileItem) {
+        let it = item.clone();
+        background(self, move || tuck_core::reader::text(&path), move |ql, res| match res {
+            Ok(book) => ql.0.content.set_child(Some(&crate::pages::book_view(book))),
+            Err(why) => {
+                let page = placeholder(&it, true);
+                if let Some(b) = page.downcast_ref::<gtk::Box>() {
+                    b.append(&note(crate::pages::why(why)));
                 }
+                ql.0.content.set_child(Some(&page));
             }
         });
     }
@@ -992,6 +990,8 @@ pub fn panel_preview(item: &FileItem, ready: impl FnOnce(gtk::Widget, Option<gtk
             Box::new(ready),
         ),
         Kind::Gif => later(Box::new(move || gif_frames(&path).filter(|f| !f.is_empty()).map(PanelLoad::Frames)), Box::new(ready)),
+        // (a book's or a comic's cover)
+        Kind::Book | Kind::Comic => later(Box::new(move || crate::pages::cover(&path).map(PanelLoad::Page)), Box::new(ready)),
         Kind::Font => later(Box::new(move || tuck_core::fonts::faces(&path).map(|f| PanelLoad::Font(path, f))), Box::new(ready)),
         Kind::Model if crate::addons_ui::enabled(tuck_core::addons::MODEL_VIEWER) => later(
             Box::new(move || tuck_core::model3d::load(&path).ok().map(|m| PanelLoad::Model(tuck_core::model3d::Prepared::new(m)))),

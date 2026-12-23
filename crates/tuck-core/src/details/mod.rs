@@ -4,7 +4,7 @@
 //! Each reader looks at the file's own bytes (no program is run), and
 //! gives one titled section of rows.
 
-mod ebook;
+pub(crate) mod ebook;
 mod layers;
 mod office;
 mod subtitles;
@@ -39,7 +39,7 @@ impl Section {
     }
 }
 
-fn ext_of(p: &Path) -> String {
+pub(crate) fn ext_of(p: &Path) -> String {
     p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
 }
 
@@ -75,7 +75,7 @@ pub fn cover(p: &Path) -> Option<Vec<u8>> {
 /// An XML file's text as UTF-8, for roxmltree (which reads nothing else):
 /// decoded by its byte-order mark or its declaration's encoding (FB2s are
 /// often Windows-1251), the declaration then left out
-fn xml_text(b: &[u8]) -> String {
+pub(crate) fn xml_text(b: &[u8]) -> String {
     let text = if let Some((enc, mark)) = encoding_rs::Encoding::for_bom(b) {
         enc.decode_without_bom_handling(&b[mark..]).0
     } else {

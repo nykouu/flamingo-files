@@ -388,6 +388,18 @@ image.thumbnail {
   padding: 8px 16px;
 }
 
+/* "Page 3 of 120" over a PDF's or a comic's pages */
+.page-counter {
+  border-radius: 9999px;
+  padding: 4px 12px;
+  margin: 12px;
+}
+
+/* a book's text in Quick Look */
+.ql-book {
+  background: none;
+}
+
 /* -------------------------------------------------------------- search */
 
 .search-bar {

@@ -52,7 +52,7 @@ Flamingo Files keeps Tuck's features and changes how it looks and fits in:
 - Filters for kind, date and size, or type them: `kind:pdf`, `modified:week`, `size:>10mb`, `tag:work`
 
 **Preview without opening**
-- Press **Space** for Quick Look: images, video, audio, PDFs, code with syntax colours, Markdown, archive contents and 3D models
+- Press **Space** for Quick Look: images, video, audio, PDFs and comics (CBZ, CBR, CB7) page by page, all their pages, drawn as you scroll, e-books' text (EPUB, Kindle MOBI and AZW3, FictionBook) with their headings and pictures, code with syntax colours, Markdown, archive contents and 3D models
 - Arrow keys move to the next file while the preview stays open
 
 **Archives and apps**
