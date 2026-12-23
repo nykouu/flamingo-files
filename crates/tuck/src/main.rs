@@ -130,7 +130,7 @@ fn main() -> glib::ExitCode {
         return midirender::run(&args[2], &args[3]);
     }
     // (before GTK starts and before any thread)
-    hwaccel::nvidia_no_mipmaps();
+    hwaccel::nvidia_renderer();
     // Settings from Tuck, which Flamingo Files was forked from.
     tuck_core::paths::migrate_old_name();
     // `--search-provider`: files in the desktop's search (started by D-Bus),

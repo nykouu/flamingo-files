@@ -39,9 +39,21 @@ pub fn apply(on: bool) {
 /// to make no mipmaps (GSK_GPU_DISABLE=mipmap): a picture shown at under
 /// half its size is filtered without them, which only shows on fine
 /// detail. Called first thing in main, before GTK starts and any thread.
-pub fn nvidia_no_mipmaps() {
+///
+/// It crashed again in the same renderer for other videos: GTK uploads a
+/// software-decoded frame through a mapped staging image, and the driver
+/// crashed mapping its memory (gsk_vulkan_image_new_for_upload →
+/// gsk_vulkan_direct_allocator_alloc → vkMapMemory → libnvidia-glcore,
+/// 2026-12-23). So with NVIDIA's driver GTK draws with OpenGL
+/// (GSK_RENDERER=gl), as it did before 4.16, unless GSK_RENDERER says
+/// otherwise; the mipmaps stay off for whoever asks for Vulkan anyway.
+pub fn nvidia_renderer() {
     if !std::path::Path::new("/sys/module/nvidia").exists() {
         return;
+    }
+    if std::env::var_os("GSK_RENDERER").is_none_or(|v| v.is_empty()) {
+        // SAFETY: called first thing in main, with no other thread running.
+        unsafe { std::env::set_var("GSK_RENDERER", "gl") };
     }
     let v = match std::env::var("GSK_GPU_DISABLE") {
         Ok(v) if v.split([',', ':', ' ']).any(|k| k == "mipmap" || k == "all") => return,
