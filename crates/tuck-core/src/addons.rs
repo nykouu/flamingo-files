@@ -28,7 +28,7 @@ pub const ALL: &[Addon] = &[
     Addon {
         id: IMAGE_CONVERTER,
         name: "Image Converter",
-        summary: "Convert and compress images, or every image in a folder, to WebP, AVIF, JPEG or PNG. Right-click → Convert Images…",
+        summary: "Convert and compress images, or every image in a folder, to WebP, AVIF, JPEG XL, HEIC, JPEG, PNG, TIFF, GIF, BMP or an icon. Right-click → Convert Images…",
         // (ImageMagick reads more formats; FFmpeg, there for video and audio, does too)
         needs: &[&["magick", "convert", "ffmpeg"]],
         install_hint: "Install ImageMagick (the “imagemagick” package) or FFmpeg (“ffmpeg”).",
@@ -37,7 +37,7 @@ pub const ALL: &[Addon] = &[
     Addon {
         id: VIDEO_COMPRESSOR,
         name: "Video Converter",
-        summary: "Convert videos to MP4 (H.264 or H.265), WebM (VP9 or AV1), MKV, MOV or GIF, and shrink them with simple presets. Right-click → Convert Video…",
+        summary: "Convert videos to MP4, MKV, WebM, MOV, AVI, MPEG-TS, Ogg, GIF, animated WebP or animated PNG, editing codecs included, and shrink them with simple presets. Right-click → Convert Video…",
         needs: &[&["ffmpeg"]],
         install_hint: "Install FFmpeg (the “ffmpeg” package).",
         default_on: false,
@@ -45,7 +45,7 @@ pub const ALL: &[Addon] = &[
     Addon {
         id: AUDIO_CONVERTER,
         name: "Audio Converter",
-        summary: "Convert music to MP3, M4A (AAC or Apple Lossless), FLAC, Opus or WAV, keeping tags and cover art. Right-click → Convert Audio…",
+        summary: "Convert music to MP3, M4A (AAC or Apple Lossless), FLAC, Opus, Ogg Vorbis, WAV, AIFF, WavPack, WMA or AC-3, keeping tags and cover art. Right-click → Convert Audio…",
         needs: &[&["ffmpeg"]],
         install_hint: "Install FFmpeg (the “ffmpeg” package).",
         default_on: false,

@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
-use tuck_core::{format, git, meta, rom};
+use tuck_core::{format, git, meta, rom, vgm};
 
 use crate::item::{ATTRS, FileItem};
 
@@ -30,6 +30,8 @@ pub struct Inner {
     rom_task: RefCell<Option<glib::JoinHandle<()>>>,
     media_box: gtk::Box,
     media_task: RefCell<Option<glib::JoinHandle<()>>>,
+    vgm_box: gtk::Box,
+    vgm_task: RefCell<Option<glib::JoinHandle<()>>>,
     /// Rating, tags and comment of the shown file.
     meta_box: gtk::Box,
     git_task: RefCell<Option<glib::JoinHandle<()>>>,
@@ -94,6 +96,8 @@ impl InfoPanel {
         b.append(&rom_box);
         let media_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).visible(false).build();
         b.append(&media_box);
+        let vgm_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).visible(false).build();
+        b.append(&vgm_box);
         let meta_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).css_classes(["info-meta"]).build();
         b.append(&meta_box);
         // (its content at its natural height, scrolled when taller than the
@@ -119,6 +123,8 @@ impl InfoPanel {
             rom_task: RefCell::new(None),
             media_box,
             media_task: RefCell::new(None),
+            vgm_box,
+            vgm_task: RefCell::new(None),
             meta_box,
             git_task: RefCell::new(None),
             task: RefCell::new(None),
@@ -194,6 +200,9 @@ impl InfoPanel {
         if let Some(t) = self.0.media_task.borrow_mut().take() {
             t.abort();
         }
+        if let Some(t) = self.0.vgm_task.borrow_mut().take() {
+            t.abort();
+        }
         self.clear_rows();
         while let Some(c) = self.0.meta_box.first_child() {
             self.0.meta_box.remove(&c);
@@ -217,6 +226,10 @@ impl InfoPanel {
             _ => None,
         });
         self.show_media(match selection {
+            [one] if !one.is_dir() => one.path(),
+            _ => None,
+        });
+        self.show_vgm(match selection {
             [one] if !one.is_dir() => one.path(),
             _ => None,
         });
@@ -363,6 +376,40 @@ impl InfoPanel {
             b.set_visible(true);
         });
         *self.0.rom_task.borrow_mut() = Some(task);
+    }
+
+    /// Video game music (PSF, SPC, NDS, GBA…): its tags, and what VGMTrans
+    /// finds in it (tuck_core::vgm: its sound driver, sequences,
+    /// instruments, samples, songs), under "Music".
+    fn show_vgm(&self, path: Option<PathBuf>) {
+        let b = &self.0.vgm_box;
+        let path = path.filter(|p| vgm::is_candidate(p));
+        if path.is_none() || b.widget_name() != path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default() {
+            // (the same file again keeps what is there until it is read)
+            while let Some(c) = b.first_child() {
+                b.remove(&c);
+            }
+            b.set_visible(false);
+        }
+        let Some(path) = path else { return };
+        b.set_widget_name(&path.to_string_lossy());
+        let weak = Rc::downgrade(&self.0);
+        let task = glib::MainContext::default().spawn_local(async move {
+            let Ok(Some(info)) = gio::spawn_blocking(move || vgm::info(&path)).await else { return };
+            let Some(inner) = weak.upgrade() else { return };
+            let b = &inner.vgm_box;
+            while let Some(c) = b.first_child() {
+                b.remove(&c);
+            }
+            b.append(&gtk::Label::builder().label("Music").xalign(0.0).css_classes(["info-heading"]).margin_top(14).build());
+            let grid = gtk::Grid::builder().row_spacing(10).column_spacing(16).css_classes(["info-grid"]).build();
+            for (k, v) in &info.rows {
+                Self::grid_row(&grid, k, v);
+            }
+            b.append(&grid);
+            b.set_visible(true);
+        });
+        *self.0.vgm_task.borrow_mut() = Some(task);
     }
 
     /// A picture's resolution; a video's (or an animated GIF's), its frame

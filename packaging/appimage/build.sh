@@ -20,6 +20,7 @@ WORK="$ROOT/target/appimage-work"
 QS_REV=1a5594c7f47ec5cb46ce70f6e11b5c5781f17f5f
 
 (cd "$ROOT" && cargo build --release --locked -p flamingo-files)
+sh "$ROOT/packaging/vgminfo.sh"
 "$ROOT/install.sh" --no-build --prefix /usr
 
 rm -rf "$WORK"
@@ -37,7 +38,8 @@ export ICON=/usr/share/icons/hicolor/256x256/apps/io.github.nykouu.FlamingoFiles
 export DESKTOP=/usr/share/applications/io.github.nykouu.FlamingoFiles.desktop
 export OUTPATH="$OUT"
 export OUTNAME="Flamingo-Files-$VERSION-$ARCH.AppImage"
-./quick-sharun /usr/bin/flamingo-files
+# (with flamingo-vgminfo beside it: crates/tuck-core/src/vgm.rs looks there)
+./quick-sharun /usr/bin/flamingo-files /usr/libexec/flamingo-files/flamingo-vgminfo
 ./quick-sharun --make-appimage
 # Starts it under a virtual display and fails the build if it crashes.
 ./quick-sharun --test "$OUT/$OUTNAME"

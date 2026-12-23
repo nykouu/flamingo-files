@@ -46,6 +46,8 @@ recommends = "git"
 suggests = "flatpak, unrar, imagemagick"
 assets = [
     ["target/release/flamingo-files", "usr/bin/", "755"],
+    # (packaging/vgminfo.sh: the Info panel's Music section)
+    ["../../target/vgminfo/flamingo-vgminfo", "usr/libexec/flamingo-files/", "755"],
     ["../../data/desktop/io.github.nykouu.FlamingoFiles.desktop", "usr/share/applications/", "644"],
     ["../../data/desktop/io.github.nykouu.FlamingoFiles.metainfo.xml", "usr/share/metainfo/", "644"],
     ["../../data/portal/flamingofiles.portal", "usr/share/xdg-desktop-portal/portals/", "644"],

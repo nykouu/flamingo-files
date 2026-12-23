@@ -7,14 +7,18 @@ Release:        1%{?dist}
 Summary:        Fast, friendly file manager
 # Flamingo Files is GPL-3.0-or-later; bundled icons are MIT (Tabler) and Apache-2.0
 # (Material Symbols); vendored Rust crates are MIT/Apache-2.0/BSD/Zlib/Unicode.
-License:        GPL-3.0-or-later AND MIT AND Apache-2.0
+License:        GPL-3.0-or-later AND MIT AND Apache-2.0 AND Zlib AND BSD-3-Clause AND LGPL-3.0-only
 URL:            https://github.com/nykouu/flamingo-files
 Source0:        %{name}-%{version}.tar.gz
 Source1:        %{name}-%{version}-vendor.tar.xz
+# VGMTrans (zlib) and the libraries it bundles, for flamingo-vgminfo
+Source2:        %{name}-%{version}-vgmtrans.tar.xz
 
 BuildRequires:  cargo >= 1.88
 BuildRequires:  rust >= 1.88
 BuildRequires:  gcc
+BuildRequires:  gcc-c++
+BuildRequires:  cmake >= 3.25
 BuildRequires:  pkgconfig(gtk4) >= 4.16
 BuildRequires:  pkgconfig(libadwaita-1) >= 1.6
 BuildRequires:  pkgconfig(gtksourceview-5)
@@ -66,7 +70,7 @@ double-click archive extraction, built-in app installation, tags and
 service menus shared with Dolphin, git status and a built-in terminal.
 
 %prep
-%autosetup -n %{name}-%{version} -a 1
+%autosetup -n %{name}-%{version} -a 1 -a 2
 mkdir -p .cargo
 cat > .cargo/config.toml <<'CFG'
 [source.crates-io]
@@ -79,6 +83,7 @@ CFG
 %build
 export RUSTFLAGS="%{?build_rustflags}"
 cargo build --release --locked --offline -p flamingo-files
+VGMTRANS_SRC=vgmtrans sh packaging/vgminfo.sh
 
 %install
 ./install.sh --no-build --prefix %{_prefix} --destdir %{buildroot}
@@ -93,6 +98,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.nykouu.Flam
 %license LICENSE LICENSES/*
 %doc README.md
 %{_bindir}/flamingo-files
+%{_prefix}/libexec/flamingo-files/flamingo-vgminfo
 %{_datadir}/applications/io.github.nykouu.FlamingoFiles.desktop
 %{_datadir}/metainfo/io.github.nykouu.FlamingoFiles.metainfo.xml
 %{_datadir}/xdg-desktop-portal/portals/flamingofiles.portal

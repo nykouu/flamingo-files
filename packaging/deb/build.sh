@@ -10,7 +10,7 @@ cd "$ROOT"
 if [ "${1:-}" = deps ]; then
     export DEBIAN_FRONTEND=noninteractive
     apt-get update
-    apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config dpkg-dev \
+    apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config dpkg-dev cmake ninja-build \
         libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev libpoppler-glib-dev libarchive-dev libvte-2.91-gtk4-dev \
         libgstreamer1.0-dev
     exit 0
@@ -21,6 +21,8 @@ if ! command -v cargo >/dev/null; then
     . "$HOME/.cargo/env"
 fi
 command -v cargo-deb >/dev/null || cargo install --locked cargo-deb
+# (flamingo-vgminfo, one of the package's files)
+sh packaging/vgminfo.sh
 cargo deb --locked -p flamingo-files
 dpkg-deb -I target/debian/*.deb
 mkdir -p "$OUT"

@@ -71,6 +71,17 @@ packaging/ci/install-test.sh out flamingo-files                # install it here
 
 ## Each format
 
+### The Music section's helper: `packaging/vgminfo.sh`
+
+Every package also builds `flamingo-vgminfo` (`vgminfo/`: VGMTrans's core,
+fetched at the commit `vgminfo/vgmtrans.pin` names) and installs it as
+`PREFIX/libexec/flamingo-files/flamingo-vgminfo`. It needs cmake 3.25+, a
+C++20 compiler and git, and takes a few minutes. The Arch, Debian, Flatpak
+and AppImage builds fetch VGMTrans over the network; the RPM, built
+offline, gets it from a third tarball (`make-sources.sh` writes it with
+`packaging/vgminfo.sh source DIR`). To move the pin, put the new commit in
+`vgmtrans.pin` and check the Music section on a few PSF, SPC and NDS files.
+
 ### From source: `install.sh`
 
 ```bash

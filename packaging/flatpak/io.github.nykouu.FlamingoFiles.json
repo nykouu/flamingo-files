@@ -102,6 +102,7 @@
       },
       "build-commands": [
         "cargo build --release --locked -p flamingo-files",
+        "sh packaging/vgminfo.sh",
         "./install.sh --no-build --prefix /app"
       ],
       "sources": [

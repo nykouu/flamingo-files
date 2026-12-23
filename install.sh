@@ -9,6 +9,9 @@
 #
 # Options: --prefix DIR (default /usr/local, or ~/.local with --user),
 #          --destdir DIR (stage into DIR, for packaging), --no-build.
+# The Info panel's Music section (video game music: PSF, SPC, NDS…) uses
+# flamingo-vgminfo, built with packaging/vgminfo.sh (cmake, a C++ compiler):
+# a build builds it too when they are there, and it is installed when built.
 set -eu
 
 APP_ID=io.github.nykouu.FlamingoFiles
@@ -60,7 +63,7 @@ if [ "$UNINSTALL" = 1 ]; then
         [ -n "$f" ] && rm -f "$DESTDIR$f"
     done < "$MANIFEST"
     rm -f "$MANIFEST"
-    rmdir "$SHARE/flamingo-files" "$SHARE/doc/flamingo-files" "$SHARE/licenses/flamingo-files" 2>/dev/null || true
+    rmdir "$SHARE/flamingo-files" "$SHARE/doc/flamingo-files" "$SHARE/licenses/flamingo-files" "$ROOT/libexec/flamingo-files" 2>/dev/null || true
     refresh_caches
     say "Flamingo Files was removed from $PREFIX."
     say "Your settings are kept in ~/.config/flamingo-files; delete that folder too if you like."
@@ -82,6 +85,14 @@ if [ "$BUILD" = 1 ]; then
     else
         say "Building Flamingo Files (release)…"
         (cd "$HERE" && cargo build --release --locked)
+        if [ ! -x "$HERE/target/vgminfo/flamingo-vgminfo" ]; then
+            if command -v cmake >/dev/null 2>&1 && command -v c++ >/dev/null 2>&1 && command -v git >/dev/null 2>&1; then
+                say "Building flamingo-vgminfo (video game music details)…"
+                sh "$HERE/packaging/vgminfo.sh" || say "flamingo-vgminfo could not be built: the Music section will show tags only."
+            else
+                say "Skipping flamingo-vgminfo (needs cmake, a C++ compiler and git): the Music section will show tags only."
+            fi
+        fi
     fi
 fi
 [ -x "$HERE/target/release/flamingo-files" ] || die "target/release/flamingo-files is missing; build with: cargo build --release"
@@ -94,6 +105,10 @@ ${3#"$DESTDIR"}"
 }
 
 put 0755 "$HERE/target/release/flamingo-files" "$BIN/flamingo-files"
+# (video game music details: crates/tuck-core/src/vgm.rs looks for it there)
+if [ -x "$HERE/target/vgminfo/flamingo-vgminfo" ]; then
+    put 0755 "$HERE/target/vgminfo/flamingo-vgminfo" "$ROOT/libexec/flamingo-files/flamingo-vgminfo"
+fi
 put 0644 "$HERE/data/desktop/$APP_ID.desktop" "$SHARE/applications/$APP_ID.desktop"
 if [ "$PREFIX" != /usr ]; then
     # Outside /usr the bin folder may not be on PATH, and GIO hides apps whose

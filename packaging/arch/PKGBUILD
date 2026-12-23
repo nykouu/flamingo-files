@@ -6,14 +6,15 @@ pkgrel=1
 pkgdesc="The file manager of the Flamingo desktop, a fork of Tuck"
 arch=('x86_64' 'aarch64')
 url="https://github.com/nykouu/flamingo-files"
-license=('GPL-3.0-or-later' 'MIT' 'Apache-2.0')
+license=('GPL-3.0-or-later' 'MIT' 'Apache-2.0' 'Zlib' 'BSD-3-Clause' 'LGPL-3.0-only')
 depends=('gtk4>=4.16' 'libadwaita>=1.6' 'gtksourceview5' 'poppler-glib' 'libarchive' 'vte4' 'hicolor-icon-theme'
          # Trash, drives, network folders and phones
          'gvfs' 'gvfs-smb' 'gvfs-nfs' 'gvfs-mtp' 'udisks2'
          # video and audio in Quick Look, video thumbnails, Compress Video and Convert Audio
          'gst-plugins-base' 'gst-plugins-good' 'gst-libav' 'ffmpeg' 'ffmpegthumbnailer'
          'librsvg' 'shared-mime-info' 'desktop-file-utils' 'xdg-utils')
-makedepends=('cargo' 'git')
+# (cmake: flamingo-vgminfo, VGMTrans for the Music section)
+makedepends=('cargo' 'git' 'cmake')
 optdepends=('git: git status in folders'
             'flatpak: installing .flatpakref files'
             'unrar: password-protected RAR archives'
@@ -40,6 +41,7 @@ build() {
     export RUSTUP_TOOLCHAIN=stable
     export CARGO_TARGET_DIR=target
     cargo build --frozen --release -p flamingo-files
+    sh packaging/vgminfo.sh
 }
 
 check() {

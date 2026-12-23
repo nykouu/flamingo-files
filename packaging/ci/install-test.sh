@@ -39,6 +39,13 @@ if [ "$1" = flamingo-files ]; then
         found=$(find /usr/lib /usr/lib64 /usr/libexec -name "$f" 2>/dev/null | head -n1)
         [ -n "$found" ] || { echo "$f: not installed" >&2; fail=1; }
     done
+    # The Music section's helper: there, its libraries found, and it answers
+    vgm=/usr/libexec/flamingo-files/flamingo-vgminfo
+    if [ ! -x "$vgm" ]; then
+        echo "flamingo-vgminfo: not installed" >&2; fail=1
+    elif ldd "$vgm" | grep "not found" || ! "$vgm" /etc/os-release | grep -q '"files"'; then
+        echo "flamingo-vgminfo: does not run" >&2; fail=1
+    fi
     # (recommended only, on some systems)
     for f in libgstlibav.so ffmpeg ffmpegthumbnailer; do
         [ -n "$(find /usr/lib /usr/lib64 /usr/bin -name "$f" 2>/dev/null | head -n1)" ] || echo "note: no $f here"

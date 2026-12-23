@@ -386,9 +386,13 @@ fn font_or_template(name: &str, ct: String, path: Option<&std::path::Path>) -> S
 /// The type's description, where the name says better than the system's
 /// guess: shared-mime-info calls every .obj Windows object code, and here
 /// .obj is the 3D viewer's Wavefront model. A .3ds is a 3D Studio model
-/// or a Nintendo 3DS game, which its first bytes tell apart.
+/// or a Nintendo 3DS game, which its first bytes tell apart; a .psf is a
+/// console font or game music, a .spc a certificate or SNES music.
 fn describe_named(name: &str, content_type: &str, path: Option<&std::path::Path>) -> String {
     let lower = name.to_lowercase();
+    if let Some(k) = path.and_then(tuck_core::vgm::kind) {
+        return k.into();
+    }
     if lower.ends_with(".obj") {
         return "Wavefront .OBJ file".into();
     }

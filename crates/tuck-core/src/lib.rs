@@ -51,5 +51,6 @@ pub mod trash;
 pub mod typeahead;
 pub mod undo;
 pub mod update;
+pub mod vgm;
 
 pub use entry::{EntryKind, EntryMeta};
