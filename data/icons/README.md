@@ -13,6 +13,8 @@
 
 Added since: Tabler `sparkles`, `columns-3`, `settings` and `puzzle`; Material `cleaning_services`, `view_column`, `settings`, `mop` and `extension`. The Cleaner uses Material's `mop` (a broom) in both styles, since Tabler has no broom; it is copied into `tabler-symbolic/` for that.
 
+`flamingo/view-columns-symbolic.svg`: Column View's icon in the System icon style when the icon theme has none (Adwaita has none), original artwork in the weights of Adwaita's `view-dual-symbolic`, GPL-3.0-or-later like Flamingo Files.
+
 Flamingo Files’ folder and document icons are original artwork generated in code
 (`crates/tuck-core/src/icons.rs`); emblems reuse the Tabler glyphs above.
 

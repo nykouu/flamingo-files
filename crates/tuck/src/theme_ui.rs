@@ -19,6 +19,11 @@ mod embedded {
     include!(concat!(env!("OUT_DIR"), "/icons.rs"));
 }
 
+/// Column view's icon in the System style when the theme has none (Adwaita
+/// has none): three columns, an item chosen in the first opening the second,
+/// in the weights of Adwaita's view-dual (original, data/icons/flamingo/)
+const COLUMNS_ICON: &str = include_str!("../../../data/icons/flamingo/view-columns-symbolic.svg");
+
 /// UI icons: (Flamingo Files name, Tabler file, Material file).
 pub const UI_ICONS: &[(&str, &str, &str)] = &[
     ("back", "arrow-left", "arrow_back"),
@@ -109,7 +114,7 @@ const SYSTEM_UI: &[(&str, &[&str])] = &[
     ("tag", &["tag-symbolic", "bookmark-new-symbolic"]),
     ("server", &["network-server-symbolic"]),
     ("cleaner", &["edit-clear-all-symbolic", "user-trash-full-symbolic"]),
-    ("columns", &["view-column-symbolic", "view-dual-symbolic"]),
+    ("columns", &["view-column-symbolic", "view-columns-symbolic"]),
     ("addons", &["application-x-addon-symbolic", "puzzle-piece-symbolic"]),
     ("settings", &["emblem-system-symbolic", "preferences-system-symbolic"]),
 ];
@@ -436,7 +441,24 @@ fn write_ui_icons(st: &mut State) {
     // The view buttons must look different: some themes draw the list
     // icons the same (or link one to the other), so a repeat uses Tabler's.
     let mut view_icons: Vec<Vec<u8>> = Vec::new();
+    // (and the split button's: Adwaita has no column view icon, and the
+    // fallback once was the split view's own, view-dual)
+    let mut split_icon: Option<Vec<u8>> = None;
     for (tuck, tabler, mat) in UI_ICONS {
+        if system && *tuck == "columns" {
+            let found = SYSTEM_UI.iter().find(|(n, _)| *n == "columns").and_then(|(_, v)| system_icon_file(v));
+            match found {
+                Some((bytes, ext)) if !view_icons.contains(&bytes) && split_icon.as_ref() != Some(&bytes) => {
+                    view_icons.push(bytes.clone());
+                    let _ = std::fs::write(actions.join(format!("tuck-columns-symbolic.{ext}")), bytes);
+                }
+                // Flamingo Files' own, drawn as Adwaita's view icons are
+                _ => {
+                    let _ = std::fs::write(actions.join("tuck-columns-symbolic.svg"), COLUMNS_ICON);
+                }
+            }
+            continue;
+        }
         if system
             && let Some(names) = SYSTEM_UI.iter().find(|(n, _)| n == tuck).map(|(_, v)| *v)
             && let Some((bytes, ext)) = system_icon_file(names)
@@ -445,6 +467,9 @@ fn write_ui_icons(st: &mut State) {
             if !(is_view && view_icons.contains(&bytes)) {
                 if is_view {
                     view_icons.push(bytes.clone());
+                }
+                if *tuck == "split" {
+                    split_icon = Some(bytes.clone());
                 }
                 let _ = std::fs::write(actions.join(format!("tuck-{tuck}-symbolic.{ext}")), bytes);
                 continue;
