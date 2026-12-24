@@ -162,21 +162,14 @@ impl Jobs {
             glib::timeout_add_local_once(std::time::Duration::from_millis(400), move || {
                 if rrx.is_empty() && !rrx.is_closed() {
                     jobs.0.list.append(&row.root);
-                    // (a transfer's files fly into the button first: it shows,
-                    // and bounces, as they land; crate::flyin)
+                    // (a transfer's files fly into the button, shown from
+                    // the start, which bounces as they land; crate::flyin)
                     let layer = jobs.0.fly.borrow().clone();
                     if let Some(layer) = layer.filter(|_| !fly_icons.is_empty()) {
-                        let was = jobs.0.button.is_visible();
-                        if !was {
-                            jobs.0.button.set_opacity(0.0);
-                        }
                         jobs.0.button.set_visible(true);
                         let b = jobs.0.button.clone();
                         let target: gtk::Widget = b.clone().upcast();
-                        layer.fly(fly_icons, &target, move || {
-                            b.set_opacity(1.0);
-                            crate::flyin::bounce(b.upcast_ref());
-                        });
+                        layer.fly(fly_icons, &target, move || crate::flyin::bounce(b.upcast_ref()));
                     }
                     jobs.0.button.set_visible(true);
                     shown.set(true);

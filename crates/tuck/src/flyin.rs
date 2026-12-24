@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A transfer setting off: its files' icons (a stack of up to three for
 //! several) come up in the middle of the window, then shrink along an arc
-//! into the File Operations button in the header bar, which bounces as they
-//! land (style.css .job-landed). Drawn on a layer over the whole window that
+//! that dips under them into the File Operations button in the header bar,
+//! shown from the start, which bounces as they land (style.css .job-landed). Drawn on a layer over the whole window that
 //! takes no input; with animations off (Settings, gtk-enable-animations)
 //! nothing flies and the button just shows.
 
@@ -82,9 +82,11 @@ impl FlyLayer {
             let p = (t / APPEAR).clamp(0.0, 1.0) as f32;
             let q = ((t - APPEAR - HOLD) / TRAVEL).clamp(0.0, 1.0) as f32;
             let e = ease_in_out_cubic(q);
-            // an arc: up and over to the button, along a curve whose
-            // control point lies above the higher of the two ends
-            let ctrl = (from.0 + (to.0 - from.0) * 0.15, (from.1.min(to.1) - wh * 0.18).max(0.0));
+            // an arc under them: down and round, then up into the button,
+            // along a curve whose control point lies below the start, under
+            // the button (it leaves heading down towards it and arrives
+            // going straight up)
+            let ctrl = (to.0, (from.1.max(to.1) + wh * 0.22).min(wh));
             let (x, y) = bezier(from, ctrl, to, e);
             let size = SIZE + (LANDED - SIZE) * e;
             let grow = 0.6 + 0.4 * ease_out_back(p);
