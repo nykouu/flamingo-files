@@ -383,7 +383,7 @@ impl InfoPanel {
     /// file's own facts, when it is one.
     fn show_rom(&self, path: Option<PathBuf>) {
         let b = &self.0.rom_box;
-        let path = path.filter(|p| rom::is_candidate(p));
+        let path = path.filter(|p| rom::is_candidate_named(p));
         if path.is_none() || b.widget_name() != path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default() {
             // (the same file again keeps what is there until it is read:
             // the panel is refreshed often, and it would blink)

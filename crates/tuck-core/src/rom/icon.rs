@@ -21,6 +21,12 @@ const WITH_ICONS: &[&str] = &[
     "chd", "pbp", "vpk", "pkg", "con", "live", "pirs", "nro",
 ];
 
+/// As [`may_have`] from the name alone (a .3ds may be a model: the worker
+/// that reads the picture finds out), for the main thread
+pub fn may_have_named(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| WITH_ICONS.contains(&e.to_ascii_lowercase().as_str()))
+}
+
 /// Whether a file of this name may hold a picture
 pub fn may_have(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| WITH_ICONS.contains(&e.to_ascii_lowercase().as_str()))

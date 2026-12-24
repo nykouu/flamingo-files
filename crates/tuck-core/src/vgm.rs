@@ -100,6 +100,12 @@ fn sniff(p: &Path) -> Option<Sniff> {
 
 /// What kind of music file it is, from its first bytes: the system's guess
 /// by name calls a .psf a console font and a .spc a certificate
+/// Its content type ("" where the system has none) and its name, from its
+/// first bytes (both of [`content_type`] and [`kind`] with one read)
+pub fn sniffed(p: &Path) -> Option<(&'static str, &'static str)> {
+    sniff(p).map(|s| (s.content_type, s.label))
+}
+
 pub fn kind(p: &Path) -> Option<&'static str> {
     sniff(p).map(|s| s.label)
 }

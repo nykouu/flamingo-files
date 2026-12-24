@@ -72,8 +72,18 @@ pub const EXTENSIONS: &[&str] = &[
     "glb", "gltf", "obj", "stl", "fbx", "blend", "3mf", "amf", "ply", "off", "dae", "3ds", "x3d", "x3dz", "wrl", "wrz", "usda", "usdz", "usd",
 ];
 
-/// Files bigger than this aren't loaded (a preview isn't worth the memory).
-pub const MAX_BYTES: u64 = 512 * 1024 * 1024;
+/// Files bigger than this aren't loaded (a preview isn't worth the memory,
+/// and parsing one held the preview for many seconds).
+pub const MAX_BYTES: u64 = 256 * 1024 * 1024;
+/// Models with more triangles than this aren't shown: each frame of the
+/// preview draws every one (on the processor without Hardware Acceleration),
+/// and turning it stuttered well before this.
+pub const MAX_TRIANGLES: usize = 4_000_000;
+/// Thumbnails are smaller and many at once: a file over this size, or a
+/// model over this many triangles, keeps its icon (a .blend file's own saved
+/// preview is still shown, as it costs no drawing).
+pub const THUMB_MAX_BYTES: u64 = 64 * 1024 * 1024;
+pub const THUMB_MAX_TRIANGLES: usize = 1_000_000;
 
 fn ext_of(p: &Path) -> String {
     p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
@@ -89,6 +99,12 @@ pub fn is_model(path: &Path, mime: &str) -> bool {
         || matches!(mime, "model/gltf-binary" | "model/gltf+json" | "model/obj" | "model/stl" | "model/x-fbx" | "application/x-blender"
             | "model/3mf" | "application/vnd.ms-package.3dmanufacturing-3dmodel+xml" | "model/x.stl-binary" | "model/vnd.collada+xml"
             | "model/x3d+xml" | "model/vrml" | "model/vnd.usdz+zip")
+}
+
+/// As [`is_model`] from the name alone: a .3ds may be one (the worker that
+/// draws it reads which), so the main thread opens nothing
+pub fn may_be_model(path: &Path, mime: &str) -> bool {
+    ext_of(path) == "3ds" || mime == "image/x-3ds" || is_model(path, mime)
 }
 
 /// A .3ds file that is a 3D Studio model (it starts with its main chunk,
@@ -128,6 +144,9 @@ pub fn load(path: &Path) -> Result<Mesh, String> {
     };
     if mesh.triangles.is_empty() {
         return Err("This model has no triangles to show.".into());
+    }
+    if mesh.triangles.len() > MAX_TRIANGLES {
+        return Err("This model is too detailed to preview.".into());
     }
     Ok(mesh)
 }
@@ -714,7 +733,9 @@ fn normalize(v: [f32; 3]) -> [f32; 3] {
 pub fn thumbnail(path: &Path, px: u32) -> Option<(u32, u32, Vec<u8>)> {
     // A Blender file's own preview (what Blender showed when it was saved),
     // as GNOME's and Blender's thumbnailers show; else its meshes, drawn
+    // (a .blend file is read whole to find it: not one past MAX_BYTES)
     if ext_of(path) == "blend"
+        && std::fs::metadata(path).is_ok_and(|m| m.len() <= MAX_BYTES)
         && let Some((w, h, rgba)) = crate::blend::Blend::open(path).ok().and_then(|b| b.preview())
         && let Some(img) = image::RgbaImage::from_raw(w, h, rgba)
     {
@@ -723,7 +744,14 @@ pub fn thumbnail(path: &Path, px: u32) -> Option<(u32, u32, Vec<u8>)> {
         let img = if (tw, th) == (w, h) { img } else { image::imageops::resize(&img, tw, th, image::imageops::FilterType::Triangle) };
         return Some((tw, th, img.into_raw()));
     }
-    let p = Prepared::new(load(path).ok()?);
+    if std::fs::metadata(path).ok()?.len() > THUMB_MAX_BYTES {
+        return None;
+    }
+    let mesh = load(path).ok()?;
+    if mesh.triangles.len() > THUMB_MAX_TRIANGLES {
+        return None;
+    }
+    let p = Prepared::new(mesh);
     Some((px, px, p.render(View::default(), px, px, 2)))
 }
 

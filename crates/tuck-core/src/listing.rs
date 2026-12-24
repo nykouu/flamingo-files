@@ -25,12 +25,65 @@ pub struct RawEntry {
     pub link_target: Option<PathBuf>,
     pub created: Option<i64>,
     pub mode: u32,
+    /// What its first bytes say, where its name leaves it open (read here,
+    /// on the lister's thread: the main thread opening every file of a
+    /// folder of games on a network share froze the window)
+    pub sniff: Sniffed,
+}
+
+/// What a file's first bytes say about it, for the few names that need it
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Sniffed {
+    /// Game music: its content type ("" where the system has none) and name
+    pub music: Option<(&'static str, &'static str)>,
+    /// A .otf that is a font (shared-mime-info: an OpenDocument template)
+    pub otf_font: bool,
+    /// A .3ds that is a 3D Studio model (not a Nintendo 3DS game)
+    pub studio_3ds: bool,
+}
+
+impl Sniffed {
+    /// Read what `path`'s name leaves open; nothing for other names
+    pub fn of(path: &Path) -> Self {
+        let lower = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        Self {
+            music: crate::vgm::sniffed(path),
+            otf_font: lower.ends_with(".otf") && crate::fonts::looks_like_font(path),
+            studio_3ds: lower.ends_with(".3ds") && crate::model3d::is_3d_studio(path),
+        }
+    }
+}
+
+/// Whether `dir` is on a network share (GVfs's, SMB, NFS), where opening a
+/// file costs a round trip: there names alone decide
+pub fn is_network_dir(dir: &Path) -> bool {
+    if let Some(s) = dir.to_str()
+        && s.starts_with("/run/user/")
+        && s.split('/').nth(4) == Some("gvfs")
+    {
+        return true;
+    }
+    let Ok(c) = std::ffi::CString::new(dir.as_os_str().as_encoded_bytes()) else { return false };
+    let mut st: libc::statfs = unsafe { std::mem::zeroed() };
+    // SAFETY: a valid path and a zeroed statfs to fill
+    if unsafe { libc::statfs(c.as_ptr(), &mut st) } != 0 {
+        return false;
+    }
+    // CIFS, SMB2, SMB, NFS, AFS, Ceph
+    // (f_type's width differs by platform: compared as its low 32 bits)
+    matches!(st.f_type as u32, 0xFF53_4D42 | 0xFE53_4D42 | 0x517B | 0x6969 | 0x5346_414F | 0x00C3_6400)
 }
 
 impl RawEntry {
     /// Build an entry for one path. Symlinks report their target's type and
     /// size, like every file manager; broken links are plain files.
     pub fn from_path(path: &Path, name: OsString) -> io::Result<Self> {
+        Self::from_path_reading(path, name, true)
+    }
+
+    /// As [`from_path`](Self::from_path); `read`: whether to open the file
+    /// for what its name leaves open ([`Sniffed`]: not on a network share)
+    pub fn from_path_reading(path: &Path, name: OsString, read: bool) -> io::Result<Self> {
         let lmeta = fs::symlink_metadata(path)?;
         let is_symlink = lmeta.file_type().is_symlink();
         let (meta, broken) = if is_symlink {
@@ -60,6 +113,7 @@ impl RawEntry {
             broken_link: broken,
             created,
             mode: meta.mode(),
+            sniff: if read && kind == EntryKind::File { Sniffed::of(path) } else { Sniffed::default() },
             name,
         })
     }
@@ -75,12 +129,13 @@ pub fn list_dir(
     mut send: impl FnMut(Vec<RawEntry>) -> bool,
 ) -> io::Result<()> {
     let rd = fs::read_dir(dir)?;
+    let read = !is_network_dir(dir);
     let mut out = Vec::with_capacity(first_batch);
     let mut limit = first_batch.max(1);
     for de in rd {
         let Ok(de) = de else { continue };
         let name = de.file_name();
-        match RawEntry::from_path(&de.path(), name) {
+        match RawEntry::from_path_reading(&de.path(), name, read) {
             Ok(e) => out.push(e),
             Err(_) => continue,
         }

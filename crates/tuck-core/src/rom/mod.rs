@@ -21,7 +21,7 @@ use std::path::Path;
 
 use source::Source;
 
-pub use icon::{icon, may_have as may_have_icon};
+pub use icon::{icon, may_have as may_have_icon, may_have_named as may_have_icon_named};
 
 /// What was read from one file.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -70,6 +70,11 @@ const EXTENSIONS: &[&str] = &[
     // Discs
     "iso", "bin", "img", "cue", "chd", "mdf",
 ];
+
+/// As [`is_candidate`] from the name alone, for the main thread
+pub fn is_candidate_named(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+}
 
 /// Whether a file of this name is worth opening for it.
 pub fn is_candidate(path: &Path) -> bool {

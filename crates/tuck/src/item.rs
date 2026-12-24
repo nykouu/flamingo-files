@@ -80,8 +80,9 @@ impl FileItem {
         imp.parent.set(parent.clone()).expect("set once");
         let mut meta = e.meta;
         let ct = guess_content_type(&meta.name, meta.kind == EntryKind::Directory);
-        let ct = font_or_template(&meta.name, ct, parent.path().map(|p| p.join(&meta.name)).as_deref());
-        meta.type_name = describe_named(&meta.name, &ct, parent.path().map(|p| p.join(&meta.name)).as_deref());
+        // (what the file's first bytes say: read by the lister, on its thread)
+        let ct = font_or_template_sniffed(ct, &e.sniff);
+        meta.type_name = describe_sniffed(&meta.name, &ct, &e.sniff);
         imp.hidden.set(meta.is_hidden() || parent.path().is_some_and(|d| tuck_core::hiddenset::contains(&d.join(&e.name))));
         imp.is_symlink.set(e.is_symlink);
         *imp.link_target.borrow_mut() = e.link_target.map(|p| p.to_string_lossy().into_owned());
@@ -377,6 +378,30 @@ fn guess_content_type(name: &str, is_dir: bool) -> String {
 /// Video game music too: shared-mime-info calls a .psf a console font and
 /// a .spc a certificate, so it gets a document's icon and no player; its
 /// first bytes say what it is (an audio type: the music icon)
+fn font_or_template_sniffed(ct: String, sn: &tuck_core::listing::Sniffed) -> String {
+    if let Some((music, _)) = sn.music.filter(|m| !m.0.is_empty()) {
+        return music.into();
+    }
+    if ct == "application/vnd.oasis.opendocument.formula-template" && sn.otf_font {
+        return "font/otf".into();
+    }
+    ct
+}
+
+fn describe_sniffed(name: &str, content_type: &str, sn: &tuck_core::listing::Sniffed) -> String {
+    if let Some(k) = sn.music.map(|m| m.1).or_else(|| tuck_core::vgm::type_label(content_type)) {
+        return k.into();
+    }
+    let lower = name.to_lowercase();
+    if lower.ends_with(".obj") {
+        return "Wavefront .OBJ file".into();
+    }
+    if lower.ends_with(".3ds") && sn.studio_3ds {
+        return "3D Studio model".into();
+    }
+    describe(content_type)
+}
+
 fn font_or_template(name: &str, ct: String, path: Option<&std::path::Path>) -> String {
     if let Some(music) = path.and_then(tuck_core::vgm::content_type) {
         return music.into();

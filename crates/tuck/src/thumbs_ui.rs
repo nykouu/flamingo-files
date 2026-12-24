@@ -178,8 +178,9 @@ pub fn supported(mime: &str) -> bool {
 /// Ask for a thumbnail of `path` at least `px` pixels. `done` runs on the UI
 /// thread if one becomes available; it may run immediately from the cache.
 pub fn request(path: PathBuf, mtime: i64, mime: &str, px: u32, done: impl FnOnce(&gdk::Texture) + 'static) {
-    let model = tuck_core::model3d::is_model(&path, mime) && crate::addons_ui::enabled(tuck_core::addons::MODEL_VIEWER);
-    if !model && !supported(mime) && !tuck_core::rom::may_have_icon(&path) {
+    // (by name alone: the worker opens the file, not the main thread)
+    let model = tuck_core::model3d::may_be_model(&path, mime) && crate::addons_ui::enabled(tuck_core::addons::MODEL_VIEWER);
+    if !model && !supported(mime) && !tuck_core::rom::may_have_icon_named(&path) {
         return;
     }
     let key = (path, mtime, Size::for_pixels(px));
