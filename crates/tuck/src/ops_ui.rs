@@ -698,6 +698,8 @@ impl Window {
         let journal = ops::journal::file();
         ops::journal::add(&journal, &dest);
         let jd = dest.clone();
+        // (their icons fly into the File Operations button as it shows: crate::flyin)
+        self.jobs().fly_next(crate::flyin::icons_of(&sources));
         self.jobs().run(
             &self.parent_widget(),
             &title,

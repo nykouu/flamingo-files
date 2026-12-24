@@ -335,7 +335,13 @@ impl Window {
         let toasts = adw::ToastOverlay::new();
         let tab_bar_for_drop = tab_bar.clone();
         toasts.set_child(Some(&outer));
-        window.set_content(Some(&toasts));
+        // (over everything: a transfer's files flying into the File
+        // Operations button, crate::flyin)
+        let fly = crate::flyin::FlyLayer::new();
+        let fly_overlay = gtk::Overlay::builder().child(&toasts).build();
+        fly_overlay.add_overlay(&fly.widget());
+        jobs.set_fly_layer(fly);
+        window.set_content(Some(&fly_overlay));
 
         let medium = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
             adw::BreakpointConditionLengthType::MaxWidth,

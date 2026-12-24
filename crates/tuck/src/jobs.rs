@@ -43,6 +43,9 @@ pub struct Inner {
     running: Cell<usize>,
     cancels: std::cell::RefCell<Vec<Cancel>>,
     idle_waiters: std::cell::RefCell<Vec<Box<dyn FnOnce()>>>,
+    /// The layer the next job's files fly in on (crate::flyin), and their icons
+    fly: std::cell::RefCell<Option<crate::flyin::FlyLayer>>,
+    pending: std::cell::RefCell<Vec<gtk::gio::Icon>>,
 }
 
 /// The job list shown from the header bar.
@@ -66,11 +69,29 @@ impl Jobs {
             .visible(false)
             .build();
         button.update_property(&[gtk::accessible::Property::Label("File Operations")]);
-        Jobs(Rc::new(Inner { button, list, running: Cell::new(0), cancels: Default::default(), idle_waiters: Default::default() }))
+        Jobs(Rc::new(Inner {
+            button,
+            list,
+            running: Cell::new(0),
+            cancels: Default::default(),
+            idle_waiters: Default::default(),
+            fly: Default::default(),
+            pending: Default::default(),
+        }))
     }
 
     pub fn widget(&self) -> gtk::Widget {
         self.0.button.clone().upcast()
+    }
+
+    /// The window's layer for files flying into the button (crate::flyin)
+    pub fn set_fly_layer(&self, layer: crate::flyin::FlyLayer) {
+        *self.0.fly.borrow_mut() = Some(layer);
+    }
+
+    /// The next job's files (a transfer's), to fly into the button as it shows
+    pub fn fly_next(&self, icons: Vec<gtk::gio::Icon>) {
+        *self.0.pending.borrow_mut() = icons;
     }
 
     pub fn is_idle(&self) -> bool {
@@ -128,6 +149,7 @@ impl Jobs {
         // Show the job only if it takes noticeable time, to avoid flicker.
         // (and from then on on the app's launcher icon too: crate::launcher)
         let shown = Rc::new(Cell::new(false));
+        let fly_icons = self.0.pending.take();
         let icon: Rc<Cell<Option<u64>>> = Rc::new(Cell::new(None));
         let last = Rc::new(Cell::new(0.0f64));
         {
@@ -140,6 +162,22 @@ impl Jobs {
             glib::timeout_add_local_once(std::time::Duration::from_millis(400), move || {
                 if rrx.is_empty() && !rrx.is_closed() {
                     jobs.0.list.append(&row.root);
+                    // (a transfer's files fly into the button first: it shows,
+                    // and bounces, as they land; crate::flyin)
+                    let layer = jobs.0.fly.borrow().clone();
+                    if let Some(layer) = layer.filter(|_| !fly_icons.is_empty()) {
+                        let was = jobs.0.button.is_visible();
+                        if !was {
+                            jobs.0.button.set_opacity(0.0);
+                        }
+                        jobs.0.button.set_visible(true);
+                        let b = jobs.0.button.clone();
+                        let target: gtk::Widget = b.clone().upcast();
+                        layer.fly(fly_icons, &target, move || {
+                            b.set_opacity(1.0);
+                            crate::flyin::bounce(b.upcast_ref());
+                        });
+                    }
                     jobs.0.button.set_visible(true);
                     shown.set(true);
                     let id = crate::launcher::begin();

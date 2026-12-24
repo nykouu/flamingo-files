@@ -369,6 +369,25 @@ columnview.file-details > header > button {
   font-size: 0.85em;
 }
 
+/* a transfer's files landing in the File Operations button (flyin.rs):
+   it bounces up a little and settles */
+@keyframes job-landed {
+  0%   { transform: translateY(0); }
+  30%  { transform: translateY(-6px); }
+  60%  { transform: translateY(1px); }
+  80%  { transform: translateY(-1px); }
+  100% { transform: translateY(0); }
+}
+
+.job-landed {
+  animation: job-landed 450ms ease-out;
+}
+
+/* the files flying there: lifted off the window a little */
+image.fly-icon {
+  -gtk-icon-shadow: 0 2px 6px alpha(black, 0.3);
+}
+
 /* ------------------------------------------------------------ previews */
 
 image.thumbnail {

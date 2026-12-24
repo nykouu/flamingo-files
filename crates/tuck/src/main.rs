@@ -13,6 +13,7 @@ mod cleaner_ui;
 mod columns_ui;
 mod debug;
 mod dialogs;
+mod flyin;
 mod jobs;
 mod launcher;
 mod notify;
