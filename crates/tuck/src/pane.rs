@@ -84,6 +84,8 @@ pub struct Inner {
     size_owner: u64,
     monitor: RefCell<Option<gio::FileMonitor>>,
     loading: Cell<bool>,
+    /// Counts listings, so a late spinner timer knows it is stale
+    load_gen: Cell<u32>,
     typeahead: RefCell<typeahead::Buffer>,
     listener: RefCell<Option<Listener>>,
     /// Name to select once the folder has loaded (after going up).
@@ -239,6 +241,15 @@ impl Pane {
         }
         let status = adw::StatusPage::builder().css_classes(["compact"]).build();
         stack.add_named(&status, Some("status"));
+        // A folder still being listed with nothing in it yet (a slow
+        // network share): a spinner in the middle, not an empty view
+        let spinner = adw::Spinner::builder()
+            .width_request(32)
+            .height_request(32)
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::Center)
+            .build();
+        stack.add_named(&spinner, Some("loading"));
 
         // Heading: folder name + counts, like a document title.
         let title = gtk::Label::builder()
@@ -338,6 +349,7 @@ impl Pane {
             size_owner: crate::foldersize::new_owner(),
             monitor: RefCell::new(None),
             loading: Cell::new(false),
+            load_gen: Cell::new(0),
             typeahead: RefCell::new(typeahead::Buffer::default()),
             listener: RefCell::new(None),
             select_after_load: RefCell::new(None),
@@ -531,6 +543,7 @@ impl Pane {
         // A fresh store: emptying a 100k-item one costs as much as filling it.
         self.replace_store(gio::ListStore::new::<FileItem>());
         self.0.loading.set(true);
+        self.0.load_gen.set(self.0.load_gen.get().wrapping_add(1));
         self.0.title.set_label(&self.title());
         self.update_subtitle();
         self.show_view();
@@ -731,8 +744,12 @@ impl Pane {
     /// splice (which walks per-item bookkeeping and accessibility state).
     fn add_batch(&self, batch: Vec<FileItem>) {
         let store = self.store();
+        let spinning = self.0.stack.visible_child_name().as_deref() == Some("loading");
         if batch.len() < 1000 {
             store.extend_from_slice(&batch);
+            if spinning {
+                self.show_view();
+            }
             return;
         }
         let fresh = gio::ListStore::new::<FileItem>();
@@ -740,6 +757,9 @@ impl Pane {
         fresh.extend_from_slice(&existing);
         fresh.extend_from_slice(&batch);
         self.replace_store(fresh);
+        if spinning {
+            self.show_view();
+        }
     }
 
     fn select_pending(&self) {
@@ -820,7 +840,27 @@ impl Pane {
             self.0.stack.set_visible_child_name("status");
         } else {
             self.0.stack.set_visible_child_name(self.settings().mode.id());
+            if empty && self.0.loading.get() {
+                self.spin_later();
+            }
         }
+    }
+
+    /// The spinner, if the folder is still empty and loading after a
+    /// moment (a quick listing never shows it)
+    fn spin_later(&self) {
+        let turn = self.0.load_gen.get();
+        let weak = self.downgrade();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(250), move || {
+            let Some(p) = Pane::from_weak(&weak) else { return };
+            if p.0.load_gen.get() == turn
+                && p.0.loading.get()
+                && p.0.sort_model.n_items() == 0
+                && p.0.stack.visible_child_name().as_deref() == Some(p.settings().mode.id())
+            {
+                p.0.stack.set_visible_child_name("loading");
+            }
+        });
     }
 
     fn update_subtitle(&self) {
