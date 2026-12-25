@@ -3,6 +3,8 @@
 //! in the header's job list, let the user cancel it, and ask about conflicts
 //! on the UI thread while the worker waits.
 
+use tuck_core::i18n::t;
+use tuck_core::tr;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::mpsc;
@@ -65,10 +67,10 @@ impl Jobs {
         let button = gtk::MenuButton::builder()
             .child(&spinner)
             .popover(&popover)
-            .tooltip_text("File Operations")
+            .tooltip_text(t("File Operations"))
             .visible(false)
             .build();
-        button.update_property(&[gtk::accessible::Property::Label("File Operations")]);
+        button.update_property(&[gtk::accessible::Property::Label(t("File Operations"))]);
         Jobs(Rc::new(Inner {
             button,
             list,
@@ -303,11 +305,11 @@ impl JobRow {
             .build();
         let stop = gtk::Button::builder()
             .icon_name("tuck-stop-symbolic")
-            .tooltip_text("Cancel")
+            .tooltip_text(t("Cancel"))
             .css_classes(["flat", "circular"])
             .valign(gtk::Align::Center)
             .build();
-        stop.update_property(&[gtk::accessible::Property::Label(&format!("Cancel {title}"))]);
+        stop.update_property(&[gtk::accessible::Property::Label(&tr!("Cancel {}", title))]);
         stop.connect_clicked(move |b| {
             cancel.cancel();
             b.set_sensitive(false);
@@ -317,7 +319,7 @@ impl JobRow {
         top.append(&stop);
         let bar = gtk::ProgressBar::new();
         bar.update_property(&[gtk::accessible::Property::Label(title)]);
-        let detail = gtk::Label::builder().xalign(0.0).css_classes(["job-detail", "numeric"]).label("Preparing…").build();
+        let detail = gtk::Label::builder().xalign(0.0).css_classes(["job-detail", "numeric"]).label(t("Preparing…")).build();
         let root = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
         root.append(&top);
         root.append(&bar);
@@ -328,15 +330,9 @@ impl JobRow {
     fn update(&self, p: &Progress) {
         self.bar.set_fraction(p.fraction());
         let text = if p.bytes_total > 0 {
-            format!(
-                "{} of {} · {} of {} items",
-                format::size(p.bytes_done),
-                format::size(p.bytes_total),
-                p.files_done.min(p.files_total),
-                p.files_total
-            )
+            tr!("{} of {} · {} of {} items", format::size(p.bytes_done), format::size(p.bytes_total), p.files_done.min(p.files_total), p.files_total)
         } else {
-            format!("{} of {} items", p.files_done.min(p.files_total), p.files_total)
+            tr!("{} of {} items", p.files_done.min(p.files_total), p.files_total)
         };
         self.detail.set_label(&text);
     }

@@ -4,6 +4,7 @@
 //! (in its own format) when they change. Formats that can't be written
 //! (RAR, plain tar, tar.bz2, single compressed files) open read-only.
 
+use crate::i18n::t;
 use std::collections::hash_map::DefaultHasher;
 use std::fs;
 use std::hash::{Hash, Hasher};
@@ -40,13 +41,13 @@ pub fn unpack(
     let io_err = |e: io::Error, p: &Path, what: &str| ArchiveError::Io(OpError::io(&e, p, what));
     let format = detect(archive)
         .map_err(|e| io_err(e, archive, "open"))?
-        .ok_or_else(|| ArchiveError::Unsupported("It isn't a ZIP, 7-Zip, RAR, tar or compressed file.".into()))?;
-    let parent = into.parent().ok_or_else(|| ArchiveError::Unsupported("No containing folder.".into()))?;
+        .ok_or_else(|| ArchiveError::Unsupported(t("It isn't a ZIP, 7-Zip, RAR, tar or compressed file.").into()))?;
+    let parent = into.parent().ok_or_else(|| ArchiveError::Unsupported(t("No containing folder.").into()))?;
     fs::create_dir_all(parent).map_err(|e| io_err(e, parent, "create"))?;
     let size = fs::metadata(archive).map(|m| m.len()).unwrap_or(0);
     let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
     let staging = parent.join(format!(".unpacking-{}-{n}", std::process::id()));
-    fs::create_dir(&staging).map_err(|e| io_err(e, parent, "unpack into"))?;
+    fs::create_dir(&staging).map_err(|e| io_err(e, parent, t("unpack into")))?;
     let result = (|| {
         let mut sink = Sink::new(staging.clone(), size, limits, obs, cancel);
         read::extract_format(format, archive, password, &mut sink, &stream_output_name(archive))?;
@@ -78,7 +79,7 @@ pub fn repack(
     obs: &mut dyn Observer,
     cancel: &Cancel,
 ) -> Result<(), ArchiveError> {
-    let parent = archive.parent().ok_or_else(|| ArchiveError::Unsupported("No containing folder.".into()))?;
+    let parent = archive.parent().ok_or_else(|| ArchiveError::Unsupported(t("No containing folder.").into()))?;
     let mut sources: Vec<PathBuf> = fs::read_dir(dir)
         .map_err(|e| ArchiveError::Io(OpError::io(&e, dir, "read")))?
         .flatten()

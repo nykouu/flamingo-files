@@ -7,6 +7,8 @@
 //! Surfaces show their base colour (albedo): a glTF material's base colour
 //! texture and factor, an OBJ's `.mtl` `map_Kd` and `Kd`; others are clay.
 
+use crate::i18n::t;
+use crate::tr;
 use std::path::Path;
 
 use rayon::prelude::*;
@@ -120,7 +122,7 @@ pub fn is_3d_studio(path: &Path) -> bool {
 pub fn load(path: &Path) -> Result<Mesh, String> {
     let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
     if size > MAX_BYTES {
-        return Err("This model is too big to preview.".into());
+        return Err(t("This model is too big to preview.").into());
     }
     let mesh = match ext_of(path).as_str() {
         "glb" | "gltf" => gltf_mesh(path)?,
@@ -140,13 +142,13 @@ pub fn load(path: &Path) -> Result<Mesh, String> {
         "wrl" | "wrz" => formats::vrml(&read(path)?)?,
         "usda" | "usdz" | "usd" => formats::usd(read(path)?)?,
         "blend" => crate::blend::Blend::open(path)?.mesh()?,
-        _ => return Err("Not a 3D model this preview knows.".into()),
+        _ => return Err(t("Not a 3D model this preview knows.").into()),
     };
     if mesh.triangles.is_empty() {
-        return Err("This model has no triangles to show.".into());
+        return Err(t("This model has no triangles to show.").into());
     }
     if mesh.triangles.len() > MAX_TRIANGLES {
-        return Err("This model is too detailed to preview.".into());
+        return Err(t("This model is too detailed to preview.").into());
     }
     Ok(mesh)
 }
@@ -306,7 +308,7 @@ pub fn stl_mesh(data: &[u8]) -> Result<Mesh, String> {
             }
         }
     } else {
-        let text = std::str::from_utf8(data).map_err(|_| "This STL file is damaged.".to_string())?;
+        let text = std::str::from_utf8(data).map_err(|_| t("This STL file is damaged.").to_string())?;
         for line in text.lines() {
             let mut it = line.split_whitespace();
             if it.next() == Some("vertex") {
@@ -326,7 +328,7 @@ pub fn stl_mesh(data: &[u8]) -> Result<Mesh, String> {
 
 fn gltf_mesh(path: &Path) -> Result<Mesh, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    let g = gltf::Gltf::from_slice(&bytes).map_err(|e| format!("This glTF file couldn't be read: {e}"))?;
+    let g = gltf::Gltf::from_slice(&bytes).map_err(|e| tr!("This glTF file couldn't be read: {}", e))?;
     let dir = path.parent().unwrap_or(Path::new("."));
     let mut buffers: Vec<Vec<u8>> = Vec::new();
     for b in g.buffers() {
@@ -335,15 +337,15 @@ fn gltf_mesh(path: &Path) -> Result<Mesh, String> {
             gltf::buffer::Source::Uri(uri) => {
                 if let Some(rest) = uri.strip_prefix("data:") {
                     use base64::Engine;
-                    let b64 = rest.split_once(";base64,").map(|(_, d)| d).ok_or("An embedded buffer isn't base64.")?;
+                    let b64 = rest.split_once(";base64,").map(|(_, d)| d).ok_or(t("An embedded buffer isn't base64."))?;
                     base64::engine::general_purpose::STANDARD.decode(b64).map_err(|e| e.to_string())?
                 } else {
                     let file = dir.join(percent_decode(uri));
                     // Only files beside the model, never elsewhere on disk.
                     if !file.starts_with(dir) || uri.contains("..") {
-                        return Err("The model points outside its folder.".into());
+                        return Err(t("The model points outside its folder.").into());
                     }
-                    std::fs::read(&file).map_err(|_| format!("The model's data file “{uri}” is missing."))?
+                    std::fs::read(&file).map_err(|_| tr!("The model's data file “{}” is missing.", uri))?
                 }
             }
         };

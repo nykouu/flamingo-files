@@ -3,6 +3,7 @@
 //! like Dolphin's. Folders load lazily and update live; hidden folders are
 //! left out.
 
+use tuck_core::i18n::t;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -94,7 +95,7 @@ impl FoldersPanel {
             .single_click_activate(true)
             .css_classes(["navigation-sidebar", "folders-tree"])
             .build();
-        view.update_property(&[gtk::accessible::Property::Label("Folders")]);
+        view.update_property(&[gtk::accessible::Property::Label(t("Folders"))]);
         let root = gtk::ScrolledWindow::builder().child(&view).vexpand(true).hscrollbar_policy(gtk::PolicyType::Automatic).build();
         let panel = FoldersPanel(Rc::new(Inner {
             root,
@@ -165,9 +166,9 @@ impl FoldersPanel {
         if !current.is_some_and(|c| c.equal(&root)) {
             let info = gio::FileInfo::new();
             let name = if root.path().as_deref() == Some(std::path::Path::new("/")) {
-                "Computer".to_string()
+                t("Computer").to_string()
             } else if root.equal(&gio::File::for_path(tuck_core::paths::home())) {
-                "Home".to_string()
+                t("Home").to_string()
             } else {
                 crate::address::label(&root)
             };

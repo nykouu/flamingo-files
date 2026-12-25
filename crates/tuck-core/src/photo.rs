@@ -3,6 +3,7 @@
 //! exposure, focal length, flash, when and where it was taken (kamadak-exif:
 //! JPEG, TIFF and the RAW formats built on it, HEIF, PNG, WebP).
 
+use crate::n_;
 use std::path::Path;
 
 use exif::{In, Tag, Value};
@@ -153,7 +154,7 @@ fn trim(v: f64) -> String {
 /// the panel writes dates
 fn taken(t: &str) -> Option<String> {
     let d = chrono::NaiveDateTime::parse_from_str(t.trim(), "%Y:%m:%d %H:%M:%S").ok()?;
-    Some(d.format("%A, %B %-d, %Y at %H:%M").to_string())
+    Some(d.format(&crate::format::local_format(n_!("%A, %B %-d, %Y at %H:%M"), &d)).to_string())
 }
 
 /// OpenStreetMap at that place

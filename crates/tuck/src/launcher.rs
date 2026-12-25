@@ -6,6 +6,7 @@
 //! together: the mean of their fractions, said at most every 150 ms and when
 //! it has moved by half a percent; hidden again when the last one ends.
 
+use tuck_core::i18n::t;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -105,5 +106,5 @@ fn send(progress: Option<f64>) {
     props.insert_value("progress", &progress.unwrap_or(0.0).to_variant());
     props.insert_value("progress-visible", &progress.is_some().to_variant());
     let args = glib::Variant::tuple_from_iter([URI.to_variant(), props.end()]);
-    let _ = bus.emit_signal(None, PATH, "com.canonical.Unity.LauncherEntry", "Update", Some(&args));
+    let _ = bus.emit_signal(None, PATH, "com.canonical.Unity.LauncherEntry", t("Update"), Some(&args));
 }

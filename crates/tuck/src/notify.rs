@@ -5,6 +5,7 @@
 //! desktop entry, so no portal or desktop has to guess whose it is. Its
 //! default action (a click on it) runs `then`.
 
+use tuck_core::i18n::t;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -68,7 +69,7 @@ pub fn finished(window: &impl IsA<gtk::Window>, title: &str, body: &str, then: i
     let hints = glib::VariantDict::new(None);
     hints.insert_value("desktop-entry", &crate::APP_ID.to_variant());
     hints.insert_value("category", &"transfer.complete".to_variant());
-    let actions: Vec<String> = vec!["default".into(), "Open".into()];
+    let actions: Vec<String> = vec!["default".into(), t("Open").into()];
     let args = glib::Variant::tuple_from_iter([
         NAME.to_variant(),
         0u32.to_variant(),
@@ -83,7 +84,7 @@ pub fn finished(window: &impl IsA<gtk::Window>, title: &str, body: &str, then: i
         Some("org.freedesktop.Notifications"),
         "/org/freedesktop/Notifications",
         "org.freedesktop.Notifications",
-        "Notify",
+        t("Notify"),
         Some(&args),
         Some(glib::VariantTy::new("(u)").unwrap()),
         gio::DBusCallFlags::NONE,

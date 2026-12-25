@@ -8,6 +8,8 @@
 //! AppImage with the same name is moved to the trash instead of being
 //! overwritten, and removal trashes the AppImage (Teku falls back to `rm`).
 
+use crate::i18n::t;
+use crate::tr;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -190,10 +192,10 @@ pub fn install(dirs: &Dirs, src: &Path, trash: &Trash, log: &mut dyn FnMut(&str)
     }
     if src != dest {
         if fs::symlink_metadata(&dest).is_ok() {
-            log(&format!("moving the older {} to the trash", dest.file_name().unwrap_or_default().to_string_lossy()));
+            log(&tr!("moving the older {} to the trash", dest.file_name().unwrap_or_default().to_string_lossy()));
             trash.trash(&dest)?;
         }
-        log(&format!("moving to {}", dest.display()));
+        log(&tr!("moving to {}", dest.display()));
         match ops::rename_noreplace(&src, &dest) {
             Ok(()) => {}
             Err(e) if e.raw_os_error() == Some(libc::EXDEV) => {
@@ -206,9 +208,9 @@ pub fn install(dirs: &Dirs, src: &Path, trash: &Trash, log: &mut dyn FnMut(&str)
         }
     }
     let mode = fs::metadata(&dest).map_err(|e| OpError::io(&e, &dest, "read"))?.permissions().mode();
-    fs::set_permissions(&dest, fs::Permissions::from_mode(mode | 0o755)).map_err(|e| OpError::io(&e, &dest, "make executable"))?;
+    fs::set_permissions(&dest, fs::Permissions::from_mode(mode | 0o755)).map_err(|e| OpError::io(&e, &dest, t("make executable")))?;
 
-    log("reading app metadata");
+    log(t("reading app metadata"));
     let mut name = String::new();
     let mut icon = None;
     let tmp = std::env::temp_dir().join(format!("tuck-appimage-{}-{}", std::process::id(), id));
@@ -242,15 +244,11 @@ pub fn install(dirs: &Dirs, src: &Path, trash: &Trash, log: &mut dyn FnMut(&str)
         let _ = fs::remove_dir_all(&tmp);
     }
 
-    log("creating menu entry");
+    log(t("creating menu entry"));
     let entry = dirs.menu.join(format!("teku-{id}.desktop"));
     let shown = if name.is_empty() { id.clone() } else { name.clone() };
     let icon_value = icon.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "application-x-executable".into());
-    let text = format!(
-        "[Desktop Entry]\nType=Application\nName={shown}\nExec={} %U\nIcon={icon_value}\nTerminal=false\nCategories=Utility;\nX-Teku-AppImage={}\n",
-        exec_quote(&dest),
-        dest.display()
-    );
+    let text = format!("[Desktop Entry]\nType=Application\nName={}\nExec={} %U\nIcon={}\nTerminal=false\nCategories=Utility;\nX-Teku-AppImage={}\n", shown, exec_quote(&dest), icon_value, dest.display());
     fs::write(&entry, text).map_err(|e| OpError::io(&e, &entry, "create"))?;
     refresh_menu(&dirs.menu);
     log("done");
@@ -311,7 +309,7 @@ pub fn uninstall(dirs: &Dirs, app: &Path, trash: &Trash) -> Result<(), OpError> 
 }
 
 fn not_ours(app: &Path) -> OpError {
-    OpError::new(app, "This AppImage wasn't installed by Flamingo Files or Teku.", "Only AppImages installed with them can be removed here.")
+    OpError::new(app, t("This AppImage wasn't installed by Flamingo Files or Teku."), t("Only AppImages installed with them can be removed here."))
 }
 
 /// Is `path` an AppImage that was installed through Flamingo Files/Teku?

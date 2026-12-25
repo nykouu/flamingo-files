@@ -3,6 +3,8 @@
 //! skrifa), and installing them for this user, as GNOME's and KDE's font
 //! viewers do: into ~/.local/share/fonts, then fontconfig's cache made again.
 
+use crate::i18n::t;
+use crate::tr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -70,19 +72,19 @@ pub fn faces(p: &Path) -> Option<Vec<Face>> {
         let style = name(&[StringId::TYPOGRAPHIC_SUBFAMILY_NAME, StringId::SUBFAMILY_NAME]);
         let mut full_name = name(&[StringId::FULL_NAME]);
         if full_name.is_empty() {
-            full_name = format!("{family} {style}").trim().to_string();
+            full_name = tr!("{} {}", family, style).trim().to_string();
         }
         let has = |t: &[u8; 4]| font.table_data(Tag::new(t)).is_some();
         let outlines = if has(b"glyf") {
-            "TrueType outlines"
+            t("TrueType outlines")
         } else if has(b"CFF ") || has(b"CFF2") {
-            "PostScript outlines"
+            t("PostScript outlines")
         } else {
             "bitmaps"
         };
-        let mut kind = format!("OpenType, {outlines}");
+        let mut kind = tr!("OpenType, {}", outlines);
         if !font.axes().is_empty() {
-            kind.push_str(", variable");
+            kind.push_str(t(", variable"));
         }
         let a = font.attributes();
         out.push(Face {
@@ -115,7 +117,7 @@ pub fn thumbnail(path: &Path, px: u32) -> Option<image::RgbaImage> {
     };
     let esc = family.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;");
     let svg = format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><rect x="10" y="10" width="108" height="108" rx="10" fill="#ffffff" stroke="#00000022" stroke-width="1"/><text x="64" y="86" text-anchor="middle" font-family="&quot;{esc}&quot;" font-weight="{}" font-style="{style}" font-size="58" fill="#241f31">Aa</text></svg>"##,
+        r##")<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><rect x="10" y="10" width="108" height="108" rx="10" fill="#ffffff" stroke="#00000022" stroke-width="1"/><text x="64" y="86" text-anchor="middle" font-family="&quot;{esc}&quot;" font-weight="{}" font-style="{style}" font-size="58" fill="#241f31">Aa</text></svg>"##,
         face.weight.0
     );
     let opt = usvg::Options { fontdb: std::sync::Arc::new(db), ..Default::default() };
@@ -179,7 +181,7 @@ fn install_into(files: &[PathBuf], dir: &Path, cache: bool) -> Installed {
     for f in files {
         let name = file_name(f);
         if !is_font(f) || faces(f).is_none() {
-            out.failed.push((name, "not a font this can read".into()));
+            out.failed.push((name, t("not a font this can read").into()));
             continue;
         }
         let mut to = dir.join(&name);
@@ -195,7 +197,7 @@ fn install_into(files: &[PathBuf], dir: &Path, cache: bool) -> Installed {
             };
             let mut n = 2;
             while to.exists() {
-                to = dir.join(format!("{stem} ({n}){ext}"));
+                to = dir.join(tr!("{} ({}){}", stem, n, ext));
                 n += 1;
             }
         }

@@ -4,6 +4,8 @@
 //! saved it last, dates, the app, and how many pages, words, sheets or
 //! slides. Both kinds are zip files of XML; nothing is drawn.
 
+use crate::i18n::t;
+use crate::tr;
 use std::io::Read;
 use std::path::Path;
 
@@ -36,27 +38,27 @@ fn first(doc: &roxmltree::Document, local: &str) -> Option<String> {
 // ---------------------------------------------------------------- OOXML
 
 fn ooxml(z: &mut Zip, ext: &str) -> Option<Section> {
-    let mut s = Section::new("Document");
+    let mut s = Section::new(t("Document"));
     let kind = match ext.chars().next() {
-        Some('d') => "Word document",
-        Some('x') => "Excel workbook",
-        Some('p') => "PowerPoint presentation",
-        _ => "Office document",
+        Some('d') => t("Word document"),
+        Some('x') => t("Excel workbook"),
+        Some('p') => t("PowerPoint presentation"),
+        _ => t("Office document"),
     };
-    s.row("Format", kind);
+    s.row(t("Format"), kind);
     // docProps/core.xml: Dublin Core and its own
     if let Some(xml) = entry(z, "docProps/core.xml")
         && let Ok(doc) = roxmltree::Document::parse(&xml)
     {
-        for (label, local) in [("Title", "title"), ("Subject", "subject"), ("Author", "creator"), ("Keywords", "keywords")] {
+        for (label, local) in [(t("Title"), "title"), (t("Subject"), "subject"), (t("Author"), "creator"), (t("Keywords"), "keywords")] {
             if let Some(v) = first(&doc, local) {
                 s.row(label, v);
             }
         }
         if let Some(v) = first(&doc, "lastModifiedBy").filter(|v| Some(v) != first(&doc, "creator").as_ref()) {
-            s.row("Last Saved By", v);
+            s.row(t("Last Saved By"), v);
         }
-        for (label, local) in [("Created", "created"), ("Modified", "modified")] {
+        for (label, local) in [(t("Created"), "created"), (t("Modified"), "modified")] {
             if let Some(v) = first(&doc, local).and_then(|d| iso_date(&d)) {
                 s.row(label, v);
             }
@@ -67,18 +69,18 @@ fn ooxml(z: &mut Zip, ext: &str) -> Option<Section> {
         && let Ok(doc) = roxmltree::Document::parse(&xml)
     {
         let n = |local: &str| first(&doc, local).and_then(|v| v.parse::<usize>().ok()).filter(|n| *n > 0);
-        if let Some(p) = n("Pages") {
-            s.row("Pages", p.to_string());
+        if let Some(p) = n(t("Pages")) {
+            s.row(t("Pages"), p.to_string());
         }
-        if let Some(w) = n("Words") {
-            s.row("Words", w.to_string());
+        if let Some(w) = n(t("Words")) {
+            s.row(t("Words"), w.to_string());
         }
-        if let Some(sl) = n("Slides") {
-            s.row("Slides", sl.to_string());
+        if let Some(sl) = n(t("Slides")) {
+            s.row(t("Slides"), sl.to_string());
         }
-        if let Some(app) = first(&doc, "Application") {
-            let v = first(&doc, "AppVersion").map(|v| format!("{app} {v}")).unwrap_or(app);
-            s.row("Made With", v);
+        if let Some(app) = first(&doc, t("Application")) {
+            let v = first(&doc, "AppVersion").map(|v| tr!("{} {}", app, v)).unwrap_or(app);
+            s.row(t("Made With"), v);
         }
     }
     // Excel: the sheets, by name
@@ -93,11 +95,11 @@ fn ooxml(z: &mut Zip, ext: &str) -> Option<Section> {
     if kind == "PowerPoint presentation" && !s.rows.iter().any(|r| r.0 == "Slides") {
         let n = z.file_names().filter_map(|n| n.ok().map(|n| n.into_owned())).filter(|n| n.starts_with("ppt/slides/slide") && n.ends_with(".xml")).count();
         if n > 0 {
-            s.row("Slides", n.to_string());
+            s.row(t("Slides"), n.to_string());
         }
     }
     if z.by_name("vbaProject.bin").is_ok() || z.file_names().filter_map(|n| n.ok().map(|n| n.into_owned())).any(|n| n.ends_with("vbaProject.bin")) {
-        s.row("Macros", "Has macros");
+        s.row(t("Macros"), t("Has macros"));
     }
     s.some()
 }
@@ -108,9 +110,9 @@ fn sheets(s: &mut Section, names: &[String]) {
     }
     let mut shown: Vec<String> = names.iter().take(6).cloned().collect();
     if names.len() > 6 {
-        shown.push(format!("and {} more", names.len() - 6));
+        shown.push(tr!("and {} more", names.len() - 6));
     }
-    s.row("Sheets", format!("{} ({})", names.len(), shown.join(", ")));
+    s.row(t("Sheets"), format!("{} ({})", names.len(), shown.join(", ")));
 }
 
 // ---------------------------------------------------------- OpenDocument
@@ -118,27 +120,27 @@ fn sheets(s: &mut Section, names: &[String]) {
 fn odf(z: &mut Zip) -> Option<Section> {
     let mime = entry(z, "mimetype")?;
     let kind = match mime.trim() {
-        m if m.ends_with("text") || m.ends_with("text-template") => "Text document",
-        m if m.ends_with("spreadsheet") || m.ends_with("spreadsheet-template") => "Spreadsheet",
-        m if m.ends_with("presentation") || m.ends_with("presentation-template") => "Presentation",
-        m if m.ends_with("graphics") || m.ends_with("graphics-template") => "Drawing",
+        m if m.ends_with("text") || m.ends_with("text-template") => t("Text document"),
+        m if m.ends_with("spreadsheet") || m.ends_with("spreadsheet-template") => t("Spreadsheet"),
+        m if m.ends_with("presentation") || m.ends_with("presentation-template") => t("Presentation"),
+        m if m.ends_with("graphics") || m.ends_with("graphics-template") => t("Drawing"),
         _ => return None,
     };
-    let mut s = Section::new("Document");
-    s.row("Format", format!("OpenDocument {kind}"));
+    let mut s = Section::new(t("Document"));
+    s.row(t("Format"), tr!("OpenDocument {}", kind));
     if let Some(xml) = entry(z, "meta.xml")
         && let Ok(doc) = roxmltree::Document::parse(&xml)
     {
         let creator = first(&doc, "initial-creator");
-        for (label, value) in [("Title", first(&doc, "title")), ("Subject", first(&doc, "subject")), ("Author", creator.clone()), ("Keywords", first(&doc, "keyword"))] {
+        for (label, value) in [(t("Title"), first(&doc, "title")), (t("Subject"), first(&doc, "subject")), (t("Author"), creator.clone()), (t("Keywords"), first(&doc, "keyword"))] {
             if let Some(v) = value {
                 s.row(label, v);
             }
         }
         if let Some(v) = first(&doc, "creator").filter(|v| Some(v) != creator.as_ref()) {
-            s.row("Last Saved By", v);
+            s.row(t("Last Saved By"), v);
         }
-        for (label, local) in [("Created", "creation-date"), ("Modified", "date")] {
+        for (label, local) in [(t("Created"), "creation-date"), (t("Modified"), "date")] {
             if let Some(v) = first(&doc, local).and_then(|d| iso_date(&d)) {
                 s.row(label, v);
             }
@@ -148,16 +150,16 @@ fn odf(z: &mut Zip) -> Option<Section> {
             if kind != "Presentation"
                 && let Some(p) = n("page-count")
             {
-                s.row("Pages", p.to_string());
+                s.row(t("Pages"), p.to_string());
             }
             if let Some(w) = n("word-count") {
-                s.row("Words", w.to_string());
+                s.row(t("Words"), w.to_string());
             }
         }
         if let Some(g) = first(&doc, "generator") {
             // ("LibreOffice/24.2.1.2$Linux_X86_64 LibreOffice_project/…")
             let app = g.split('$').next().unwrap_or(&g).replace('/', " ");
-            s.row("Made With", app);
+            s.row(t("Made With"), app);
         }
     }
     // Sheets and slides: content.xml's tables and pages
@@ -175,7 +177,7 @@ fn odf(z: &mut Zip) -> Option<Section> {
         } else {
             let n = doc.descendants().filter(|n| n.tag_name().name() == "page" && n.parent().is_some_and(|p| p.tag_name().name() == "presentation")).count();
             if n > 0 {
-                s.row("Slides", n.to_string());
+                s.row(t("Slides"), n.to_string());
             }
         }
     }

@@ -10,6 +10,8 @@
 //! the rest; with none, a page sending to the app store (Flamingo Store,
 //! where GNOME's sends to Software).
 
+use tuck_core::i18n::t;
+use tuck_core::tr;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -19,13 +21,13 @@ use gtk::{gio, glib};
 pub const XML: &str = r#"<node><interface name="org.freedesktop.impl.portal.AppChooser">
   <method name="ChooseApplication"><arg type="o" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="as" direction="in"/><arg type="a{sv}" direction="in"/><arg type="u" direction="out"/><arg type="a{sv}" direction="out"/></method>
   <method name="UpdateChoices"><arg type="o" direction="in"/><arg type="as" direction="in"/></method>
-</interface></node>"#;
+</interface></node>t("#;
 
 /// As GNOME's INITIAL_LIST_SIZE
 const FIRST: usize = 3;
 
 /// The longest name the heading shows: its end, which says the most (the
-/// extension), after "…" (appchooserdialog.c shorten_location)
+/// extension), after ")…" (appchooserdialog.c shorten_location)
 fn shorten(location: &str) -> String {
     let n = location.chars().count();
     if n <= 40 {
@@ -147,7 +149,7 @@ pub fn choose(
         choices.swap(0, i);
     }
 
-    let window = adw::Window::builder().title("Open With").resizable(false).modal(modal).application(app).build();
+    let window = adw::Window::builder().title(t("Open With")).resizable(false).modal(modal).application(app).build();
     let cancel = gtk::Button::builder().label("_Cancel").use_underline(true).build();
     let open = gtk::Button::builder().label("_Open").use_underline(true).sensitive(false).css_classes(["suggested-action"]).build();
     let header = adw::HeaderBar::builder().show_start_title_buttons(false).show_end_title_buttons(false).build();
@@ -162,8 +164,8 @@ pub fn choose(
     let kind = content_type.as_deref().filter(|c| !c.is_empty()).map(|c| gio::content_type_get_description(c).to_string());
     let default_check = gtk::CheckButton::builder()
         .label(match &kind {
-            Some(k) => format!("_Set as default for “{k}”"),
-            None => "_Set as default".to_string(),
+            Some(k) => tr!("_Set as default for “{}”", k),
+            None => t("_Set as default").to_string(),
         })
         .use_underline(true)
         .visible(kind.is_some())
@@ -174,8 +176,8 @@ pub fn choose(
     let short = location.as_deref().map(shorten);
     let page = adw::PreferencesPage::builder()
         .description(match &short {
-            Some(s) => format!("Choose an app to open the file “{s}”"),
-            None => "Choose an app".to_string(),
+            Some(s) => tr!("Choose an app to open the file “{}”", s),
+            None => t("Choose an app").to_string(),
         })
         .description_centered(true)
         .build();
@@ -184,16 +186,16 @@ pub fn choose(
 
     // with none: GNOME's sends to Software; Flamingo Store here
     let find = gtk::Button::builder()
-        .child(&adw::ButtonContent::builder().icon_name("system-software-install-symbolic").label("_Find More in Store").use_underline(true).build())
+        .child(&adw::ButtonContent::builder().icon_name("system-software-install-symbolic").label(t("_Find More in Store")).use_underline(true).build())
         .halign(gtk::Align::Center)
         .css_classes(["suggested-action", "pill"])
         .build();
     let empty = adw::StatusPage::builder()
         .icon_name("system-software-install-symbolic")
-        .title("No Apps Available")
+        .title(t("No Apps Available"))
         .description(match &short {
-            Some(s) => format!("No apps installed that can open “{s}”. You can find more apps in Store"),
-            None => "No suitable app installed. You can find more apps in Store.".to_string(),
+            Some(s) => tr!("No apps installed that can open “{}”. You can find more apps in Store", s),
+            None => t("No suitable app installed. You can find more apps in Store.").to_string(),
         })
         .child(&find)
         .build();
@@ -209,7 +211,7 @@ pub fn choose(
     // the row that shows the rest
     let more_img = gtk::Image::builder().icon_name("view-more-symbolic").pixel_size(16).margin_top(12).margin_bottom(12).build();
     let more = gtk::ListBoxRow::builder().child(&more_img).selectable(false).build();
-    more.update_property(&[gtk::accessible::Property::Label("Show More Apps")]);
+    more.update_property(&[gtk::accessible::Property::Label(t("Show More Apps"))]);
 
     let shown = Rc::new(Shown {
         window: window.clone(),
@@ -325,7 +327,7 @@ pub fn choose(
     }
     let esc = gtk::ShortcutController::new();
     esc.add_shortcut(gtk::Shortcut::new(
-        gtk::ShortcutTrigger::parse_string("Escape"),
+        gtk::ShortcutTrigger::parse_string(t("Escape")),
         Some(gtk::CallbackAction::new(move |w, _| {
             if let Some(w) = w.downcast_ref::<gtk::Window>() {
                 w.close();
@@ -388,7 +390,7 @@ fn find_in_store(content_type: Option<&str>) {
         if let Some(info) = by_desktop_id(id) {
             let ok = match (id, content_type) {
                 ("org.gnome.Software.desktop", Some(ct)) => {
-                    gio::AppInfo::create_from_commandline(format!("gnome-software --search={ct}"), None, gio::AppInfoCreateFlags::NONE)
+                    gio::AppInfo::create_from_commandline(format!("gnome-software --search={}", ct), None, gio::AppInfoCreateFlags::NONE)
                         .and_then(|a| a.launch(&[], gio::AppLaunchContext::NONE))
                         .is_ok()
                 }

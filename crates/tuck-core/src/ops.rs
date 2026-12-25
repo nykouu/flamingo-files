@@ -12,6 +12,9 @@
 //! Operations are synchronous and meant to run on a worker thread. They report
 //! progress and ask about conflicts through an [`Observer`].
 
+use crate::i18n::t;
+use crate::tr;
+use crate::n_;
 use std::fs::{self, File, FileTimes, Permissions};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
@@ -118,9 +121,11 @@ impl OpError {
         Self { path: path.to_path_buf(), message: message.into(), hint: hint.into() }
     }
 
-    /// Turn an I/O error into plain language. `doing` is e.g. "copy".
+    /// Turn an I/O error into plain language. `doing` is e.g. "copy"
+    /// (said in the user's language: the verbs are in `VERBS`).
     pub fn io(e: &io::Error, path: &Path, doing: &str) -> Self {
         let name = display_name(path);
+        let doing_t = t(doing);
         use io::ErrorKind as K;
         // (FAT and exFAT refuse a name they can't hold with EINVAL, or
         // EILSEQ for characters they can't store: said as a bad name)
@@ -136,47 +141,44 @@ impl OpError {
         if e.raw_os_error() == Some(libc::ENAMETOOLONG) {
             return Self {
                 path: path.to_path_buf(),
-                message: format!("“{name}” is too long a name for this drive."),
-                hint: format!(
-                    "Names here can be 255 bytes: about 85 Chinese, Japanese or Korean characters, or 255 English letters. This one is {} bytes. Shorten it, then try again.",
-                    path.file_name().map(|n| n.len()).unwrap_or(0)
-                ),
+                message: tr!("“{}” is too long a name for this drive.", name),
+                hint: tr!("Names here can be 255 bytes: about 85 Chinese, Japanese or Korean characters, or 255 English letters. This one is {} bytes. Shorten it, then try again.", path.file_name().map(|n| n.len()).unwrap_or(0)),
             };
         }
         let (message, hint) = match kind {
             K::PermissionDenied => (
-                format!("You don't have permission to {doing} “{name}”."),
-                "Check the permissions in Properties, or ask the owner for access.".to_string(),
+                tr!("You don't have permission to {} “{}”.", doing_t, name),
+                t("Check the permissions in Properties, or ask the owner for access.").to_string(),
             ),
             K::NotFound => (
-                format!("“{name}” no longer exists."),
-                "It may have been moved or deleted by another app.".into(),
+                tr!("“{}” no longer exists.", name),
+                t("It may have been moved or deleted by another app.").into(),
             ),
             K::StorageFull | K::QuotaExceeded => (
-                "There isn't enough free space.".to_string(),
-                "Free up some space or choose another location, then try again.".into(),
+                t("There isn't enough free space.").to_string(),
+                t("Free up some space or choose another location, then try again.").into(),
             ),
             K::ReadOnlyFilesystem => (
-                format!("“{name}” is on a read-only drive."),
-                "Choose a location you can write to.".into(),
+                tr!("“{}” is on a read-only drive.", name),
+                t("Choose a location you can write to.").into(),
             ),
             K::AlreadyExists => (
-                format!("An item named “{name}” already exists."),
-                "Choose a different name.".into(),
+                tr!("An item named “{}” already exists.", name),
+                t("Choose a different name.").into(),
             ),
             K::DirectoryNotEmpty => (
-                format!("“{name}” isn't empty."),
-                "Move or delete its contents first.".into(),
+                tr!("“{}” isn't empty.", name),
+                t("Move or delete its contents first.").into(),
             ),
             K::InvalidFilename => (
-                format!("“{name}” isn't a valid name on this drive."),
-                "Some drives (like FAT or exFAT) don't allow characters such as : ? * \" < > |.".into(),
+                tr!("“{}” isn't a valid name on this drive.", name),
+                t("Some drives (like FAT or exFAT) don't allow characters such as : ? * \" < > |.").into(),
             ),
             K::ResourceBusy => (
-                format!("“{name}” is in use."),
-                "Close any app that is using it, then try again.".into(),
+                tr!("“{}” is in use.", name),
+                t("Close any app that is using it, then try again.").into(),
             ),
-            _ => (format!("Couldn't {doing} “{name}”."), e.to_string()),
+            _ => (tr!("Couldn't {} “{}”.", doing_t, name), e.to_string()),
         };
         Self { path: path.to_path_buf(), message, hint }
     }
@@ -199,6 +201,15 @@ impl From<OpError> for Fail {
 }
 
 /// Writing `path` failed: the item's alone when its name was refused
+/// The verbs `OpError::io` is given, for the translation catalogue: each
+/// language words them to fit “Couldn't {} “{}”.” and “You don't have
+/// permission to {} “{}”.”
+#[allow(dead_code)]
+const VERBS: &[&str] = &[
+    n_!("copy"), n_!("create"), n_!("delete"), n_!("extract"), n_!("install"), n_!("move"),
+    n_!("open"), n_!("read"), n_!("remove"), n_!("rename"), n_!("replace"), n_!("restore"), n_!("write"),
+];
+
 fn dst_fail(e: &io::Error, path: &Path, doing: &str) -> Fail {
     let bad_name = e.kind() == io::ErrorKind::InvalidFilename
         || matches!(e.raw_os_error(), Some(libc::EINVAL) | Some(libc::EILSEQ) | Some(libc::ENAMETOOLONG));
@@ -342,7 +353,7 @@ pub fn transfer(
     match fs::metadata(dest_dir) {
         Ok(m) if m.is_dir() => {}
         Ok(_) => {
-            ctx.report.errors.push(OpError::new(dest_dir, "The destination isn't a folder.", "Choose a folder."));
+            ctx.report.errors.push(OpError::new(dest_dir, t("The destination isn't a folder."), t("Choose a folder.")));
             return ctx.report;
         }
         Err(e) => {
@@ -358,7 +369,7 @@ pub fn transfer(
         let name = match src.file_name() {
             Some(n) => n.to_owned(),
             None => {
-                ctx.report.errors.push(OpError::new(src, "This item can't be copied.", ""));
+                ctx.report.errors.push(OpError::new(src, t("This item can't be copied."), ""));
                 continue;
             }
         };
@@ -371,8 +382,8 @@ pub fn transfer(
             let verb = if mode == Mode::Copy { "copy" } else { "move" };
             ctx.report.errors.push(OpError::new(
                 src,
-                format!("You can't {verb} “{}” into itself.", display_name(src)),
-                "Choose a destination outside this folder.",
+                tr!("You can't {} “{}” into itself.", t(verb), display_name(src)),
+                t("Choose a destination outside this folder."),
             ));
             continue;
         }
@@ -395,16 +406,8 @@ pub fn transfer(
             && needs_space > free {
                 ctx.report.errors.push(OpError::new(
                     dest_dir,
-                    format!(
-                        "There isn't enough free space in “{}”.",
-                        display_name(dest_dir)
-                    ),
-                    format!(
-                        "{} is needed but only {} is free. Free up {} or choose another location.",
-                        format::size(needs_space),
-                        format::size(free),
-                        format::size(needs_space - free)
-                    ),
+                    tr!("There isn't enough free space in “{}”.", display_name(dest_dir)),
+                    tr!("{} is needed but only {} is free. Free up {} or choose another location.", format::size(needs_space), format::size(free), format::size(needs_space - free)),
                 ));
                 return ctx.report;
             }
@@ -548,8 +551,8 @@ fn top_level(ctx: &mut Ctx, src: &Path, dst: &Path, totals: Totals) -> Result<Op
             remove_except(src, &keep).map(|_| ())
         };
         if let Err(e) = removed {
-            let mut err = OpError::io(&e, src, "remove the original of");
-            err.message = format!("“{}” was copied, but the original couldn't be removed.", display_name(src));
+            let mut err = OpError::io(&e, src, t("remove the original of"));
+            err.message = tr!("“{}” was copied, but the original couldn't be removed.", display_name(src));
             return Err(err);
         }
     }
@@ -632,8 +635,8 @@ fn copy_entry(ctx: &mut Ctx, src: &Path, dst: &Path, created: &mut Vec<PathBuf>)
         return Err(Fail {
             err: OpError::new(
                 src,
-                format!("“{}” is a special file (device, pipe or socket) and can't be copied.", display_name(src)),
-                "Skip it, or copy the rest of the items without it.",
+                tr!("“{}” is a special file (device, pipe or socket) and can't be copied.", display_name(src)),
+                t("Skip it, or copy the rest of the items without it."),
             ),
             item: true,
         });
@@ -867,8 +870,8 @@ pub fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
 
 /// Rename in place. Never overwrites. Returns the new path.
 pub fn rename(path: &Path, new_name: &str) -> Result<PathBuf, OpError> {
-    names::validate(new_name).map_err(|m| OpError::new(path, m, "Choose a different name."))?;
-    let parent = path.parent().ok_or_else(|| OpError::new(path, "This item can't be renamed.", ""))?;
+    names::validate(new_name).map_err(|m| OpError::new(path, m, t("Choose a different name.")))?;
+    let parent = path.parent().ok_or_else(|| OpError::new(path, t("This item can't be renamed."), ""))?;
     let to = parent.join(new_name);
     if to == path {
         return Ok(to);
@@ -892,8 +895,8 @@ pub fn rename(path: &Path, new_name: &str) -> Result<PathBuf, OpError> {
         Ok(()) => Ok(to),
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(OpError::new(
             path,
-            format!("An item named “{new_name}” already exists here."),
-            "Choose a different name.",
+            tr!("An item named “{}” already exists here.", new_name),
+            t("Choose a different name."),
         )),
         Err(e) => Err(OpError::io(&e, path, "rename")),
     }
@@ -911,7 +914,7 @@ pub fn rename_many(items: &[(PathBuf, String)]) -> Result<Vec<(PathBuf, PathBuf)
     for (path, new_name) in items {
         if let Err(m) = names::validate(new_name) {
             undo(&staged);
-            return Err(OpError::new(path, m, "Choose a different name."));
+            return Err(OpError::new(path, m, t("Choose a different name.")));
         }
         let final_path = path.parent().unwrap_or(Path::new("/")).join(new_name);
         let tmp = staging_path(path);
@@ -931,7 +934,7 @@ pub fn rename_many(items: &[(PathBuf, String)]) -> Result<Vec<(PathBuf, PathBuf)
             }
             undo(&staged[i..]);
             let err = if e.kind() == io::ErrorKind::AlreadyExists {
-                OpError::new(orig, format!("An item named “{}” already exists here.", display_name(fin)), "Choose a different pattern.")
+                OpError::new(orig, tr!("An item named “{}” already exists here.", display_name(fin)), t("Choose a different pattern."))
             } else {
                 OpError::io(&e, orig, "rename")
             };
@@ -944,7 +947,7 @@ pub fn rename_many(items: &[(PathBuf, String)]) -> Result<Vec<(PathBuf, PathBuf)
 
 /// New empty folder. Returns its path.
 pub fn create_folder(dir: &Path, name: &str) -> Result<PathBuf, OpError> {
-    names::validate(name).map_err(|m| OpError::new(dir, m, "Choose a different name."))?;
+    names::validate(name).map_err(|m| OpError::new(dir, m, t("Choose a different name.")))?;
     let p = dir.join(name);
     fs::create_dir(&p).map_err(|e| OpError::io(&e, &p, "create"))?;
     Ok(p)
@@ -952,7 +955,7 @@ pub fn create_folder(dir: &Path, name: &str) -> Result<PathBuf, OpError> {
 
 /// New file, empty or copied from a template. Never overwrites.
 pub fn create_file(dir: &Path, name: &str, template: Option<&Path>) -> Result<PathBuf, OpError> {
-    names::validate(name).map_err(|m| OpError::new(dir, m, "Choose a different name."))?;
+    names::validate(name).map_err(|m| OpError::new(dir, m, t("Choose a different name.")))?;
     let p = dir.join(name);
     let mut out = fs::OpenOptions::new()
         .write(true)
@@ -971,9 +974,9 @@ pub fn create_file(dir: &Path, name: &str, template: Option<&Path>) -> Result<Pa
 
 /// Symbolic link named `name` in `dir`, pointing at `target`.
 pub fn create_link(target: &Path, dir: &Path, name: &str) -> Result<PathBuf, OpError> {
-    names::validate(name).map_err(|m| OpError::new(dir, m, "Choose a different name."))?;
+    names::validate(name).map_err(|m| OpError::new(dir, m, t("Choose a different name.")))?;
     let p = dir.join(name);
-    symlink(target, &p).map_err(|e| OpError::io(&e, &p, "create a link at"))?;
+    symlink(target, &p).map_err(|e| OpError::io(&e, &p, t("create a link at")))?;
     Ok(p)
 }
 

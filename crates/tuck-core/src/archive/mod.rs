@@ -21,6 +21,8 @@ mod list;
 mod read;
 mod write;
 
+use crate::i18n::t;
+use crate::tr;
 use std::fs::{self, File, FileTimes};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{PermissionsExt, symlink};
@@ -51,18 +53,18 @@ pub enum Format {
 impl Format {
     pub fn label(self) -> &'static str {
         match self {
-            Format::Zip => "ZIP archive",
-            Format::Tar => "Tar archive",
-            Format::TarGz => "Tar archive (gzip)",
-            Format::TarBz2 => "Tar archive (bzip2)",
-            Format::TarXz => "Tar archive (xz)",
-            Format::TarZst => "Tar archive (Zstandard)",
-            Format::Gz => "Gzip-compressed file",
-            Format::Bz2 => "Bzip2-compressed file",
-            Format::Xz => "XZ-compressed file",
-            Format::Zst => "Zstandard-compressed file",
-            Format::SevenZ => "7-Zip archive",
-            Format::Rar => "RAR archive",
+            Format::Zip => t("ZIP archive"),
+            Format::Tar => t("Tar archive"),
+            Format::TarGz => t("Tar archive (gzip)"),
+            Format::TarBz2 => t("Tar archive (bzip2)"),
+            Format::TarXz => t("Tar archive (xz)"),
+            Format::TarZst => t("Tar archive (Zstandard)"),
+            Format::Gz => t("Gzip-compressed file"),
+            Format::Bz2 => t("Bzip2-compressed file"),
+            Format::Xz => t("XZ-compressed file"),
+            Format::Zst => t("Zstandard-compressed file"),
+            Format::SevenZ => t("7-Zip archive"),
+            Format::Rar => t("RAR archive"),
         }
     }
 }
@@ -175,29 +177,29 @@ pub enum ArchiveError {
 impl ArchiveError {
     pub fn message(&self, archive: &str) -> String {
         match self {
-            ArchiveError::NeedPassword => format!("“{archive}” is protected with a password."),
-            ArchiveError::WrongPassword => "That password isn't right.".into(),
-            ArchiveError::Unsafe(_) => format!("“{archive}” tries to put files outside its own folder."),
-            ArchiveError::TooBig(_) => format!("“{archive}” would expand to an unreasonable size."),
-            ArchiveError::NoSpace(_) => "There isn't enough free space to extract this archive.".into(),
-            ArchiveError::Corrupt(_) => format!("“{archive}” is damaged or incomplete."),
-            ArchiveError::Unsupported(_) => format!("“{archive}” can't be opened."),
-            ArchiveError::Empty => format!("“{archive}” is empty."),
-            ArchiveError::Cancelled => "Extraction was cancelled.".into(),
+            ArchiveError::NeedPassword => tr!("“{}” is protected with a password.", archive),
+            ArchiveError::WrongPassword => t("That password isn't right.").into(),
+            ArchiveError::Unsafe(_) => tr!("“{}” tries to put files outside its own folder.", archive),
+            ArchiveError::TooBig(_) => tr!("“{}” would expand to an unreasonable size.", archive),
+            ArchiveError::NoSpace(_) => t("There isn't enough free space to extract this archive.").into(),
+            ArchiveError::Corrupt(_) => tr!("“{}” is damaged or incomplete.", archive),
+            ArchiveError::Unsupported(_) => tr!("“{}” can't be opened.", archive),
+            ArchiveError::Empty => tr!("“{}” is empty.", archive),
+            ArchiveError::Cancelled => t("Extraction was cancelled.").into(),
             ArchiveError::Io(e) => e.message.clone(),
         }
     }
 
     pub fn hint(&self) -> String {
         match self {
-            ArchiveError::NeedPassword | ArchiveError::WrongPassword => "Enter the password to extract it.".into(),
-            ArchiveError::Unsafe(d) => format!("That's a sign of a malicious archive, so nothing was extracted. ({d})"),
-            ArchiveError::TooBig(d) => format!("It may be an “archive bomb”, so nothing was extracted. ({d})"),
-            ArchiveError::NoSpace(d) => format!("Free up some space, then try again. ({d})"),
-            ArchiveError::Corrupt(d) => format!("Try downloading it again. ({d})"),
+            ArchiveError::NeedPassword | ArchiveError::WrongPassword => t("Enter the password to extract it.").into(),
+            ArchiveError::Unsafe(d) => tr!("That's a sign of a malicious archive, so nothing was extracted. ({})", d),
+            ArchiveError::TooBig(d) => tr!("It may be an “archive bomb”, so nothing was extracted. ({})", d),
+            ArchiveError::NoSpace(d) => tr!("Free up some space, then try again. ({})", d),
+            ArchiveError::Corrupt(d) => tr!("Try downloading it again. ({})", d),
             ArchiveError::Unsupported(d) => d.clone(),
-            ArchiveError::Empty => "There was nothing to extract.".into(),
-            ArchiveError::Cancelled => "Nothing was left behind.".into(),
+            ArchiveError::Empty => t("There was nothing to extract.").into(),
+            ArchiveError::Cancelled => t("Nothing was left behind.").into(),
             ArchiveError::Io(e) => e.hint.clone(),
         }
     }
@@ -295,7 +297,7 @@ impl<'a> Sink<'a> {
         self.progress.files_done = self.entries;
         self.progress.current = name.to_string();
         if self.entries > self.limits.max_entries {
-            return Err(ArchiveError::TooBig(format!("more than {} items", self.limits.max_entries)));
+            return Err(ArchiveError::TooBig(tr!("more than {} items", self.limits.max_entries)));
         }
         Ok(())
     }
@@ -313,7 +315,7 @@ impl<'a> Sink<'a> {
         if let Some(parent) = path.parent()
             && let Err(e) = fs::create_dir_all(parent) {
                 return Err(if e.kind() == io::ErrorKind::NotADirectory || e.kind() == io::ErrorKind::AlreadyExists {
-                    ArchiveError::Corrupt(format!("“{}” is both a file and a folder", self.rel(parent)))
+                    ArchiveError::Corrupt(tr!("“{}” is both a file and a folder", self.rel(parent)))
                 } else {
                     ArchiveError::Io(OpError::io(&e, parent, "create"))
                 });
@@ -342,7 +344,7 @@ impl<'a> Sink<'a> {
         self.ensure_parent(&path)?;
         if let Ok(m) = fs::symlink_metadata(&path) {
             if m.is_dir() {
-                return Err(ArchiveError::Corrupt(format!("“{}” is both a file and a folder", self.rel(&path))));
+                return Err(ArchiveError::Corrupt(tr!("“{}” is both a file and a folder", self.rel(&path))));
             }
             // A later entry with the same name replaces the earlier one (tar semantics).
             let _ = fs::remove_file(&path);
@@ -360,19 +362,16 @@ impl<'a> Sink<'a> {
         self.written += data.len() as u64;
         let l = self.limits;
         if self.written > l.max_bytes {
-            return Err(ArchiveError::TooBig(format!("more than {}", crate::format::size(l.max_bytes))));
+            return Err(ArchiveError::TooBig(tr!("more than {}", crate::format::size(l.max_bytes))));
         }
         if self.written > l.ratio_floor && self.written / self.archive_size.max(1) > l.max_ratio {
-            return Err(ArchiveError::TooBig(format!(
-                "over {}× larger than the archive",
-                l.max_ratio
-            )));
+            return Err(ArchiveError::TooBig(tr!("over {}× larger than the archive", l.max_ratio)));
         }
         if self.written >= self.next_space_check {
             self.next_space_check = self.written + 64 * 1024 * 1024;
             if let Some(free) = ops::free_space(&self.root)
                 && free < l.keep_free + data.len() as u64 {
-                    return Err(ArchiveError::NoSpace(format!("{} written so far", crate::format::size(self.written))));
+                    return Err(ArchiveError::NoSpace(tr!("{} written so far", crate::format::size(self.written))));
                 }
         }
         if self.last_emit.elapsed() >= std::time::Duration::from_millis(80) {
@@ -529,7 +528,7 @@ fn to_system_time(secs: i64) -> Option<std::time::SystemTime> {
 /// of the extraction folder is an error.
 pub fn sanitize(name: &str) -> Result<PathBuf, ArchiveError> {
     if name.contains('\0') {
-        return Err(ArchiveError::Unsafe(format!("“{}” contains a null character", name.replace('\0', "␀"))));
+        return Err(ArchiveError::Unsafe(tr!("“{}” contains a null character", name.replace('\0', "␀"))));
     }
     let unified = name.replace('\\', "/");
     let mut out: Vec<&str> = Vec::new();
@@ -538,7 +537,7 @@ pub fn sanitize(name: &str) -> Result<PathBuf, ArchiveError> {
             "" | "." => {}
             ".." => {
                 if out.pop().is_none() {
-                    return Err(ArchiveError::Unsafe(format!("“{name}” points outside the archive")));
+                    return Err(ArchiveError::Unsafe(tr!("“{}” points outside the archive", name)));
                 }
             }
             p if i == 0 && p.len() == 2 && p.ends_with(':') => {} // "C:"
@@ -578,9 +577,9 @@ pub struct Extracted {
 /// Name for the folder that holds a multi-item archive: "Photos.tar.gz" →
 /// "Photos".
 pub fn folder_name_for(archive: &Path) -> String {
-    let name = archive.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Archive".into());
+    let name = archive.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| t("Archive").into());
     let (stem, _) = names::split_ext(&name);
-    if stem.is_empty() || stem == name { format!("{name} contents") } else { stem.to_string() }
+    if stem.is_empty() || stem == name { tr!("{} contents", name) } else { stem.to_string() }
 }
 
 /// Output name for a single compressed stream: "notes.txt.gz" → "notes.txt".
@@ -605,12 +604,12 @@ pub fn extract(
 ) -> Result<Extracted, ArchiveError> {
     let format = detect(archive)
         .map_err(|e| ArchiveError::Io(OpError::io(&e, archive, "open")))?
-        .ok_or_else(|| ArchiveError::Unsupported("It isn't a ZIP, 7-Zip, RAR, tar or compressed file.".into()))?;
-    let parent = archive.parent().ok_or_else(|| ArchiveError::Unsupported("No containing folder.".into()))?.to_path_buf();
+        .ok_or_else(|| ArchiveError::Unsupported(t("It isn't a ZIP, 7-Zip, RAR, tar or compressed file.").into()))?;
+    let parent = archive.parent().ok_or_else(|| ArchiveError::Unsupported(t("No containing folder.").into()))?.to_path_buf();
     let size = fs::metadata(archive).map(|m| m.len()).unwrap_or(0);
 
     let staging = staging_dir(&parent, archive);
-    fs::create_dir(&staging).map_err(|e| ArchiveError::Io(OpError::io(&e, &parent, "extract into")))?;
+    fs::create_dir(&staging).map_err(|e| ArchiveError::Io(OpError::io(&e, &parent, t("extract into"))))?;
     let journal = ops::journal::file();
     ops::journal::add(&journal, &parent);
 

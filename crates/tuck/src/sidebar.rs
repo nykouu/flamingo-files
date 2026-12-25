@@ -6,6 +6,8 @@
 //! the drives, with how full each is, and the servers connected to; then
 //! the tags. Dragging a folder over it shows Nautilus's "New bookmark" row.
 
+use tuck_core::i18n::t;
+use tuck_core::tr;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -88,7 +90,7 @@ impl Sidebar {
             .css_classes(["navigation-sidebar", "places"])
             .selection_mode(gtk::SelectionMode::Single)
             .build();
-        list.update_property(&[gtk::accessible::Property::Label("Places")]);
+        list.update_property(&[gtk::accessible::Property::Label(t("Places"))]);
         let scroller = gtk::ScrolledWindow::builder()
             .child(&list)
             .vexpand(true)
@@ -106,14 +108,14 @@ impl Sidebar {
         stack.add_named(&folders.widget(), Some("folders"));
         root.append(&stack);
         // Bottom bar: [Places | Folders]  ⚙  🧹
-        let places_button = gtk::ToggleButton::builder().label("Places").active(true).build();
-        let folders_button = gtk::ToggleButton::builder().label("Folders").group(&places_button).tooltip_text("Folders (F7)").build();
+        let places_button = gtk::ToggleButton::builder().label(t("Places")).active(true).build();
+        let folders_button = gtk::ToggleButton::builder().label(t("Folders")).group(&places_button).tooltip_text(t("Folders (F7)")).build();
         let switcher = gtk::Box::builder().css_classes(["linked", "sidebar-switcher"]).hexpand(true).halign(gtk::Align::Start).valign(gtk::Align::Center).build();
         switcher.append(&places_button);
         switcher.append(&folders_button);
         let tools = gtk::Box::builder().spacing(4).css_classes(["sidebar-tools"]).build();
         tools.append(&switcher);
-        for (icon, tip, action) in [("tuck-settings-symbolic", "Preferences (Ctrl+,)", "app.preferences"), ("tuck-cleaner-symbolic", "Cleaner", "win.cleaner")] {
+        for (icon, tip, action) in [("tuck-settings-symbolic", t("Preferences (Ctrl+,)"), "app.preferences"), ("tuck-cleaner-symbolic", t("Cleaner"), "win.cleaner")] {
             let b = gtk::Button::builder().icon_name(icon).tooltip_text(tip).action_name(action).valign(gtk::Align::Center).css_classes(["flat", "sidebar-tool"]).build();
             b.update_property(&[gtk::accessible::Property::Label(tip.split(" (").next().unwrap_or(tip))]);
             tools.append(&b);
@@ -198,12 +200,12 @@ impl Sidebar {
         let mut list = tuck_core::bookmarks::load();
         if tuck_core::bookmarks::add(&mut list, &file.uri()) {
             match tuck_core::bookmarks::save(&list) {
-                Ok(()) => self.message(format!("Added “{}” to Bookmarks", crate::pane::folder_title(file))),
-                Err(e) => self.message(format!("Couldn't save places: {e}")),
+                Ok(()) => self.message(tr!("Added “{}” to Bookmarks", crate::pane::folder_title(file))),
+                Err(e) => self.message(tr!("Couldn't save places: {}", e)),
             }
             self.rebuild();
         } else {
-            self.message("That folder is already bookmarked".into());
+            self.message(t("That folder is already bookmarked").into());
         }
     }
 
@@ -211,7 +213,7 @@ impl Sidebar {
         let mut list = tuck_core::bookmarks::load();
         f(&mut list);
         if let Err(e) = tuck_core::bookmarks::save(&list) {
-            self.message(format!("Couldn't save places: {e}"));
+            self.message(tr!("Couldn't save places: {}", e));
         }
         self.rebuild();
     }
@@ -220,8 +222,8 @@ impl Sidebar {
     fn bookmark_menu(&self, row: &gtk::ListBoxRow, uri: String) {
         let pop = gtk::Popover::builder().has_arrow(true).build();
         let b = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).build();
-        let rename = gtk::Button::builder().label("Rename…").css_classes(["flat"]).build();
-        let remove = gtk::Button::builder().label("Remove from Bookmarks").css_classes(["flat"]).build();
+        let rename = gtk::Button::builder().label(t("Rename…")).css_classes(["flat"]).build();
+        let remove = gtk::Button::builder().label(t("Remove from Bookmarks")).css_classes(["flat"]).build();
         for w in [&rename, &remove] {
             w.child().and_downcast::<gtk::Label>().inspect(|l| l.set_xalign(0.0));
             b.append(w);
@@ -247,7 +249,7 @@ impl Sidebar {
                 .unwrap_or_else(|| crate::pane::folder_title(&gio::File::for_uri(&uri)));
             let entry = gtk::Entry::builder().text(&current).activates_default(true).build();
             let dialog = adw::AlertDialog::builder().heading("Rename Bookmark").extra_child(&entry).default_response("rename").close_response("cancel").build();
-            dialog.add_responses(&[("cancel", "Cancel"), ("rename", "Rename")]);
+            dialog.add_responses(&[("cancel", t("Cancel")), ("rename", t("Rename"))]);
             dialog.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
             let uri = uri.clone();
             dialog.connect_response(None, move |_, r| {
@@ -281,16 +283,16 @@ impl Sidebar {
         let pop = gtk::Popover::builder().has_arrow(true).build();
         let b = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).build();
         let disks = glib::find_program_in_path("gnome-disks");
-        let open = gtk::Button::builder().label("Open in Disks").css_classes(["flat"]).visible(has_device && disks.is_some()).build();
-        let rename = gtk::Button::builder().label("Rename…").css_classes(["flat"]).visible(has_device).build();
-        let unmount = gtk::Button::builder().label("Unmount").css_classes(["flat"]).visible(mount.is_some()).build();
+        let open = gtk::Button::builder().label(t("Open in Disks")).css_classes(["flat"]).visible(has_device && disks.is_some()).build();
+        let rename = gtk::Button::builder().label(t("Rename…")).css_classes(["flat"]).visible(has_device).build();
+        let unmount = gtk::Button::builder().label(t("Unmount")).css_classes(["flat"]).visible(mount.is_some()).build();
         // (never a drive the running system lives on: its root, /home, swap…)
         let system = has_device && {
             let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
             tuck_core::casefold::is_system_device(&device, &read("/proc/self/mounts"), &read("/proc/swaps"))
         };
-        let format = gtk::Button::builder().label("Format…").css_classes(["flat"]).visible(has_device && !system).build();
-        let props = gtk::Button::builder().label("Properties").css_classes(["flat"]).build();
+        let format = gtk::Button::builder().label(t("Format…")).css_classes(["flat"]).visible(has_device && !system).build();
+        let props = gtk::Button::builder().label(t("Properties")).css_classes(["flat"]).build();
         for w in [&open, &rename, &unmount, &format, &props] {
             w.child().and_downcast::<gtk::Label>().inspect(|l| l.set_xalign(0.0));
             b.append(w);
@@ -337,7 +339,7 @@ impl Sidebar {
             if let Err(e) = std::process::Command::new(prog).arg("--block-device").arg(&d2).spawn()
                 && let Some(i) = weak.upgrade()
             {
-                Sidebar(i).message(format!("Could not open Disks: {e}"));
+                Sidebar(i).message(tr!("Could not open Disks: {}", e));
             }
         });
         let weak = Rc::downgrade(&self.0);
@@ -356,13 +358,13 @@ impl Sidebar {
                 };
                 let entry = gtk::Entry::builder().text(&label).activates_default(true).build();
                 let dialog = adw::AlertDialog::builder()
-                    .heading("Rename Drive")
-                    .body(format!("A new name for {device}"))
+                    .heading(t("Rename Drive"))
+                    .body(tr!("A new name for {}", device))
                     .extra_child(&entry)
                     .default_response("rename")
                     .close_response("cancel")
                     .build();
-                dialog.add_responses(&[("cancel", "Cancel"), ("rename", "Rename")]);
+                dialog.add_responses(&[("cancel", t("Cancel")), ("rename", t("Rename"))]);
                 dialog.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
                 let sb2 = sb.clone();
                 dialog.connect_response(None, move |_, r| {
@@ -382,7 +384,7 @@ impl Sidebar {
                                 let sb2 = sb.clone();
                                 glib::timeout_add_local_once(std::time::Duration::from_millis(600), move || sb2.rebuild());
                             }
-                            Err(e) => sb.message(format!("Could not rename the drive: {e}")),
+                            Err(e) => sb.message(tr!("Could not rename the drive: {}", e)),
                         }
                     });
                 });
@@ -726,13 +728,13 @@ impl Sidebar {
             added.push(crate::pane::folder_title(d));
         }
         if added.is_empty() {
-            self.message("That folder is already bookmarked".into());
+            self.message(t("That folder is already bookmarked").into());
             return true;
         }
         match tuck_core::bookmarks::save(&list) {
-            Ok(()) if added.len() == 1 => self.message(format!("Added “{}” to Bookmarks", added[0])),
-            Ok(()) => self.message(format!("Added {} folders to Bookmarks", added.len())),
-            Err(e) => self.message(format!("Couldn't save places: {e}")),
+            Ok(()) if added.len() == 1 => self.message(tr!("Added “{}” to Bookmarks", added[0])),
+            Ok(()) => self.message(tr!("Added {} folders to Bookmarks", added.len())),
+            Err(e) => self.message(tr!("Couldn't save places: {}", e)),
         }
         self.rebuild();
         true
@@ -794,10 +796,10 @@ impl Sidebar {
         self.section("places");
         let dirs = UserDirs::load();
         let home = tuck_core::paths::home();
-        self.place(&mut rows, "Home", user_dir_icon(UserDir::Home), Target::File(gio::File::for_path(&home)));
-        self.place(&mut rows, "Recent", "tuck-recent-symbolic", Target::File(gio::File::for_uri("recent:///")));
-        self.place(&mut rows, "Trash", "tuck-trash-symbolic", Target::File(gio::File::for_uri("trash:///")));
-        self.place(&mut rows, "Network", "tuck-server-symbolic", Target::File(gio::File::for_uri("network:///")));
+        self.place(&mut rows, t("Home"), user_dir_icon(UserDir::Home), Target::File(gio::File::for_path(&home)));
+        self.place(&mut rows, t("Recent"), "tuck-recent-symbolic", Target::File(gio::File::for_uri("recent:///")));
+        self.place(&mut rows, t("Trash"), "tuck-trash-symbolic", Target::File(gio::File::for_uri("trash:///")));
+        self.place(&mut rows, t("Network"), "tuck-server-symbolic", Target::File(gio::File::for_uri("network:///")));
 
         // The bookmarks (GTK's bookmarks file, shared with other apps)
         self.section("bookmarks");
@@ -826,12 +828,12 @@ impl Sidebar {
             }
         }
         *self.0.bookmark_rows.borrow_mut() = bookmark_rows;
-        self.place(&mut rows, "New bookmark", "bookmark-new-symbolic", Target::NewBookmark);
+        self.place(&mut rows, t("New bookmark"), "bookmark-new-symbolic", Target::NewBookmark);
         if let Some((row, _)) = rows.last() {
             row.set_visible(false);
             row.set_selectable(false);
             row.add_css_class("sidebar-new-bookmark-row");
-            row.set_tooltip_text(Some("Add a new bookmark"));
+            row.set_tooltip_text(Some(t("Add a new bookmark")));
             *self.0.new_bookmark.borrow_mut() = Some(row.clone());
         }
 
@@ -864,7 +866,7 @@ impl Sidebar {
         let device = device_of_mount(std::path::Path::new("/"));
         let key = tuck_core::driveicons::key(None, device.as_deref(), Some(std::path::Path::new("/")), None);
         // (its label once it has one: Rename… gives it one)
-        let root_name = device.as_deref().and_then(tuck_core::drives::label).unwrap_or_else(|| "Computer".into());
+        let root_name = device.as_deref().and_then(tuck_core::drives::label).unwrap_or_else(|| t("Computer").into());
         self.place_drive(&mut rows, &root_name, &icon_for(&key, "tuck-drive-symbolic"), Target::File(root.clone()), Some(root.clone()), None);
         note_drive(&rows, &mut drive_rows, device, &root_name, None, key, Some(root), "tuck-drive-symbolic");
         let mut shown: Vec<std::path::PathBuf> = vec!["/".into()];
@@ -872,7 +874,7 @@ impl Sidebar {
             let name = if let Some(l) = tuck_core::drives::label(&p.device) {
                 l
             } else if home.starts_with(&p.mount) {
-                "Home Disk".to_string()
+                t("Home Disk").to_string()
             } else {
                 p.mount.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.mount.display().to_string())
             };
@@ -921,7 +923,7 @@ impl Sidebar {
             let key = tuck_core::driveicons::key(uuid.as_deref(), device.as_deref(), None, None);
             // (a phone not opened yet: "TUNA QRD SN:1A402455" cleaned)
             let name = tuck_core::devname::volume(&v.name(), v.activation_root().map(|r| r.uri().to_string()).as_deref());
-            self.place_drive(&mut rows, &name, &icon_for(&key, &icon), Target::Volume(v.clone()), None, Some("Not mounted"));
+            self.place_drive(&mut rows, &name, &icon_for(&key, &icon), Target::Volume(v.clone()), None, Some(t("Not mounted")));
             note_drive(&rows, &mut drive_rows, device, &name, None, key, None, &icon);
         }
         for (name, icon, root, m) in network {
@@ -1088,7 +1090,7 @@ impl Sidebar {
     fn mount_failed(&self, volume: gio::Volume, name: String, message: String) {
         let sb = self.clone();
         glib::MainContext::default().spawn_local(async move {
-            let plain = format!("Couldn't mount “{name}”: {message}");
+            let plain = tr!("Couldn't mount “{}”: {}", name, message);
             let Some(device) = volume.identifier("unix-device").filter(|_| message.contains("wrong fs type")) else {
                 return sb.message(plain);
             };
@@ -1097,19 +1099,19 @@ impl Sidebar {
                 return sb.message(plain);
             }
             let dialog = adw::AlertDialog::builder()
-                .heading(format!("Open “{name}” Read-Only?"))
-                .body("This Windows drive can't be opened for changes. Most often Windows didn't shut down fully, or the drive needs to be checked for errors.\n\nYou can still open and copy its files. To make changes again, check the drive in Windows, then shut Windows down with Shift held.")
+                .heading(tr!("Open “{}” Read-Only?", name))
+                .body(t("This Windows drive can't be opened for changes. Most often Windows didn't shut down fully, or the drive needs to be checked for errors.\n\nYou can still open and copy its files. To make changes again, check the drive in Windows, then shut Windows down with Shift held."))
                 .default_response("open")
                 .close_response("cancel")
                 .build();
-            dialog.add_responses(&[("cancel", "_Cancel"), ("open", "_Open Read-Only")]);
+            dialog.add_responses(&[("cancel", "_Cancel"), ("open", t("_Open Read-Only"))]);
             dialog.set_response_appearance("open", adw::ResponseAppearance::Suggested);
             if dialog.choose_future(Some(&sb.0.root)).await != "open" {
                 return;
             }
             match udisks_mount_read_only(&object).await {
                 Ok(at) => sb.open(gio::File::for_path(at)),
-                Err(e) => sb.message(format!("Couldn't open “{name}”: {e}")),
+                Err(e) => sb.message(tr!("Couldn't open “{}”: {}", name, e)),
             }
         });
     }
@@ -1123,12 +1125,10 @@ impl Sidebar {
             let Some(inner) = weak.upgrade() else { return };
             let sb = Sidebar(inner);
             match res {
-                Ok(()) => sb.message(format!("“{name}” can be safely removed.")),
+                Ok(()) => sb.message(tr!("“{}” can be safely removed.", name)),
                 Err(e) if e.matches(gio::IOErrorEnum::FailedHandled) => {}
-                Err(e) if e.matches(gio::IOErrorEnum::Busy) => sb.message(format!(
-                    "“{name}” is in use. Close any files or apps using it, then try again."
-                )),
-                Err(e) => sb.message(format!("Couldn't unmount “{name}”: {}", e.message())),
+                Err(e) if e.matches(gio::IOErrorEnum::Busy) => sb.message(tr!("“{}” is in use. Close any files or apps using it, then try again.", name)),
+                Err(e) => sb.message(tr!("Couldn't unmount “{}”: {}", name, e.message())),
             }
         };
         if mount.can_eject() {
@@ -1160,8 +1160,8 @@ fn fill_usage(file: gio::File, bar: gtk::LevelBar, detail: gtk::Label) {
         if frac > 0.9 {
             bar.add_css_class("nearly-full");
         }
-        detail.set_label(&format!("{} free of {}", format::size(free), format::size(size)));
-        bar.update_property(&[gtk::accessible::Property::Label(&format!("{:.0}% used", frac * 100.0))]);
+        detail.set_label(&tr!("{} free of {}", format::size(free), format::size(size)));
+        bar.update_property(&[gtk::accessible::Property::Label(&tr!("{}% used", format!("{:.0}", frac * 100.0)))]);
     });
 }
 
@@ -1213,9 +1213,9 @@ async fn udisks_block(device: &str) -> Result<String, String> {
         .map_err(|e| e.message().to_string())?;
     let paths = reply.child_value(0);
     if paths.n_children() == 0 {
-        return Err(format!("UDisks does not know {device}"));
+        return Err(tr!("UDisks does not know {}", device));
     }
-    paths.child_value(0).str().map(String::from).ok_or_else(|| "UDisks gave no object".into())
+    paths.child_value(0).str().map(String::from).ok_or_else(|| t("UDisks gave no object").into())
 }
 
 /// Its file system's label
@@ -1227,7 +1227,7 @@ async fn udisks_label(object: &str) -> Option<String> {
 async fn udisks_text(object: &str, property: &str) -> Option<String> {
     let bus = gio::bus_get_future(gio::BusType::System).await.ok()?;
     let reply = bus
-        .call_future(Some(UDISKS), object, "org.freedesktop.DBus.Properties", "Get",
+        .call_future(Some(UDISKS), object, "org.freedesktop.DBus.Properties", t("Get"),
                      Some(&("org.freedesktop.UDisks2.Block", property).to_variant()),
                      Some(glib::VariantTy::new("(v)").unwrap()), gio::DBusCallFlags::NONE, 10_000)
         .await
@@ -1243,11 +1243,11 @@ async fn udisks_mount_read_only(object: &str) -> Result<String, String> {
     options.insert("options", "ro");
     let params = glib::Variant::tuple_from_iter([options.end()]);
     let reply = bus
-        .call_future(Some(UDISKS), object, "org.freedesktop.UDisks2.Filesystem", "Mount", Some(&params),
+        .call_future(Some(UDISKS), object, "org.freedesktop.UDisks2.Filesystem", t("Mount"), Some(&params),
                      Some(glib::VariantTy::new("(s)").unwrap()), gio::DBusCallFlags::ALLOW_INTERACTIVE_AUTHORIZATION, 120_000)
         .await
         .map_err(udisks_words)?;
-    reply.child_value(0).str().map(String::from).ok_or_else(|| "UDisks gave no folder".into())
+    reply.child_value(0).str().map(String::from).ok_or_else(|| t("UDisks gave no folder").into())
 }
 
 /// UDisks's own words, without its D-Bus prefix
@@ -1284,7 +1284,7 @@ async fn udisks_unmount(object: &str) -> Result<(), String> {
     let bus = gio::bus_get_future(gio::BusType::System).await.map_err(|e| e.message().to_string())?;
     let params = glib::Variant::tuple_from_iter([glib::VariantDict::new(None).end()]);
     match bus
-        .call_future(Some(UDISKS), object, "org.freedesktop.UDisks2.Filesystem", "Unmount", Some(&params), None,
+        .call_future(Some(UDISKS), object, "org.freedesktop.UDisks2.Filesystem", t("Unmount"), Some(&params), None,
                      gio::DBusCallFlags::ALLOW_INTERACTIVE_AUTHORIZATION, 120_000)
         .await
     {
@@ -1310,7 +1310,7 @@ async fn udisks_format(object: &str, kind: &str, label: &str, mkfs_args: &[&str]
         options.insert("mkfs-args", mkfs_args.iter().map(|s| s.to_string()).collect::<Vec<_>>());
     }
     let params = glib::Variant::tuple_from_iter([kind.to_variant(), options.end()]);
-    bus.call_future(Some(UDISKS), object, "org.freedesktop.UDisks2.Block", "Format", Some(&params), None,
+    bus.call_future(Some(UDISKS), object, "org.freedesktop.UDisks2.Block", t("Format"), Some(&params), None,
                     gio::DBusCallFlags::ALLOW_INTERACTIVE_AUTHORIZATION, 30 * 60_000)
         .await
         .map(|_| ())
@@ -1326,7 +1326,7 @@ fn format_drive(sb: Sidebar, row: gtk::ListBoxRow, device: String, name: String)
         let object = match udisks_block(&device).await {
             Ok(o) => o,
             Err(e) => {
-                sb.message(format!("Could not format the drive: {e}"));
+                sb.message(tr!("Could not format the drive: {}", e));
                 return;
             }
         };
@@ -1337,17 +1337,17 @@ fn format_drive(sb: Sidebar, row: gtk::ListBoxRow, device: String, name: String)
             }
         }
         if choices.is_empty() {
-            sb.message("No file system can be made here: UDisks found none of their tools".into());
+            sb.message(t("No file system can be made here: UDisks found none of their tools").into());
             return;
         }
         let current = udisks_label(&object).await.filter(|l| !l.is_empty()).unwrap_or_else(|| name.clone());
         let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).build();
-        let label_row = adw::EntryRow::builder().title("Name").text(&current).build();
+        let label_row = adw::EntryRow::builder().title(t("Name")).text(&current).build();
         let labels: Vec<&str> = choices.iter().map(|c| c.label).collect();
-        let kind_row = adw::ComboRow::builder().title("Type").model(&gtk::StringList::new(&labels)).build();
+        let kind_row = adw::ComboRow::builder().title(t("Type")).model(&gtk::StringList::new(&labels)).build();
         let cf_row = adw::SwitchRow::builder()
-            .title("Case-Insensitive Folders")
-            .subtitle("Folders can then be set to match names whatever their case, in their Properties")
+            .title(t("Case-Insensitive Folders"))
+            .subtitle(t("Folders can then be set to match names whatever their case, in their Properties"))
             .build();
         list.append(&label_row);
         list.append(&kind_row);
@@ -1360,13 +1360,13 @@ fn format_drive(sb: Sidebar, row: gtk::ListBoxRow, device: String, name: String)
         show_cf(&kind_row);
         kind_row.connect_selected_notify(show_cf);
         let dialog = adw::AlertDialog::builder()
-            .heading("Format Drive")
-            .body(format!("Everything on “{name}” ({device}) will be erased. This cannot be undone."))
+            .heading(t("Format Drive"))
+            .body(tr!("Everything on “{}” ({}) will be erased. This cannot be undone.", name, device))
             .extra_child(&list)
             .default_response("cancel")
             .close_response("cancel")
             .build();
-        dialog.add_responses(&[("cancel", "Cancel"), ("format", "Format")]);
+        dialog.add_responses(&[("cancel", t("Cancel")), ("format", t("Format"))]);
         dialog.set_response_appearance("format", adw::ResponseAppearance::Destructive);
         dialog.connect_response(None, move |_, r| {
             if r != "format" {
@@ -1378,19 +1378,19 @@ fn format_drive(sb: Sidebar, row: gtk::ListBoxRow, device: String, name: String)
             let args = if choice.casefold && cf_row.is_active() { tuck_core::casefold::casefold_args(choice.udisks) } else { vec![] };
             let (sb, object, name, kind) = (sb.clone(), object.clone(), name.clone(), choice.udisks);
             glib::MainContext::default().spawn_local(async move {
-                sb.message(format!("Formatting “{name}”…"));
+                sb.message(tr!("Formatting “{}”…", name));
                 let result = match udisks_unmount(&object).await {
                     Ok(()) => udisks_format(&object, kind, &label, &args).await,
-                    Err(e) => Err(format!("it could not be unmounted ({e})")),
+                    Err(e) => Err(tr!("it could not be unmounted ({})", e)),
                 };
                 match result {
                     Ok(()) => {
                         let shown = if label.is_empty() { name.clone() } else { label.clone() };
-                        sb.message(format!("“{shown}” is formatted."));
+                        sb.message(tr!("“{}” is formatted.", shown));
                         let sb2 = sb.clone();
                         glib::timeout_add_local_once(std::time::Duration::from_millis(800), move || sb2.rebuild());
                     }
-                    Err(e) => sb.message(format!("Could not format “{name}”: {e}")),
+                    Err(e) => sb.message(tr!("Could not format “{}”: {}", name, e)),
                 }
             });
         });

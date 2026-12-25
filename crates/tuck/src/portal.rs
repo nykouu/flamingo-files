@@ -11,6 +11,7 @@
 //! options menu; both are answered back. shortcut: the picker isn't
 //! attached to the app's window (that needs the xdg-foreign handle).
 
+use tuck_core::i18n::t;
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -27,9 +28,9 @@ const FILE_CHOOSER_XML: &str = r#"<node><interface name="org.freedesktop.impl.po
   <method name="OpenFile"><arg type="o" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/><arg type="u" direction="out"/><arg type="a{sv}" direction="out"/></method>
   <method name="SaveFile"><arg type="o" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/><arg type="u" direction="out"/><arg type="a{sv}" direction="out"/></method>
   <method name="SaveFiles"><arg type="o" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/><arg type="u" direction="out"/><arg type="a{sv}" direction="out"/></method>
-</interface></node>"#;
+</interface></node>t("#;
 
-const REQUEST_XML: &str = r#"<node><interface name="org.freedesktop.impl.portal.Request"><method name="Close"/></interface></node>"#;
+const REQUEST_XML: &str = r#")<node><interface name="org.freedesktop.impl.portal.Request"><method name="Close"/></interface></node>"#;
 
 /// How long to stay around with no picker open.
 const IDLE_SECS: u32 = 180;
@@ -152,7 +153,7 @@ fn register(conn: &gio::DBusConnection, app: &adw::Application, fv: Rc<RefCell<t
             let title = params.child_value(3).str().unwrap_or_default().to_string();
             let options = glib::VariantDict::new(Some(&params.child_value(4)));
             let Some(req) = request(method, title, &options) else {
-                invocation.return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", "Unknown method");
+                invocation.return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", t("Unknown method"));
                 return;
             };
             serve(&conn, &app, fv.clone(), &handle, req, invocation);
@@ -180,10 +181,10 @@ fn register(conn: &gio::DBusConnection, app: &adw::Application, fv: Rc<RefCell<t
                 if crate::appchooser::update(&handle, choices) {
                     invocation.return_value(None);
                 } else {
-                    invocation.return_dbus_error("org.freedesktop.portal.Error.NotFound", "Request not found");
+                    invocation.return_dbus_error("org.freedesktop.portal.Error.NotFound", t("Request not found"));
                 }
             }
-            _ => invocation.return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", "Unknown method"),
+            _ => invocation.return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", t("Unknown method")),
         })
         .build();
     if let Err(e) = res {

@@ -17,6 +17,7 @@ mod icon;
 mod source;
 mod wia;
 
+use crate::n_;
 use std::path::Path;
 
 use source::Source;
@@ -246,14 +247,14 @@ fn regions(value: u32, names: &[&str]) -> String {
 /// "20011118" as "Nov 18, 2001"
 fn date8(b: &[u8]) -> String {
     let s = latin(b);
-    chrono::NaiveDate::parse_from_str(&s, "%Y%m%d").map_or(String::new(), |d| d.format("%b %-d, %Y").to_string())
+    chrono::NaiveDate::parse_from_str(&s, "%Y%m%d").map_or(String::new(), |d| d.format(&crate::format::local_format(n_!("%b %-d, %Y"), &d)).to_string())
 }
 
 fn unix_date(t: u32) -> String {
     if t == 0 {
         return String::new();
     }
-    chrono::DateTime::from_timestamp(i64::from(t), 0).map_or(String::new(), |d| d.format("%b %-d, %Y").to_string())
+    chrono::DateTime::from_timestamp(i64::from(t), 0).map_or(String::new(), |d| d.format(&crate::format::local_format(n_!("%b %-d, %Y"), &d)).to_string())
 }
 
 /// Read `n` bytes at `at`; `None` when the file ends before

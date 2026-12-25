@@ -9,6 +9,8 @@
 //! An AppImage replaces the installed one in place instead (see
 //! [`replace_appimage`]), so updating never leaves a second copy behind.
 
+use crate::i18n::t;
+use crate::tr;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -95,9 +97,9 @@ pub enum PackageKind {
 impl PackageKind {
     pub fn label(self) -> &'static str {
         match self {
-            PackageKind::Deb => "Debian/Ubuntu package (.deb)",
-            PackageKind::Rpm => "RPM package (.rpm)",
-            PackageKind::Arch => "Arch package (.pkg.tar.zst)",
+            PackageKind::Deb => t("Debian/Ubuntu package (.deb)"),
+            PackageKind::Rpm => t("RPM package (.rpm)"),
+            PackageKind::Arch => t("Arch package (.pkg.tar.zst)"),
             PackageKind::AppImage => "AppImage",
         }
     }
@@ -184,7 +186,7 @@ fn agent(timeout: Option<Duration>) -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_global(timeout)
-        .user_agent(format!("Flamingo-Files/{CURRENT} (file manager update check)"))
+        .user_agent(format!("Flamingo-Files/{} (file manager update check)", CURRENT))
         .build()
         .into()
 }
@@ -192,7 +194,7 @@ fn agent(timeout: Option<Duration>) -> ureq::Agent {
 fn get_text(url: &str) -> Result<String, String> {
     let mut resp = agent(Some(Duration::from_secs(30)))
         .get(url)
-        .header("Accept", "application/vnd.github+json")
+        .header(t("Accept"), "application/vnd.github+json")
         .call()
         .map_err(|e| friendly(&e))?;
     resp.body_mut().read_to_string().map_err(|e| friendly(&e))
@@ -200,12 +202,12 @@ fn get_text(url: &str) -> Result<String, String> {
 
 fn friendly(e: &ureq::Error) -> String {
     match e {
-        ureq::Error::StatusCode(404) => "No releases have been published yet.".into(),
-        ureq::Error::StatusCode(403) | ureq::Error::StatusCode(429) => "GitHub is limiting requests right now. Try again in a little while.".into(),
-        ureq::Error::StatusCode(c) => format!("The update server answered with an error ({c})."),
-        ureq::Error::HostNotFound | ureq::Error::ConnectionFailed => "Couldn't reach the update server. Check your internet connection.".into(),
-        ureq::Error::Timeout(_) => "The update server took too long to answer.".into(),
-        other => format!("Couldn't check for updates: {other}"),
+        ureq::Error::StatusCode(404) => t("No releases have been published yet.").into(),
+        ureq::Error::StatusCode(403) | ureq::Error::StatusCode(429) => t("GitHub is limiting requests right now. Try again in a little while.").into(),
+        ureq::Error::StatusCode(c) => tr!("The update server answered with an error ({}).", c),
+        ureq::Error::HostNotFound | ureq::Error::ConnectionFailed => t("Couldn't reach the update server. Check your internet connection.").into(),
+        ureq::Error::Timeout(_) => t("The update server took too long to answer.").into(),
+        other => tr!("Couldn't check for updates: {}", other),
     }
 }
 
@@ -214,7 +216,7 @@ pub fn latest() -> Result<Release, String> {
     // TUCK_UPDATE_URL: a different release feed, for testing.
     let url = std::env::var("TUCK_UPDATE_URL").unwrap_or_else(|_| format!("https://api.github.com/repos/{REPO}/releases/latest"));
     let text = get_text(&url)?;
-    serde_json::from_str(&text).map_err(|e| format!("The update information couldn't be read: {e}"))
+    serde_json::from_str(&text).map_err(|e| tr!("The update information couldn't be read: {}", e))
 }
 
 /// Download `asset` into `dir`, verifying it when the release publishes a
@@ -234,42 +236,42 @@ pub fn download(
                 // A bare "<hex>" file for this one asset.
                 let t = text.trim();
                 (t.len() >= 64 && t[..64].chars().all(|c| c.is_ascii_hexdigit())).then(|| t[..64].to_ascii_lowercase())
-            }).ok_or_else(|| "The release's checksum file doesn't list this download.".to_string())?)
+            }).ok_or_else(|| t("The release's checksum file doesn't list this download.").to_string())?)
         }
         None => None,
     };
-    std::fs::create_dir_all(dir).map_err(|e| format!("Couldn't create {}: {e}", dir.display()))?;
+    std::fs::create_dir_all(dir).map_err(|e| tr!("Couldn't create {}: {}", dir.display(), e))?;
     let part = dir.join(format!(".{}.part", asset.name));
     let result = (|| {
         let mut resp = agent(None).get(&asset.url).call().map_err(|e| friendly(&e))?;
         let total = resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(asset.size);
         let mut reader = resp.body_mut().with_config().limit(u64::MAX).reader();
-        let mut file = std::fs::File::create(&part).map_err(|e| format!("Couldn't save the download: {e}"))?;
+        let mut file = std::fs::File::create(&part).map_err(|e| tr!("Couldn't save the download: {}", e))?;
         let mut hasher = Sha256::new();
         let mut buf = vec![0u8; 64 * 1024];
         let mut done = 0u64;
         loop {
             if cancel.is_cancelled() {
-                return Err("Cancelled".to_string());
+                return Err(t("Cancelled").to_string());
             }
-            let n = reader.read(&mut buf).map_err(|e| format!("The download was interrupted: {e}"))?;
+            let n = reader.read(&mut buf).map_err(|e| tr!("The download was interrupted: {}", e))?;
             if n == 0 {
                 break;
             }
-            file.write_all(&buf[..n]).map_err(|e| format!("Couldn't save the download: {e}"))?;
+            file.write_all(&buf[..n]).map_err(|e| tr!("Couldn't save the download: {}", e))?;
             hasher.update(&buf[..n]);
             done += n as u64;
             progress(done, total);
         }
-        file.sync_all().map_err(|e| format!("Couldn't save the download: {e}"))?;
+        file.sync_all().map_err(|e| tr!("Couldn't save the download: {}", e))?;
         if total > 0 && done != total {
-            return Err("The download ended early. Please try again.".into());
+            return Err(t("The download ended early. Please try again.").into());
         }
         let got = hex(&hasher.finalize());
         if let Some(want) = &expected
             && *want != got
         {
-            return Err("The download doesn't match its published checksum, so it was discarded.".into());
+            return Err(t("The download doesn't match its published checksum, so it was discarded.").into());
         }
         Ok(())
     })();
@@ -278,7 +280,7 @@ pub fn download(
         return Err(e);
     }
     let dest = crate::names::unique_path(dir, &asset.name);
-    std::fs::rename(&part, &dest).map_err(|e| format!("Couldn't save the download: {e}"))?;
+    std::fs::rename(&part, &dest).map_err(|e| tr!("Couldn't save the download: {}", e))?;
     if asset.name.to_ascii_lowercase().ends_with(".appimage") {
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o755));
@@ -308,7 +310,7 @@ fn is_own_appimage(name: &str) -> bool {
 /// `menu`. Returns the paths removed.
 pub fn replace_appimage(new: &Path, target: &Path, menu: &Path) -> std::io::Result<Vec<PathBuf>> {
     use std::os::unix::fs::PermissionsExt;
-    let dir = target.parent().ok_or_else(|| std::io::Error::other("no folder for the AppImage"))?;
+    let dir = target.parent().ok_or_else(|| std::io::Error::other(t("no folder for the AppImage")))?;
     std::fs::create_dir_all(dir)?;
     let tmp = dir.join(format!(".{}.new", target.file_name().unwrap_or_default().to_string_lossy()));
     // Copy rather than rename: Downloads may be on another disk.

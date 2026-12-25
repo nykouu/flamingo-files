@@ -2,6 +2,8 @@
 //! Dialogs for file operations: conflicts, rename, batch rename, new folder,
 //! confirm delete, and error reports. All text is plain language.
 
+use tuck_core::i18n::t;
+use tuck_core::tr;
 use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
@@ -22,12 +24,12 @@ fn describe_item(path: &Path) -> String {
                 .map(|d| format::date_relative(d.as_secs() as i64, chrono::Local::now()))
                 .unwrap_or_default();
             if m.is_dir() {
-                format!("Folder · modified {when}")
+                tr!("Folder · modified {}", when)
             } else {
-                format!("{} · modified {when}", format::size(m.len()))
+                tr!("{} · modified {}", format::size(m.len()), when)
             }
         }
-        Err(_) => "Unavailable".into(),
+        Err(_) => t("Unavailable").into(),
     }
 }
 
@@ -40,28 +42,28 @@ pub async fn ask_conflict(parent: &gtk::Widget, info: &ConflictInfo) -> (Resolut
     let both_dirs = info.source_is_dir && info.dest_is_dir;
     let name = name_of(&info.dest);
     let folder = info.dest.parent().map(name_of).unwrap_or_default();
-    let heading = if both_dirs { format!("Merge Folder “{name}”?") } else { format!("Replace “{name}”?") };
+    let heading = if both_dirs { tr!("Merge Folder “{}”?", name) } else { tr!("Replace “{}”?", name) };
     let body = if both_dirs {
-        format!("A folder with this name already exists in “{folder}”. Merging puts the contents of both into one folder; you'll be asked about any files with the same name.")
+        tr!("A folder with this name already exists in “{}”. Merging puts the contents of both into one folder; you'll be asked about any files with the same name.", folder)
     } else {
-        format!("An item with this name already exists in “{folder}”.")
+        tr!("An item with this name already exists in “{}”.", folder)
     };
     let dialog = adw::AlertDialog::new(Some(&heading), Some(&body));
 
     let grid = gtk::Grid::builder().row_spacing(6).column_spacing(12).build();
-    for (row, (label, path)) in [("Existing", &info.dest), ("Incoming", &info.source)].into_iter().enumerate() {
+    for (row, (label, path)) in [(t("Existing"), &info.dest), (t("Incoming"), &info.source)].into_iter().enumerate() {
         let k = gtk::Label::builder().label(label).xalign(0.0).css_classes(["dim-label"]).build();
         let v = gtk::Label::builder().label(describe_item(path)).xalign(0.0).wrap(true).build();
         grid.attach(&k, 0, row as i32, 1, 1);
         grid.attach(&v, 1, row as i32, 1, 1);
     }
-    let all = gtk::CheckButton::with_mnemonic("_Apply to all remaining conflicts");
+    let all = gtk::CheckButton::with_mnemonic(t("_Apply to all remaining conflicts"));
     let extra = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).build();
     extra.append(&grid);
     extra.append(&all);
     dialog.set_extra_child(Some(&extra));
 
-    dialog.add_responses(&[("cancel", "_Cancel"), ("skip", "_Skip"), ("keep", "_Keep Both")]);
+    dialog.add_responses(&[("cancel", "_Cancel"), ("skip", "_Skip"), ("keep", t("_Keep Both"))]);
     if both_dirs {
         dialog.add_response("replace", "_Merge");
         dialog.set_response_appearance("replace", adw::ResponseAppearance::Suggested);
@@ -92,10 +94,10 @@ pub fn show_errors(parent: &gtk::Widget, title: &str, errors: &[OpError]) {
     } else {
         let mut s = String::new();
         for e in errors.iter().take(6) {
-            s.push_str(&format!("• {}\n", e.message));
+            s.push_str(&tr!("• {}\n", e.message));
         }
         if errors.len() > 6 {
-            s.push_str(&format!("…and {} more.\n", errors.len() - 6));
+            s.push_str(&tr!("…and {} more.\n", errors.len() - 6));
         }
         s.push('\n');
         s.push_str(&errors[0].hint);
@@ -108,14 +110,14 @@ pub fn show_errors(parent: &gtk::Widget, title: &str, errors: &[OpError]) {
 
 pub async fn confirm_delete(parent: &gtk::Widget, names: &[String]) -> bool {
     let heading = match names {
-        [one] => format!("Permanently Delete “{one}”?"),
-        many => format!("Permanently Delete {} Items?", many.len()),
+        [one] => tr!("Permanently Delete “{}”?", one),
+        many => tr!("Permanently Delete {} Items?", many.len()),
     };
     let d = adw::AlertDialog::new(
         Some(&heading),
-        Some("This can't be undone. The items won't go to the Trash."),
+        Some(t("This can't be undone. The items won't go to the Trash.")),
     );
-    d.add_responses(&[("cancel", "_Cancel"), ("delete", "_Delete Permanently")]);
+    d.add_responses(&[("cancel", "_Cancel"), ("delete", t("_Delete Permanently"))]);
     d.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
     d.set_default_response(Some("cancel"));
     d.set_close_response("cancel");
@@ -169,7 +171,7 @@ pub async fn ask_name(
 ) -> Option<String> {
     let d = adw::AlertDialog::new(Some(heading), None);
     let entry = gtk::Entry::builder().text(initial).activates_default(true).build();
-    entry.update_property(&[gtk::accessible::Property::Label("Name")]);
+    entry.update_property(&[gtk::accessible::Property::Label(t("Name"))]);
     let note = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["caption"]).build();
     let b = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).build();
     b.append(&entry);
@@ -217,16 +219,16 @@ pub async fn ask_name(
 /// preview. Returns the new names, in order.
 pub async fn ask_batch_rename(parent: &gtk::Widget, current: Vec<String>) -> Option<Vec<String>> {
     let d = adw::AlertDialog::new(Some(&format!("Rename {} Items", current.len())), None);
-    let mode = gtk::DropDown::from_strings(&["Rename using a pattern", "Find and replace"]);
-    mode.update_property(&[gtk::accessible::Property::Label("Rename method")]);
-    let a = gtk::Entry::builder().text("Item ###").activates_default(true).build();
-    let b = gtk::Entry::builder().placeholder_text("Replace with").activates_default(true).visible(false).build();
-    let keep_ext = gtk::CheckButton::with_mnemonic("_Keep file extensions");
+    let mode = gtk::DropDown::from_strings(&[t("Rename using a pattern"), t("Find and replace")]);
+    mode.update_property(&[gtk::accessible::Property::Label(t("Rename method"))]);
+    let a = gtk::Entry::builder().text(t("Item ###")).activates_default(true).build();
+    let b = gtk::Entry::builder().placeholder_text(t("Replace with")).activates_default(true).visible(false).build();
+    let keep_ext = gtk::CheckButton::with_mnemonic(t("_Keep file extensions"));
     keep_ext.set_active(true);
-    let case = gtk::CheckButton::with_mnemonic("Match _case");
+    let case = gtk::CheckButton::with_mnemonic(t("Match _case"));
     case.set_visible(false);
     let help = gtk::Label::builder()
-        .label("Each # becomes a digit of the counter: ### gives 001, 002, 003…")
+        .label(t("Each # becomes a digit of the counter: ### gives 001, 002, 003…"))
         .xalign(0.0)
         .wrap(true)
         .css_classes(["caption"])
@@ -252,7 +254,7 @@ pub async fn ask_batch_rename(parent: &gtk::Widget, current: Vec<String>) -> Opt
             keep_ext.set_visible(pattern);
             help.set_visible(pattern);
             case.set_visible(!pattern);
-            a.set_placeholder_text(Some(if pattern { "Pattern" } else { "Find" }));
+            a.set_placeholder_text(Some(if pattern { t("Pattern") } else { t("Find") }));
             let rule = if pattern {
                 BatchRule::Pattern { pattern: a.text().to_string(), start: 1, keep_ext: keep_ext.is_active() }
             } else {
@@ -264,9 +266,9 @@ pub async fn ask_batch_rename(parent: &gtk::Widget, current: Vec<String>) -> Opt
                         .iter()
                         .zip(&new)
                         .take(5)
-                        .map(|(o, n)| format!("{o}  →  {n}"))
+                        .map(|(o, n)| tr!("{}  →  {}", o, n))
                         .collect();
-                    let more = if new.len() > 5 { format!("\n…and {} more", new.len() - 5) } else { String::new() };
+                    let more = if new.len() > 5 { tr!("\n…and {} more", new.len() - 5) } else { String::new() };
                     preview.remove_css_class("error");
                     preview.set_label(&format!("{}{more}", lines.join("\n")));
                     let changed = new != current;
@@ -303,13 +305,13 @@ pub async fn ask_batch_rename(parent: &gtk::Widget, current: Vec<String>) -> Opt
 /// Ask for an archive's password. `wrong` shows that the last one failed.
 pub async fn ask_password(parent: &gtk::Widget, archive: &str, wrong: bool) -> Option<String> {
     let body = if wrong {
-        format!("That password didn't work for “{archive}”. Try again.")
+        tr!("That password didn't work for “{}”. Try again.", archive)
     } else {
-        format!("“{archive}” is protected. Enter its password to extract it.")
+        tr!("“{}” is protected. Enter its password to extract it.", archive)
     };
     let d = adw::AlertDialog::new(Some("Password Required"), Some(&body));
     let entry = gtk::PasswordEntry::builder().show_peek_icon(true).activates_default(true).build();
-    entry.update_property(&[gtk::accessible::Property::Label("Password")]);
+    entry.update_property(&[gtk::accessible::Property::Label(t("Password"))]);
     if wrong {
         entry.add_css_class("error");
     }
@@ -339,12 +341,12 @@ pub async fn ask_compress(parent: &gtk::Widget, base: &str, dir: std::path::Path
     use tuck_core::archive::CompressFormat;
     let d = adw::AlertDialog::new(Some("Add to Archive"), None);
     let name = gtk::Entry::builder().text(format!("{base}.zip")).activates_default(true).build();
-    name.update_property(&[gtk::accessible::Property::Label("Archive name")]);
+    name.update_property(&[gtk::accessible::Property::Label(t("Archive name"))]);
     let labels: Vec<&str> = CompressFormat::ALL.iter().map(|f| f.label()).collect();
     let fmt = gtk::DropDown::from_strings(&labels);
-    fmt.update_property(&[gtk::accessible::Property::Label("Format")]);
-    let pw = gtk::PasswordEntry::builder().show_peek_icon(true).placeholder_text("Password (optional)").build();
-    pw.update_property(&[gtk::accessible::Property::Label("Password, optional")]);
+    fmt.update_property(&[gtk::accessible::Property::Label(t("Format"))]);
+    let pw = gtk::PasswordEntry::builder().show_peek_icon(true).placeholder_text(t("Password (optional)")).build();
+    pw.update_property(&[gtk::accessible::Property::Label(t("Password, optional"))]);
     let note = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["caption"]).build();
     let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).build();
     for w in [name.upcast_ref::<gtk::Widget>(), fmt.upcast_ref(), pw.upcast_ref(), note.upcast_ref()] {
@@ -369,7 +371,7 @@ pub async fn ask_compress(parent: &gtk::Widget, base: &str, dir: std::path::Path
                 }
                 (None, true) => {
                     note.remove_css_class("error");
-                    note.set_label("An item with this name exists; the new archive will get a number.");
+                    note.set_label(t("An item with this name exists; the new archive will get a number."));
                 }
                 (None, false) => {
                     note.remove_css_class("error");

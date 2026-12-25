@@ -8,6 +8,7 @@ pub mod addons;
 pub mod archive;
 pub mod blend;
 pub mod filefilter;
+pub mod i18n;
 pub mod filemanager;
 pub mod netdiscover;
 pub mod textscheme;

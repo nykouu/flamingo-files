@@ -2,6 +2,8 @@
 //! Format readers. Each one walks its archive and hands entries to the Sink,
 //! which does all safety checking.
 
+use crate::i18n::t;
+use crate::tr;
 use std::cell::Cell;
 use std::fs::File;
 use std::io::{self, BufReader, Read, Seek, SeekFrom};
@@ -144,8 +146,8 @@ fn zip_error(e: zip::result::ZipError, have_password: bool) -> ArchiveError {
             if have_password { ArchiveError::WrongPassword } else { ArchiveError::NeedPassword }
         }
         Z::InvalidPassword => ArchiveError::WrongPassword,
-        Z::UnsupportedArchive(m) => ArchiveError::Unsupported(format!("This ZIP uses a feature that isn't supported ({m}).")),
-        Z::CompressionMethodNotSupported(m) => ArchiveError::Unsupported(format!("This ZIP uses an unsupported compression method ({m}).")),
+        Z::UnsupportedArchive(m) => ArchiveError::Unsupported(tr!("This ZIP uses a feature that isn't supported ({}).", m)),
+        Z::CompressionMethodNotSupported(m) => ArchiveError::Unsupported(tr!("This ZIP uses an unsupported compression method ({}).", m)),
         Z::Io(e) => ArchiveError::Corrupt(e.to_string()),
         other => ArchiveError::Corrupt(other.to_string()),
     }
@@ -209,7 +211,7 @@ fn sevenz_error(e: sevenz_rust2::Error) -> ArchiveError {
             if s.to_lowercase().contains("password") {
                 ArchiveError::WrongPassword
             } else if s.to_lowercase().contains("unsupported") {
-                ArchiveError::Unsupported(format!("This 7-Zip archive uses an unsupported method ({s})."))
+                ArchiveError::Unsupported(tr!("This 7-Zip archive uses an unsupported method ({}).", s))
             } else {
                 ArchiveError::Corrupt(s)
             }
@@ -327,7 +329,7 @@ fn rar_entries(path: &Path, password: Option<&str>, sink: &mut Sink) -> Result<(
 fn rar_with_unrar(path: &Path, password: Option<&str>, sink: &mut Sink) -> Result<(), ArchiveError> {
     if !crate::terminal::on_path("unrar") {
         return Err(ArchiveError::Unsupported(
-            "Password-protected RAR archives need the “unrar” program. Install the unrar package, then try again.".into(),
+            t("Password-protected RAR archives need the “unrar” program. Install the unrar package, then try again.").into(),
         ));
     }
     let Some(pw) = password else { return Err(ArchiveError::NeedPassword) };
@@ -348,7 +350,7 @@ fn rar_with_unrar(path: &Path, password: Option<&str>, sink: &mut Sink) -> Resul
     let result = match status.code() {
         Some(0) => import_tree(&tmp, &tmp, sink),
         Some(11) => Err(ArchiveError::WrongPassword),
-        Some(c) => Err(ArchiveError::Corrupt(format!("unrar exit code {c}"))),
+        Some(c) => Err(ArchiveError::Corrupt(tr!("unrar exit code {}", c))),
         None => Err(ArchiveError::Cancelled),
     };
     let _ = std::fs::remove_dir_all(&tmp);

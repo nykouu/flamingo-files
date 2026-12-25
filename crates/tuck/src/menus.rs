@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Context menus. Common actions sit at the top level, never buried.
 
+use tuck_core::i18n::t;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use tuck_core::paths::{UserDir, UserDirs};
@@ -46,7 +47,7 @@ pub fn item_menu(sel: &Selection) -> gio::Menu {
     if sel.in_trash {
         let s = gio::Menu::new();
         s.append(Some("_Restore"), Some("win.restore"));
-        s.append(Some("_Delete Permanently…"), Some("win.delete"));
+        s.append(Some(t("_Delete Permanently…")), Some("win.delete"));
         menu.append_section(None, &s);
         let s = gio::Menu::new();
         s.append(Some("P_roperties"), Some("win.properties"));
@@ -59,7 +60,7 @@ pub fn item_menu(sel: &Selection) -> gio::Menu {
         open.append(Some("_Install…"), Some("win.install"));
     }
     if sel.fonts > 0 {
-        open.append(Some(if sel.fonts == 1 { "_Install Font" } else { "_Install All Fonts" }), Some("win.install-fonts"));
+        open.append(Some(if sel.fonts == 1 { t("_Install Font") } else { t("_Install All Fonts") }), Some("win.install-fonts"));
     }
     // (a script's Open is Run: Open With edits it)
     if sel.is_script && sel.count == 1 {
@@ -72,7 +73,7 @@ pub fn item_menu(sel: &Selection) -> gio::Menu {
         open.append(Some("_Open"), Some("win.open"));
     }
     if sel.has_dir {
-        open.append(Some("Open in New _Tab"), Some("win.open-new-tab"));
+        open.append(Some(t("Open in New _Tab")), Some("win.open-new-tab"));
     }
     if sel.has_file {
         // A submenu that opens beside the menu: the usual apps, then "Other".
@@ -85,9 +86,9 @@ pub fn item_menu(sel: &Selection) -> gio::Menu {
         }
         with.append_section(None, &apps);
         let other = gio::Menu::new();
-        other.append(Some("_Other Application…"), Some("win.open-with"));
+        other.append(Some(t("_Other Application…")), Some("win.open-with"));
         with.append_section(None, &other);
-        open.append_submenu(Some("Open _With"), &with);
+        open.append_submenu(Some(t("Open _With")), &with);
     }
     menu.append_section(None, &open);
 
@@ -95,33 +96,33 @@ pub fn item_menu(sel: &Selection) -> gio::Menu {
     edit.append(Some("Cu_t"), Some("win.cut"));
     edit.append(Some("_Copy"), Some("win.copy"));
     if sel.count == 1 && sel.has_dir {
-        edit.append(Some("_Paste Into Folder"), Some("win.paste-into"));
+        edit.append(Some(t("_Paste Into Folder")), Some("win.paste-into"));
     }
     menu.append_section(None, &edit);
 
     let manage = gio::Menu::new();
     manage.append(Some("Re_name…"), Some("win.rename"));
     if sel.has_archive {
-        manage.append(Some("E_xtract Here"), Some("win.extract"));
+        manage.append(Some(t("E_xtract Here")), Some("win.extract"));
     }
-    manage.append(Some("Add to Arc_hive…"), Some("win.compress"));
+    manage.append(Some(t("Add to Arc_hive…")), Some("win.compress"));
     for (label, action) in &sel.addon_items {
         manage.append(Some(label), Some(action));
     }
     manage.append(Some("_Duplicate"), Some("win.duplicate"));
-    manage.append(Some("Create _Link"), Some("win.link"));
-    manage.append(Some("_Move To…"), Some("win.move-to"));
-    manage.append(Some("Cop_y To…"), Some("win.copy-to"));
-    manage.append(Some("Move to T_rash"), Some("win.trash"));
-    manage.append(Some("_Delete Permanently…"), Some("win.delete"));
+    manage.append(Some(t("Create _Link")), Some("win.link"));
+    manage.append(Some(t("_Move To…")), Some("win.move-to"));
+    manage.append(Some(t("Cop_y To…")), Some("win.copy-to"));
+    manage.append(Some(t("Move to T_rash")), Some("win.trash"));
+    manage.append(Some(t("_Delete Permanently…")), Some("win.delete"));
     menu.append_section(None, &manage);
 
     let more = gio::Menu::new();
-    more.append(Some("Copy _Path"), Some("win.copy-path"));
+    more.append(Some(t("Copy _Path")), Some("win.copy-path"));
     if sel.count == 1 && sel.has_dir {
-        more.append(Some("Open in T_erminal"), Some("win.open-terminal-here"));
+        more.append(Some(t("Open in T_erminal")), Some("win.open-terminal-here"));
         // (Nautilus: a folder can be bookmarked from its menu)
-        more.append(Some("Add to _Bookmarks"), Some("win.add-to-places"));
+        more.append(Some(t("Add to _Bookmarks")), Some("win.add-to-places"));
     }
     menu.append_section(None, &more);
 
@@ -161,29 +162,29 @@ pub fn background_menu(in_trash: bool, writable: bool) -> gio::Menu {
     let menu = gio::Menu::new();
     if in_trash {
         let s = gio::Menu::new();
-        s.append(Some("_Empty Trash…"), Some("win.empty-trash"));
-        s.append(Some("Select _All"), Some("win.select-all"));
+        s.append(Some(t("_Empty Trash…")), Some("win.empty-trash"));
+        s.append(Some(t("Select _All")), Some("win.select-all"));
         menu.append_section(None, &s);
         return menu;
     }
     if writable {
         let new = gio::Menu::new();
-        new.append(Some("New _Folder…"), Some("win.new-folder"));
-        new.append_submenu(Some("New _Document"), &templates_menu());
+        new.append(Some(t("New _Folder…")), Some("win.new-folder"));
+        new.append_submenu(Some(t("New _Document")), &templates_menu());
         menu.append_section(None, &new);
         let edit = gio::Menu::new();
         edit.append(Some("_Paste"), Some("win.paste"));
-        edit.append(Some("Select _All"), Some("win.select-all"));
+        edit.append(Some(t("Select _All")), Some("win.select-all"));
         menu.append_section(None, &edit);
     } else {
         let edit = gio::Menu::new();
-        edit.append(Some("Select _All"), Some("win.select-all"));
+        edit.append(Some(t("Select _All")), Some("win.select-all"));
         menu.append_section(None, &edit);
     }
     let view = gio::Menu::new();
-    view.append(Some("Add to _Bookmarks"), Some("win.add-to-places"));
-    view.append(Some("Open in T_erminal"), Some("win.open-terminal"));
-    view.append(Some("Show _Hidden Files"), Some("win.show-hidden"));
+    view.append(Some(t("Add to _Bookmarks")), Some("win.add-to-places"));
+    view.append(Some(t("Open in T_erminal")), Some("win.open-terminal"));
+    view.append(Some(t("Show _Hidden Files")), Some("win.show-hidden"));
     menu.append_section(None, &view);
     let props = gio::Menu::new();
     props.append(Some("P_roperties"), Some("win.folder-properties"));
@@ -194,7 +195,7 @@ pub fn background_menu(in_trash: bool, writable: bool) -> gio::Menu {
 /// "New Document": an empty file, then everything in ~/Templates.
 pub fn templates_menu() -> gio::Menu {
     let m = gio::Menu::new();
-    m.append(Some("_Empty File…"), Some("win.new-file::"));
+    m.append(Some(t("_Empty File…")), Some("win.new-file::"));
     if let Some(dir) = UserDirs::load().get(UserDir::Templates) {
         let mut names: Vec<String> = std::fs::read_dir(dir)
             .map(|rd| {

@@ -10,6 +10,9 @@ mod office;
 mod subtitles;
 mod torrent;
 
+use crate::n_;
+use crate::i18n::t;
+use crate::tr;
 use std::path::Path;
 
 /// One section of the Info panel
@@ -96,34 +99,34 @@ pub(crate) fn xml_text(b: &[u8]) -> String {
 pub fn language_name(code: &str) -> Option<&'static str> {
     let base = code.split(['-', '_']).next()?.to_lowercase();
     Some(match base.as_str() {
-        "en" | "eng" => "English",
-        "es" | "spa" => "Spanish",
-        "fr" | "fre" | "fra" => "French",
-        "de" | "ger" | "deu" => "German",
-        "it" | "ita" => "Italian",
-        "pt" | "por" => "Portuguese",
-        "nl" | "dut" | "nld" => "Dutch",
-        "ru" | "rus" => "Russian",
-        "pl" | "pol" => "Polish",
-        "sv" | "swe" => "Swedish",
-        "no" | "nor" | "nb" | "nob" => "Norwegian",
-        "da" | "dan" => "Danish",
-        "fi" | "fin" => "Finnish",
-        "cs" | "cze" | "ces" => "Czech",
-        "hu" | "hun" => "Hungarian",
-        "el" | "gre" | "ell" => "Greek",
-        "tr" | "tur" => "Turkish",
-        "ar" | "ara" => "Arabic",
-        "he" | "heb" => "Hebrew",
-        "hi" | "hin" => "Hindi",
-        "ja" | "jpn" => "Japanese",
-        "ko" | "kor" => "Korean",
-        "zh" | "chi" | "zho" => "Chinese",
-        "uk" | "ukr" => "Ukrainian",
-        "ro" | "rum" | "ron" => "Romanian",
-        "vi" | "vie" => "Vietnamese",
-        "th" | "tha" => "Thai",
-        "id" | "ind" => "Indonesian",
+        "en" | "eng" => t("English"),
+        "es" | "spa" => t("Spanish"),
+        "fr" | "fre" | "fra" => t("French"),
+        "de" | "ger" | "deu" => t("German"),
+        "it" | "ita" => t("Italian"),
+        "pt" | "por" => t("Portuguese"),
+        "nl" | "dut" | "nld" => t("Dutch"),
+        "ru" | "rus" => t("Russian"),
+        "pl" | "pol" => t("Polish"),
+        "sv" | "swe" => t("Swedish"),
+        "no" | "nor" | "nb" | "nob" => t("Norwegian"),
+        "da" | "dan" => t("Danish"),
+        "fi" | "fin" => t("Finnish"),
+        "cs" | "cze" | "ces" => t("Czech"),
+        "hu" | "hun" => t("Hungarian"),
+        "el" | "gre" | "ell" => t("Greek"),
+        "tr" | "tur" => t("Turkish"),
+        "ar" | "ara" => t("Arabic"),
+        "he" | "heb" => t("Hebrew"),
+        "hi" | "hin" => t("Hindi"),
+        "ja" | "jpn" => t("Japanese"),
+        "ko" | "kor" => t("Korean"),
+        "zh" | "chi" | "zho" => t("Chinese"),
+        "uk" | "ukr" => t("Ukrainian"),
+        "ro" | "rum" | "ron" => t("Romanian"),
+        "vi" | "vie" => t("Vietnamese"),
+        "th" | "tha" => t("Thai"),
+        "id" | "ind" => t("Indonesian"),
         _ => return None,
     })
 }
@@ -134,7 +137,7 @@ pub fn language(tag: &str) -> String {
     let tag = tag.trim();
     match language_name(tag) {
         Some(name) => match tag.split(['-', '_']).nth(1).filter(|r| !r.is_empty()) {
-            Some(region) => format!("{name} ({})", region.to_uppercase()),
+            Some(region) => tr!("{} ({})", name, region.to_uppercase()),
             None => name.to_string(),
         },
         None => tag.to_string(),
@@ -143,7 +146,7 @@ pub fn language(tag: &str) -> String {
 
 /// A count with its noun: "1 page", "12 pages"
 fn count(n: usize, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
+    tr!("{} {}", n, if n == 1 { one } else { many })
 }
 
 /// "2024-05-01T12:34:56Z" and its kin (ISO 8601, as office files and
@@ -152,13 +155,13 @@ fn iso_date(s: &str) -> Option<String> {
     let s = s.trim();
     if let Ok(d) = chrono::DateTime::parse_from_rfc3339(s) {
         let local = d.with_timezone(&chrono::Local);
-        return Some(local.format("%A, %B %-d, %Y at %H:%M").to_string());
+        return Some(local.format(&crate::format::local_format(n_!("%A, %B %-d, %Y at %H:%M"), &local)).to_string());
     }
     if let Ok(d) = chrono::NaiveDateTime::parse_from_str(s.trim_end_matches('Z'), "%Y-%m-%dT%H:%M:%S%.f") {
-        return Some(d.format("%A, %B %-d, %Y at %H:%M").to_string());
+        return Some(d.format(&crate::format::local_format(n_!("%A, %B %-d, %Y at %H:%M"), &d)).to_string());
     }
     if let Ok(d) = chrono::NaiveDate::parse_from_str(s.get(..10).unwrap_or(s), "%Y-%m-%d") {
-        return Some(d.format("%B %-d, %Y").to_string());
+        return Some(d.format(&crate::format::local_format(n_!("%B %-d, %Y"), &d)).to_string());
     }
     // (a year alone)
     (s.len() == 4 && s.chars().all(|c| c.is_ascii_digit())).then(|| s.to_string())

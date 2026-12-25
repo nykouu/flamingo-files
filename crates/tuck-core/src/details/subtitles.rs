@@ -3,6 +3,7 @@
 //! lines and how long they run, their language and text encoding, and an
 //! ASS file's title and styles.
 
+use crate::i18n::t;
 use std::path::Path;
 
 use super::{Section, count, language_name};
@@ -17,11 +18,11 @@ pub(super) fn read(p: &Path) -> Option<Section> {
     let (text, encoding) = decode(&bytes);
     let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let ext = super::ext_of(p);
-    let mut s = Section::new("Subtitles");
+    let mut s = Section::new(t("Subtitles"));
     let (format, cues, end, lang, extra) = match ext.as_str() {
         "srt" => {
             let (n, end) = timed(&text, srt_time);
-            ("SubRip (SRT)", n, end, None, Vec::new())
+            (t("SubRip (SRT)"), n, end, None, Vec::new())
         }
         "vtt" | "webvtt" => {
             if !text.trim_start_matches('\u{feff}').starts_with("WEBVTT") {
@@ -52,12 +53,12 @@ pub(super) fn read(p: &Path) -> Option<Section> {
             }
             let mut extra = Vec::new();
             if let Some(t) = title {
-                extra.push(("Title", t));
+                extra.push((crate::i18n::t("Title"), t));
             }
             if styles > 0 {
-                extra.push(("Styles", styles.to_string()));
+                extra.push((t("Styles"), styles.to_string()));
             }
-            (if ext == "ssa" { "SubStation Alpha (SSA)" } else { "Advanced SubStation Alpha (ASS)" }, n, end, None, extra)
+            (if ext == "ssa" { t("SubStation Alpha (SSA)") } else { t("Advanced SubStation Alpha (ASS)") }, n, end, None, extra)
         }
         "sub" => {
             // (MicroDVD: "{start}{end}text", in frames; VobSub's .sub is
@@ -66,24 +67,24 @@ pub(super) fn read(p: &Path) -> Option<Section> {
             if n == 0 {
                 return None;
             }
-            ("MicroDVD (SUB)", n, 0.0, None, Vec::new())
+            (t("MicroDVD (SUB)"), n, 0.0, None, Vec::new())
         }
         _ => return None,
     };
-    s.row("Format", format);
+    s.row(t("Format"), format);
     if cues > 0 {
-        s.row("Lines", count(cues, "line", "lines"));
+        s.row(t("Lines"), count(cues, "line", "lines"));
     }
     if end > 0.0 {
-        s.row("Runs To", clock(end));
+        s.row(t("Runs To"), clock(end));
     }
     if let Some(l) = lang.map(|l| super::language(&l)).or_else(|| language_in_name(&name)) {
-        s.row("Language", l);
+        s.row(t("Language"), l);
     }
     for (k, v) in extra {
         s.row(k, v);
     }
-    s.row("Encoding", encoding);
+    s.row(t("Encoding"), encoding);
     s.some()
 }
 
@@ -96,7 +97,7 @@ fn decode(b: &[u8]) -> (String, &'static str) {
     }
     match std::str::from_utf8(b) {
         Ok(t) => (t.to_string(), "UTF-8"),
-        Err(_) => (encoding_rs::WINDOWS_1252.decode(b).0.into_owned(), "Windows-1252 (or another older encoding)"),
+        Err(_) => (encoding_rs::WINDOWS_1252.decode(b).0.into_owned(), t("Windows-1252 (or another older encoding)")),
     }
 }
 
@@ -160,7 +161,7 @@ fn language_in_name(name: &str) -> Option<String> {
         tags.push(match parts[i].to_lowercase().as_str() {
             "forced" => "forced",
             "default" => "default",
-            _ => "for the deaf and hard of hearing",
+            _ => t("for the deaf and hard of hearing"),
         });
         i -= 1;
     }

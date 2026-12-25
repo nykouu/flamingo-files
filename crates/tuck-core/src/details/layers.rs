@@ -2,6 +2,8 @@
 //! Layered images' details: Photoshop (PSD, PSB), Krita (KRA), GIMP (XCF)
 //! and OpenRaster (ORA): their size, colour mode, bit depth and layers.
 
+use crate::i18n::t;
+use crate::tr;
 use std::io::Read;
 use std::path::Path;
 
@@ -25,7 +27,7 @@ fn be16(b: &[u8], at: usize) -> Option<u16> {
 }
 
 fn size_row(s: &mut Section, w: u64, h: u64) {
-    s.row("Size", format!("{w} × {h}"));
+    s.row(t("Size"), tr!("{} × {}", w, h));
 }
 
 // ------------------------------------------------------------------ PSD
@@ -44,21 +46,21 @@ fn psd(p: &Path) -> Option<Section> {
     let (height, width) = (be32(&h, 14)?, be32(&h, 18)?);
     let depth = be16(&h, 22)?;
     let mode = match be16(&h, 24)? {
-        0 => "Bitmap",
-        1 => "Grayscale",
-        2 => "Indexed",
+        0 => t("Bitmap"),
+        1 => t("Grayscale"),
+        2 => t("Indexed"),
         3 => "RGB",
         4 => "CMYK",
-        7 => "Multichannel",
-        8 => "Duotone",
-        9 => "Lab",
+        7 => t("Multichannel"),
+        8 => t("Duotone"),
+        9 => t("Lab"),
         _ => "",
     };
-    let mut s = Section::new("Image");
-    s.row("Format", if big { "Photoshop Large Document (PSB)" } else { "Photoshop (PSD)" });
+    let mut s = Section::new(t("Image"));
+    s.row(t("Format"), if big { t("Photoshop Large Document (PSB)") } else { t("Photoshop (PSD)") });
     size_row(&mut s, width.into(), height.into());
-    s.row("Color Mode", format!("{mode}{}", if mode.is_empty() { String::new() } else { format!(", {depth}-bit") }));
-    s.row("Channels", channels.to_string());
+    s.row(t("Color Mode"), format!("{mode}{}", if mode.is_empty() { String::new() } else { tr!(", {}-bit", depth) }));
+    s.row(t("Channels"), channels.to_string());
     // (the two sections before the layers: skipped by their lengths)
     let skip = |f: &mut std::fs::File| -> Option<()> {
         let mut n = [0u8; 4];
@@ -78,7 +80,7 @@ fn psd(p: &Path) -> Option<Section> {
         if let Some(n) = be16(&head, at) {
             let layers = (n as i16).unsigned_abs() as usize;
             if layers > 0 {
-                s.row("Layers", count(layers, "layer", "layers"));
+                s.row(t("Layers"), count(layers, "layer", "layers"));
             }
         }
     }
@@ -102,13 +104,13 @@ fn xcf(p: &Path) -> Option<Section> {
         _ => return None,
     };
     let (width, height, base) = (be32(&h, 14)?, be32(&h, 18)?, be32(&h, 22)?);
-    let mut s = Section::new("Image");
-    s.row("Format", format!("GIMP (XCF{})", if version > 0 { format!(", version {version}") } else { String::new() }));
+    let mut s = Section::new(t("Image"));
+    s.row(t("Format"), format!("GIMP (XCF{})", if version > 0 { tr!(", version {}", version) } else { String::new() }));
     size_row(&mut s, width.into(), height.into());
     let mode = match base {
         0 => "RGB",
-        1 => "Grayscale",
-        2 => "Indexed",
+        1 => t("Grayscale"),
+        2 => t("Indexed"),
         _ => "",
     };
     // (precision, version 4 on: how deep each channel is)
@@ -116,18 +118,18 @@ fn xcf(p: &Path) -> Option<Section> {
     if version >= 4 {
         f.read_exact(&mut h[26..30]).ok()?;
         depth = match be32(&h, 26)? {
-            100 | 150 => ", 8-bit",
-            200 | 250 => ", 16-bit",
-            300 | 350 => ", 32-bit",
-            500 | 550 => ", 16-bit float",
-            600 | 650 => ", 32-bit float",
-            700 | 750 => ", 64-bit float",
+            100 | 150 => t(", 8-bit"),
+            200 | 250 => t(", 16-bit"),
+            300 | 350 => t(", 32-bit"),
+            500 | 550 => t(", 16-bit float"),
+            600 | 650 => t(", 32-bit float"),
+            700 | 750 => t(", 64-bit float"),
             _ => "",
         }
         .into();
     }
     if !mode.is_empty() {
-        s.row("Color Mode", format!("{mode}{depth}"));
+        s.row(t("Color Mode"), format!("{mode}{depth}"));
     }
     // Properties: (type, length, data) until type 0; then the layers'
     // offsets (8 bytes from version 11), ending in 0
@@ -157,7 +159,7 @@ fn xcf(p: &Path) -> Option<Section> {
         layers += 1;
     }
     if layers > 0 {
-        s.row("Layers", count(layers, "layer", "layers"));
+        s.row(t("Layers"), count(layers, "layer", "layers"));
     }
     s.some()
 }
@@ -178,26 +180,26 @@ fn kra(p: &Path) -> Option<Section> {
     let xml = zip_text(p, "maindoc.xml")?;
     let doc = roxmltree::Document::parse(&xml).ok()?;
     let image = doc.descendants().find(|n| n.has_tag_name("IMAGE"))?;
-    let mut s = Section::new("Image");
-    s.row("Format", "Krita");
+    let mut s = Section::new(t("Image"));
+    s.row(t("Format"), t("Krita"));
     let num = |k: &str| image.attribute(k).and_then(|v| v.parse::<f64>().ok());
     if let (Some(w), Some(h)) = (num("width"), num("height")) {
         size_row(&mut s, w as u64, h as u64);
     }
     if let Some(cs) = image.attribute("colorspacename") {
-        s.row("Color Mode", krita_colorspace(cs));
+        s.row(t("Color Mode"), krita_colorspace(cs));
     }
     if let Some(r) = num("x-res").filter(|r| *r > 0.0) {
-        s.row("Resolution", format!("{} ppi", r.round() as u64));
+        s.row(t("Resolution"), tr!("{} ppi", r.round() as u64));
     }
     let layers = image.descendants().filter(|n| n.has_tag_name("layer") && n.attribute("nodetype") != Some("grouplayer")).count();
     let groups = image.descendants().filter(|n| n.has_tag_name("layer") && n.attribute("nodetype") == Some("grouplayer")).count();
     if layers > 0 {
         let mut v = count(layers, "layer", "layers");
         if groups > 0 {
-            v += &format!(" in {}", count(groups, "group", "groups"));
+            v += &tr!(" in {}", count(groups, "group", "groups"));
         }
-        s.row("Layers", v);
+        s.row(t("Layers"), v);
     }
     s.some()
 }
@@ -206,20 +208,20 @@ fn kra(p: &Path) -> Option<Section> {
 fn krita_colorspace(cs: &str) -> String {
     let (base, depth) = match cs {
         c if c.starts_with("RGBA") => ("RGB", &c[4..]),
-        c if c.starts_with("GRAYA") => ("Grayscale", &c[5..]),
+        c if c.starts_with("GRAYA") => (t("Grayscale"), &c[5..]),
         c if c.starts_with("CMYKA") => ("CMYK", &c[5..]),
-        c if c.starts_with("LABA") => ("Lab", &c[4..]),
+        c if c.starts_with("LABA") => (t("Lab"), &c[4..]),
         c if c.starts_with("XYZA") => ("XYZ", &c[4..]),
         c => return c.to_string(),
     };
     let depth = match depth {
         "" => "8-bit",
         "16" => "16-bit",
-        "F16" => "16-bit float",
-        "F32" => "32-bit float",
+        "F16" => t("16-bit float"),
+        "F32" => t("32-bit float"),
         d => d,
     };
-    format!("{base}, {depth}")
+    tr!("{}, {}", base, depth)
 }
 
 /// OpenRaster: stack.xml's image (its size) and its layers
@@ -227,8 +229,8 @@ fn ora(p: &Path) -> Option<Section> {
     let xml = zip_text(p, "stack.xml")?;
     let doc = roxmltree::Document::parse(&xml).ok()?;
     let image = doc.descendants().find(|n| n.has_tag_name("image"))?;
-    let mut s = Section::new("Image");
-    s.row("Format", "OpenRaster");
+    let mut s = Section::new(t("Image"));
+    s.row(t("Format"), "OpenRaster");
     let num = |k: &str| image.attribute(k).and_then(|v| v.parse::<u64>().ok());
     if let (Some(w), Some(h)) = (num("w"), num("h")) {
         size_row(&mut s, w, h);
@@ -238,9 +240,9 @@ fn ora(p: &Path) -> Option<Section> {
     if layers > 0 {
         let mut v = count(layers, "layer", "layers");
         if groups > 0 {
-            v += &format!(" in {}", count(groups, "group", "groups"));
+            v += &tr!(" in {}", count(groups, "group", "groups"));
         }
-        s.row("Layers", v);
+        s.row(t("Layers"), v);
     }
     s.some()
 }

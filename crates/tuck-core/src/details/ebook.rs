@@ -4,6 +4,8 @@
 //! comic archives (CBZ, CBR, CB7, with ComicInfo.xml): title, author,
 //! series, publisher, language, date, and how many pages or sections.
 
+use crate::i18n::t;
+use crate::tr;
 use std::io::Read;
 use std::path::Path;
 
@@ -40,7 +42,7 @@ fn series(name: Option<String>, number: Option<String>) -> Option<String> {
     let name = name?;
     let n = number.map(|n| n.trim().trim_end_matches(".0").to_string()).filter(|n| !n.is_empty() && n != "0");
     Some(match n {
-        Some(n) => format!("{name} #{n}"),
+        Some(n) => tr!("{} #{}", name, n),
         None => name,
     })
 }
@@ -113,36 +115,36 @@ fn epub(p: &Path) -> Option<Book> {
     let named = |name: &str| meta.children().find(|n| n.tag_name().name() == "meta" && n.attribute("name") == Some(name)).and_then(|n| n.attribute("content")).map(str::to_string);
     // (<meta property="…">…</meta>, EPUB 3's)
     let prop = |name: &str| meta.children().find(|n| n.tag_name().name() == "meta" && n.attribute("property") == Some(name)).and_then(|n| n.text()).map(|t| t.trim().to_string());
-    let mut s = Section::new("Book");
+    let mut s = Section::new(t("Book"));
     let version = doc.root_element().attribute("version").unwrap_or("");
-    s.row("Format", if version.is_empty() { "EPUB".to_string() } else { format!("EPUB {version}") });
+    s.row(t("Format"), if version.is_empty() { "EPUB".to_string() } else { tr!("EPUB {}", version) });
     if let Some(t) = one("title") {
-        s.row("Title", t);
+        s.row(crate::i18n::t("Title"), t);
     }
     let authors = all("creator");
     if !authors.is_empty() {
-        s.row(if authors.len() == 1 { "Author" } else { "Authors" }, authors.join(", "));
+        s.row(if authors.len() == 1 { t("Author") } else { t("Authors") }, authors.join(", "));
     }
     let collection = prop("belongs-to-collection");
     let collection_no = meta.children().find(|n| n.tag_name().name() == "meta" && n.attribute("property") == Some("group-position")).and_then(|n| n.text()).map(str::to_string);
     if let Some(v) = series(named("calibre:series").or(collection), named("calibre:series_index").or(collection_no)) {
-        s.row("Series", v);
+        s.row(t("Series"), v);
     }
-    for (label, local) in [("Publisher", "publisher"), ("Language", "language")] {
+    for (label, local) in [(t("Publisher"), "publisher"), (t("Language"), "language")] {
         if let Some(v) = one(local) {
             s.row(label, if label == "Language" { super::language(&v) } else { v });
         }
     }
     if let Some(d) = one("date").and_then(|d| iso_date(&d).or(Some(d))) {
-        s.row("Published", d);
+        s.row(t("Published"), d);
     }
     let subjects = all("subject");
     if !subjects.is_empty() {
-        s.row("Subjects", subjects.into_iter().take(5).collect::<Vec<_>>().join(", "));
+        s.row(t("Subjects"), subjects.into_iter().take(5).collect::<Vec<_>>().join(", "));
     }
     let spine = doc.descendants().filter(|n| n.tag_name().name() == "itemref").count();
     if spine > 0 {
-        s.row("Sections", spine.to_string());
+        s.row(t("Sections"), spine.to_string());
     }
     // The cover: EPUB 3's cover-image item, else EPUB 2's <meta name="cover">
     let items: Vec<roxmltree::Node> = doc.descendants().filter(|n| n.tag_name().name() == "item").collect();
@@ -214,30 +216,30 @@ fn mobi(p: &Path) -> Option<Book> {
     }
     let get = |k: u32| exth.iter().find(|(t, _)| *t == k).map(|(_, v)| text(v)).filter(|v| !v.is_empty());
     let all = |k: u32| exth.iter().filter(|(t, _)| *t == k).map(|(_, v)| text(v)).filter(|v| !v.is_empty()).collect::<Vec<_>>();
-    let mut s = Section::new("Book");
+    let mut s = Section::new(t("Book"));
     // (version 8 is KF8, the AZW3 a Kindle reads)
-    s.row("Format", if version >= 8 || super::ext_of(p) == "azw3" { "Kindle (AZW3, KF8)" } else { "Kindle (MOBI)" });
+    s.row(t("Format"), if version >= 8 || super::ext_of(p) == "azw3" { t("Kindle (AZW3, KF8)") } else { t("Kindle (MOBI)") });
     if let Some(t) = get(503).or(full_name) {
-        s.row("Title", t);
+        s.row(crate::i18n::t("Title"), t);
     }
     let authors = all(100);
     if !authors.is_empty() {
-        s.row(if authors.len() == 1 { "Author" } else { "Authors" }, authors.join(", "));
+        s.row(if authors.len() == 1 { t("Author") } else { t("Authors") }, authors.join(", "));
     }
-    for (label, k) in [("Publisher", 101), ("Language", 524)] {
+    for (label, k) in [(t("Publisher"), 101), (t("Language"), 524)] {
         if let Some(v) = get(k) {
             s.row(label, if label == "Language" { super::language(&v) } else { v });
         }
     }
     if let Some(d) = get(106) {
-        s.row("Published", iso_date(&d).unwrap_or(d));
+        s.row(t("Published"), iso_date(&d).unwrap_or(d));
     }
     if let Some(v) = get(104) {
         s.row("ISBN", v);
     }
     let subjects = all(105);
     if !subjects.is_empty() {
-        s.row("Subjects", subjects.into_iter().take(5).collect::<Vec<_>>().join(", "));
+        s.row(t("Subjects"), subjects.into_iter().take(5).collect::<Vec<_>>().join(", "));
     }
     // The cover: EXTH 201, an index among the images (from first_image)
     let cover = exth
@@ -260,10 +262,10 @@ fn fb2(p: &Path) -> Option<Book> {
     let doc = roxmltree::Document::parse(&text).ok()?;
     let info = doc.descendants().find(|n| n.tag_name().name() == "title-info")?;
     let child = |n: roxmltree::Node, local: &str| n.children().find(|c| c.tag_name().name() == local).and_then(|c| c.text()).map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
-    let mut s = Section::new("Book");
-    s.row("Format", "FictionBook (FB2)");
+    let mut s = Section::new(t("Book"));
+    s.row(t("Format"), t("FictionBook (FB2)"));
     if let Some(t) = child(info, "book-title") {
-        s.row("Title", t);
+        s.row(crate::i18n::t("Title"), t);
     }
     let authors: Vec<String> = info
         .children()
@@ -272,27 +274,27 @@ fn fb2(p: &Path) -> Option<Book> {
         .filter(|a| !a.is_empty())
         .collect();
     if !authors.is_empty() {
-        s.row(if authors.len() == 1 { "Author" } else { "Authors" }, authors.join(", "));
+        s.row(if authors.len() == 1 { t("Author") } else { t("Authors") }, authors.join(", "));
     }
     if let Some(seq) = info.children().find(|n| n.tag_name().name() == "sequence")
         && let Some(v) = series(seq.attribute("name").map(str::to_string), seq.attribute("number").map(str::to_string))
     {
-        s.row("Series", v);
+        s.row(t("Series"), v);
     }
     if let Some(pub_info) = doc.descendants().find(|n| n.tag_name().name() == "publish-info")
         && let Some(v) = child(pub_info, "publisher")
     {
-        s.row("Publisher", v);
+        s.row(t("Publisher"), v);
     }
     if let Some(v) = child(info, "lang") {
-        s.row("Language", super::language(&v));
+        s.row(t("Language"), super::language(&v));
     }
     if let Some(v) = child(info, "date") {
-        s.row("Written", v);
+        s.row(t("Written"), v);
     }
     let genres: Vec<String> = info.children().filter(|n| n.tag_name().name() == "genre").filter_map(|n| n.text()).map(|t| t.trim().replace('_', " ")).collect();
     if !genres.is_empty() {
-        s.row("Genres", genres.join(", "));
+        s.row(t("Genres"), genres.join(", "));
     }
     // The cover: coverpage's image, a base64 <binary> of the file
     let cover = info
@@ -369,30 +371,30 @@ fn comic(p: &Path) -> Option<Book> {
         .filter(|n| !n.ends_with('/') && !n.contains("__MACOSX") && n.rsplit('.').next().is_some_and(|e| PAGE_EXTS.contains(&e.to_lowercase().as_str())))
         .collect();
     pages.sort_by(|a, b| natural(a, b));
-    let mut s = Section::new("Comic");
-    s.row("Format", match ext.as_str() {
-        "cbz" => "Comic book (CBZ)",
-        "cbr" => "Comic book (CBR)",
-        _ => "Comic book (CB7)",
+    let mut s = Section::new(t("Comic"));
+    s.row(t("Format"), match ext.as_str() {
+        "cbz" => t("Comic book (CBZ)"),
+        "cbr" => t("Comic book (CBR)"),
+        _ => t("Comic book (CB7)"),
     });
     if let Some(xml) = &info
         && let Ok(doc) = roxmltree::Document::parse(xml)
     {
         let get = |k: &str| doc.descendants().find(|n| n.tag_name().name() == k).and_then(|n| n.text()).map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
-        if let Some(t) = get("Title") {
-            s.row("Title", t);
+        if let Some(t) = get(t("Title")) {
+            s.row(crate::i18n::t("Title"), t);
         }
-        if let Some(v) = series(get("Series"), get("Number")) {
-            s.row("Series", v);
+        if let Some(v) = series(get(t("Series")), get(t("Number"))) {
+            s.row(t("Series"), v);
         }
-        for (label, k) in [("Writer", "Writer"), ("Artist", "Penciller"), ("Publisher", "Publisher"), ("Year", "Year"), ("Language", "LanguageISO")] {
+        for (label, k) in [(t("Writer"), t("Writer")), (t("Artist"), t("Penciller")), (t("Publisher"), t("Publisher")), (t("Year"), t("Year")), (t("Language"), "LanguageISO")] {
             if let Some(v) = get(k) {
                 s.row(label, if label == "Language" { super::language(&v) } else { v });
             }
         }
     }
     if !pages.is_empty() {
-        s.row("Pages", count(pages.len(), "page", "pages"));
+        s.row(t("Pages"), count(pages.len(), "page", "pages"));
     }
     let cover = pages.first().and_then(|n| first_page(n));
     Some(Book { section: s, cover })

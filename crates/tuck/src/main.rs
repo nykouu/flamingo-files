@@ -47,6 +47,8 @@ mod pane;
 mod sidebar;
 mod window;
 
+use tuck_core::n_;
+use tuck_core::i18n::t;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -69,58 +71,58 @@ pub fn session_file() -> PathBuf {
 /// (action, accelerators, description) — one table drives both the key
 /// bindings and the Keyboard Shortcuts window.
 pub const SHORTCUTS: &[(&str, &[&str], &str, &str)] = &[
-    ("win.back", &["<Alt>Left"], "Navigation", "Back"),
-    ("win.forward", &["<Alt>Right"], "Navigation", "Forward"),
-    ("win.up", &["<Alt>Up"], "Navigation", "Enclosing folder"),
-    ("win.home", &["<Alt>Home"], "Navigation", "Home folder"),
-    ("win.location", &["<Ctrl>l", "F6"], "Navigation", "Edit location"),
-    ("win.search", &["<Ctrl>f"], "Navigation", "Search"),
-    ("win.reload", &["F5", "<Ctrl>r"], "Navigation", "Reload"),
-    ("win.new-tab", &["<Ctrl>t"], "Tabs and Panes", "New tab"),
-    ("win.close-tab", &["<Ctrl>w"], "Tabs and Panes", "Close tab"),
-    ("win.reopen-tab", &["<Ctrl><Shift>t"], "Tabs and Panes", "Reopen closed tab"),
-    ("win.split", &["F3"], "Tabs and Panes", "Split view"),
-    ("win.switch-pane", &["<Ctrl>F3"], "Tabs and Panes", "Switch to other pane"),
-    ("app.new-window", &["<Ctrl>n"], "Tabs and Panes", "New window"),
-    ("win.view-mode::icons", &["<Ctrl>1"], "View", "Icons"),
-    ("win.view-mode::compact", &["<Ctrl>2"], "View", "Compact"),
-    ("win.view-mode::details", &["<Ctrl>3"], "View", "Details"),
-    ("win.view-mode::columns", &["<Ctrl>4"], "View", "Columns"),
-    ("win.zoom-in", &["<Ctrl>plus", "<Ctrl>equal", "<Ctrl>KP_Add"], "View", "Zoom in"),
-    ("win.zoom-out", &["<Ctrl>minus", "<Ctrl>KP_Subtract"], "View", "Zoom out"),
-    ("win.zoom-reset", &["<Ctrl>0", "<Ctrl>KP_0"], "View", "Reset zoom"),
-    ("win.show-hidden", &["<Ctrl>h", "<Alt>period"], "View", "Show hidden files"),
-    ("win.toggle-sidebar", &["F9"], "View", "Show sidebar"),
-    ("win.toggle-info", &["F11", "<Alt>p"], "View", "Show information panel"),
-    ("win.toggle-terminal", &["F4"], "View", "Show terminal panel"),
-    ("win.toggle-folders", &["F7"], "View", "Show folders panel"),
+    ("win.back", &["<Alt>Left"], n_!("Navigation"), n_!("Back")),
+    ("win.forward", &["<Alt>Right"], n_!("Navigation"), n_!("Forward")),
+    ("win.up", &["<Alt>Up"], n_!("Navigation"), n_!("Enclosing folder")),
+    ("win.home", &["<Alt>Home"], n_!("Navigation"), n_!("Home folder")),
+    ("win.location", &["<Ctrl>l", "F6"], n_!("Navigation"), n_!("Edit location")),
+    ("win.search", &["<Ctrl>f"], n_!("Navigation"), n_!("Search")),
+    ("win.reload", &["F5", "<Ctrl>r"], n_!("Navigation"), n_!("Reload")),
+    ("win.new-tab", &["<Ctrl>t"], n_!("Tabs and Panes"), n_!("New tab")),
+    ("win.close-tab", &["<Ctrl>w"], n_!("Tabs and Panes"), n_!("Close tab")),
+    ("win.reopen-tab", &["<Ctrl><Shift>t"], n_!("Tabs and Panes"), n_!("Reopen closed tab")),
+    ("win.split", &["F3"], n_!("Tabs and Panes"), n_!("Split view")),
+    ("win.switch-pane", &["<Ctrl>F3"], n_!("Tabs and Panes"), n_!("Switch to other pane")),
+    ("app.new-window", &["<Ctrl>n"], n_!("Tabs and Panes"), n_!("New window")),
+    ("win.view-mode::icons", &["<Ctrl>1"], n_!("View"), n_!("Icons")),
+    ("win.view-mode::compact", &["<Ctrl>2"], n_!("View"), n_!("Compact")),
+    ("win.view-mode::details", &["<Ctrl>3"], n_!("View"), n_!("Details")),
+    ("win.view-mode::columns", &["<Ctrl>4"], n_!("View"), n_!("Columns")),
+    ("win.zoom-in", &["<Ctrl>plus", "<Ctrl>equal", "<Ctrl>KP_Add"], n_!("View"), n_!("Zoom in")),
+    ("win.zoom-out", &["<Ctrl>minus", "<Ctrl>KP_Subtract"], n_!("View"), n_!("Zoom out")),
+    ("win.zoom-reset", &["<Ctrl>0", "<Ctrl>KP_0"], n_!("View"), n_!("Reset zoom")),
+    ("win.show-hidden", &["<Ctrl>h", "<Alt>period"], n_!("View"), n_!("Show hidden files")),
+    ("win.toggle-sidebar", &["F9"], n_!("View"), n_!("Show sidebar")),
+    ("win.toggle-info", &["F11", "<Alt>p"], n_!("View"), n_!("Show information panel")),
+    ("win.toggle-terminal", &["F4"], n_!("View"), n_!("Show terminal panel")),
+    ("win.toggle-folders", &["F7"], n_!("View"), n_!("Show folders panel")),
     ("win.add-to-places", &["<Ctrl>b"], "Navigation", "Bookmark the folder"),
-    ("win.filter", &["<Ctrl>i"], "Selection", "Filter items"),
-    ("win.selection-mode", &["<Ctrl><Shift>s"], "Selection", "Selection mode"),
-    ("app.shortcuts", &["<Ctrl>slash", "<Ctrl>question", "<Ctrl>F1"], "General", "Keyboard shortcuts"),
-    ("app.preferences", &["<Ctrl>comma"], "General", "Preferences"),
-    ("app.quit", &["<Ctrl>q"], "General", "Quit"),
+    ("win.filter", &["<Ctrl>i"], n_!("Selection"), n_!("Filter items")),
+    ("win.selection-mode", &["<Ctrl><Shift>s"], n_!("Selection"), n_!("Selection mode")),
+    ("app.shortcuts", &["<Ctrl>slash", "<Ctrl>question", "<Ctrl>F1"], n_!("General"), n_!("Keyboard shortcuts")),
+    ("app.preferences", &["<Ctrl>comma"], n_!("General"), n_!("Preferences")),
+    ("app.quit", &["<Ctrl>q"], n_!("General"), n_!("Quit")),
 ];
 
 /// Shortcuts that work anywhere in the window but in text fields and the
 /// terminal, so they never steal their keys (Delete, Ctrl+C, Ctrl+A …).
 pub const VIEW_SHORTCUTS: &[(&str, &[&str], &str, &str)] = &[
-    ("win.select-all", &["<Ctrl>a"], "Selection", "Select all"),
-    ("win.invert-selection", &["<Ctrl><Shift>a"], "Selection", "Invert selection"),
-    ("win.copy", &["<Ctrl>c"], "Files", "Copy"),
-    ("win.cut", &["<Ctrl>x"], "Files", "Cut"),
-    ("win.paste", &["<Ctrl>v"], "Files", "Paste"),
-    ("win.rename", &["F2"], "Files", "Rename"),
-    ("win.duplicate", &["<Ctrl>d"], "Files", "Duplicate"),
-    ("win.trash", &["Delete", "KP_Delete"], "Files", "Move to Trash"),
-    ("win.delete", &["<Shift>Delete", "<Shift>KP_Delete"], "Files", "Delete permanently"),
-    ("win.new-folder", &["<Ctrl><Shift>n", "F10"], "Files", "New folder"),
-    ("win.properties", &["<Alt>Return", "<Alt>KP_Enter"], "Files", "Properties"),
-    ("win.copy-path", &["<Ctrl><Alt>c"], "Files", "Copy path"),
-    ("win.open-terminal", &["<Shift>F4"], "Files", "Open terminal here"),
-    ("win.undo", &["<Ctrl>z"], "Files", "Undo"),
-    ("win.redo", &["<Ctrl><Shift>z"], "Files", "Redo"),
-    ("win.quick-look", &["<Ctrl>y"], "Files", "Quick Look (also Space)"),
+    ("win.select-all", &["<Ctrl>a"], n_!("Selection"), n_!("Select all")),
+    ("win.invert-selection", &["<Ctrl><Shift>a"], n_!("Selection"), n_!("Invert selection")),
+    ("win.copy", &["<Ctrl>c"], n_!("Files"), n_!("Copy")),
+    ("win.cut", &["<Ctrl>x"], n_!("Files"), n_!("Cut")),
+    ("win.paste", &["<Ctrl>v"], n_!("Files"), n_!("Paste")),
+    ("win.rename", &["F2"], n_!("Files"), n_!("Rename")),
+    ("win.duplicate", &["<Ctrl>d"], n_!("Files"), n_!("Duplicate")),
+    ("win.trash", &[n_!("Delete"), "KP_Delete"], n_!("Files"), n_!("Move to Trash")),
+    ("win.delete", &["<Shift>Delete", "<Shift>KP_Delete"], n_!("Files"), n_!("Delete permanently")),
+    ("win.new-folder", &["<Ctrl><Shift>n", "F10"], n_!("Files"), n_!("New folder")),
+    ("win.properties", &["<Alt>Return", "<Alt>KP_Enter"], n_!("Files"), n_!("Properties")),
+    ("win.copy-path", &["<Ctrl><Alt>c"], n_!("Files"), n_!("Copy path")),
+    ("win.open-terminal", &["<Shift>F4"], n_!("Files"), n_!("Open terminal here")),
+    ("win.undo", &["<Ctrl>z"], n_!("Files"), n_!("Undo")),
+    ("win.redo", &["<Ctrl><Shift>z"], n_!("Files"), n_!("Redo")),
+    ("win.quick-look", &["<Ctrl>y"], n_!("Files"), n_!("Quick Look (also Space)")),
 ];
 
 fn main() -> glib::ExitCode {
@@ -164,10 +166,10 @@ fn main() -> glib::ExitCode {
     }));
 
     // Command line: `tuck [--new-window] [FOLDER|URI…]`, `tuck --version`.
-    app.add_main_option("new-window", glib::Char::from(b'w'), glib::OptionFlags::NONE, glib::OptionArg::None, "Open a new window", None);
-    app.add_main_option("portal", glib::Char::from(b'p'), glib::OptionFlags::HIDDEN, glib::OptionArg::None, "Serve other apps' file dialogs (started by D-Bus)", None);
-    app.add_main_option("service", glib::Char::from(b's'), glib::OptionFlags::HIDDEN, glib::OptionArg::None, "Answer other apps' \u{201c}Show in folder\u{201d} (started by D-Bus)", None);
-    app.add_main_option("version", glib::Char::from(b'v'), glib::OptionFlags::NONE, glib::OptionArg::None, "Show the version and exit", None);
+    app.add_main_option("new-window", glib::Char::from(b'w'), glib::OptionFlags::NONE, glib::OptionArg::None, t("Open a new window"), None);
+    app.add_main_option("portal", glib::Char::from(b'p'), glib::OptionFlags::HIDDEN, glib::OptionArg::None, t("Serve other apps' file dialogs (started by D-Bus)"), None);
+    app.add_main_option("service", glib::Char::from(b's'), glib::OptionFlags::HIDDEN, glib::OptionArg::None, t("Answer other apps' \u{201c}Show in folder\u{201d} (started by D-Bus)"), None);
+    app.add_main_option("version", glib::Char::from(b'v'), glib::OptionFlags::NONE, glib::OptionArg::None, t("Show the version and exit"), None);
     app.connect_handle_local_options(|app, opts| {
         if opts.contains("service") {
             // One already running is asked to answer; else this one does.
@@ -385,25 +387,25 @@ fn show_shortcuts(parent: Option<&gtk::Window>) {
         let group = match groups.iter().find(|(s, _)| s == section) {
             Some((_, g)) => g.clone(),
             None => {
-                let g = adw::PreferencesGroup::builder().title(*section).build();
+                let g = adw::PreferencesGroup::builder().title(t(section)).build();
                 page.add(&g);
                 groups.push((section, g.clone()));
                 g
             }
         };
-        let row = adw::ActionRow::builder().title(*label).build();
+        let row = adw::ActionRow::builder().title(t(label)).build();
         let keys = gtk::ShortcutLabel::new(&accels.join(" "));
         keys.set_valign(gtk::Align::Center);
         row.add_suffix(&keys);
         group.add(&row);
     }
     // Keys handled inside the file views rather than as actions.
-    let g = adw::PreferencesGroup::builder().title("In the File View").build();
+    let g = adw::PreferencesGroup::builder().title(t("In the File View")).build();
     for (keys, label) in [
-        ("Return", "Open"),
-        ("<Ctrl>Return", "Open folder in new tab"),
-        ("BackSpace", "Back"),
-        ("<Ctrl>Tab", "Next tab"),
+        (t("Return"), t("Open")),
+        ("<Ctrl>Return", t("Open folder in new tab")),
+        ("BackSpace", t("Back")),
+        ("<Ctrl>Tab", t("Next tab")),
     ] {
         let row = adw::ActionRow::builder().title(label).build();
         let k = gtk::ShortcutLabel::new(keys);
@@ -411,7 +413,7 @@ fn show_shortcuts(parent: Option<&gtk::Window>) {
         row.add_suffix(&k);
         g.add(&row);
     }
-    let row = adw::ActionRow::builder().title("Type a name to jump to it").subtitle("Type-ahead selection").build();
+    let row = adw::ActionRow::builder().title(t("Type a name to jump to it")).subtitle(t("Type-ahead selection")).build();
     g.add(&row);
     page.add(&g);
 
@@ -419,7 +421,7 @@ fn show_shortcuts(parent: Option<&gtk::Window>) {
     tv.add_top_bar(&adw::HeaderBar::new());
     tv.set_content(Some(&page));
     let dialog = adw::Dialog::builder()
-        .title("Keyboard Shortcuts")
+        .title(t("Keyboard Shortcuts"))
         .content_width(520)
         .content_height(640)
         .child(&tv)

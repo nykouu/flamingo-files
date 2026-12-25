@@ -3,6 +3,7 @@
 //! folder's icon in every view, the folder's own icon in the sidebar's
 //! bookmarks, and the chooser that sets it (Properties › Customization).
 
+use tuck_core::i18n::t;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -161,7 +162,7 @@ pub fn restyle(accent: Option<tuck_core::theme::Rgb>) {
     let css = match accent {
         Some(a) => {
             let (c, alpha) = tuck_core::icons::folder_emblem(a);
-            format!("image.folder-symbol {{ color: {}; opacity: {alpha}; -gtk-icon-shadow: none; }}", c.hex())
+            format!("image.folder-symbol {{ color: {}; opacity: {}; -gtk-icon-shadow: none; }}", c.hex(), alpha)
         }
         None => "image.folder-symbol { color: alpha(black, 0.45); -gtk-icon-shadow: none; }".to_string(),
     };
@@ -260,7 +261,7 @@ pub fn choose(parent: &impl IsA<gtk::Widget>, done: impl Fn(String) + 'static) {
             m.insert(i.icon_name(), k);
         }
     });
-    let search = gtk::SearchEntry::builder().placeholder_text("Search icons").hexpand(true).build();
+    let search = gtk::SearchEntry::builder().placeholder_text(t("Search icons")).hexpand(true).build();
     {
         let (filter, query) = (filter.clone(), query.clone());
         search.connect_search_changed(move |s| {

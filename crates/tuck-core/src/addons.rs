@@ -4,6 +4,7 @@
 //! is installed. To add one: a new entry here, then check [`enabled`]
 //! wherever the tool shows up in the UI.
 
+use crate::n_;
 use crate::settings::AppSettings;
 
 pub struct Addon {
@@ -27,33 +28,33 @@ pub const AUDIO_CONVERTER: &str = "audio-converter";
 pub const ALL: &[Addon] = &[
     Addon {
         id: IMAGE_CONVERTER,
-        name: "Image Converter",
-        summary: "Convert and compress images, or every image in a folder, to WebP, AVIF, JPEG XL, HEIC, JPEG, PNG, TIFF, GIF, BMP or an icon. Right-click → Convert Images…",
+        name: n_!("Image Converter"),
+        summary: n_!("Convert and compress images, or every image in a folder, to WebP, AVIF, JPEG XL, HEIC, JPEG, PNG, TIFF, GIF, BMP or an icon. Right-click → Convert Images…"),
         // (ImageMagick reads more formats; FFmpeg, there for video and audio, does too)
         needs: &[&["magick", "convert", "ffmpeg"]],
-        install_hint: "Install ImageMagick (the “imagemagick” package) or FFmpeg (“ffmpeg”).",
+        install_hint: n_!("Install ImageMagick (the “imagemagick” package) or FFmpeg (“ffmpeg”)."),
         default_on: false,
     },
     Addon {
         id: VIDEO_COMPRESSOR,
-        name: "Video Converter",
-        summary: "Convert videos to MP4, MKV, WebM, MOV, AVI, MPEG-TS, Ogg, GIF, animated WebP or animated PNG, editing codecs included, and shrink them with simple presets. Right-click → Convert Video…",
+        name: n_!("Video Converter"),
+        summary: n_!("Convert videos to MP4, MKV, WebM, MOV, AVI, MPEG-TS, Ogg, GIF, animated WebP or animated PNG, editing codecs included, and shrink them with simple presets. Right-click → Convert Video…"),
         needs: &[&["ffmpeg"]],
-        install_hint: "Install FFmpeg (the “ffmpeg” package).",
+        install_hint: n_!("Install FFmpeg (the “ffmpeg” package)."),
         default_on: false,
     },
     Addon {
         id: AUDIO_CONVERTER,
-        name: "Audio Converter",
-        summary: "Convert music to MP3, M4A (AAC or Apple Lossless), FLAC, Opus, Ogg Vorbis, WAV, AIFF, WavPack, WMA or AC-3, keeping tags and cover art. Right-click → Convert Audio…",
+        name: n_!("Audio Converter"),
+        summary: n_!("Convert music to MP3, M4A (AAC or Apple Lossless), FLAC, Opus, Ogg Vorbis, WAV, AIFF, WavPack, WMA or AC-3, keeping tags and cover art. Right-click → Convert Audio…"),
         needs: &[&["ffmpeg"]],
-        install_hint: "Install FFmpeg (the “ffmpeg” package).",
+        install_hint: n_!("Install FFmpeg (the “ffmpeg” package)."),
         default_on: false,
     },
     Addon {
         id: MODEL_VIEWER,
-        name: "3D Model Viewer",
-        summary: "Thumbnails and Quick Look for GLB, glTF, OBJ, STL, FBX and Blender models. Drag to turn the model.",
+        name: n_!("3D Model Viewer"),
+        summary: n_!("Thumbnails and Quick Look for GLB, glTF, OBJ, STL, FBX and Blender models. Drag to turn the model."),
         needs: &[],
         install_hint: "",
         default_on: false,

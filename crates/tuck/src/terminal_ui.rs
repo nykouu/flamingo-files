@@ -5,6 +5,7 @@
 //! folder comes from its OSC 7 reports where the shell sends them, and
 //! otherwise from /proc/<pid>/cwd whenever the shell is back at its prompt.
 
+use tuck_core::i18n::t;
 use std::cell::{Cell, RefCell};
 use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
@@ -38,7 +39,7 @@ pub fn shell_quote(p: &Path) -> String {
 impl TerminalPanel {
     pub fn new() -> Self {
         let term = vte4::Terminal::builder().scrollback_lines(10_000).vexpand(true).hexpand(true).build();
-        term.update_property(&[gtk::accessible::Property::Label("Terminal")]);
+        term.update_property(&[gtk::accessible::Property::Label(t("Terminal"))]);
         let root = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["terminal-panel"]).height_request(140).visible(false).build();
         let css = gtk::CssProvider::new();
         css.load_from_string("vte-terminal { padding: 6px 10px; }");

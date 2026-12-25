@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Cartridges of the consoles under the television.
 
+use crate::n_;
 use super::source::{Part, Source};
 use super::{
     RomInfo, be16, be32, bits, kib, latin, le16, nintendo_publisher, nintendo_publisher_old, regions, sjis, table, take, upto,
@@ -140,7 +141,7 @@ fn fds(s: &mut dyn Source) -> Option<RomInfo> {
     let (y, m, day) = (bcd(d[0x1F]), bcd(d[0x20]), bcd(d[0x21]));
     let year = if (58..=99).contains(&y) { y + 1925 } else { y + 1988 };
     if let Some(dt) = chrono::NaiveDate::from_ymd_opt(year as i32, m, day).filter(|_| y > 0) {
-        r.add("Manufacturing Date", dt.format("%b %-d, %Y").to_string());
+        r.add("Manufacturing Date", dt.format(&crate::format::local_format(n_!("%b %-d, %Y"), &dt)).to_string());
     }
     if &h[..4] == b"FDS\x1A" {
         r.add("Disk Sides", h[4].to_string());
@@ -336,7 +337,7 @@ fn bsx_info(h: &[u8]) -> RomInfo {
     r.add("ROM Mapping", snes_mapping(0, h[0x28]).map_or("", |m| m.0));
     let (m, d) = (h[0x26] >> 4, h[0x27] >> 3);
     if let Some(d) = chrono::NaiveDate::from_ymd_opt(1996, u32::from(m), u32::from(d)) {
-        r.add("Date", d.format("%b %-d").to_string());
+        r.add("Date", d.format(&crate::format::local_format(n_!("%b %-d"), &d)).to_string());
     }
     r.add("Program Type", match super::le32(h, 2) {
         0 => "65c816",
@@ -593,7 +594,7 @@ pub fn sega8(s: &mut dyn Source, named_gg: bool) -> Option<RomInfo> {
         rest.push(("Version", format!("{:X}.{:02X}", d[4], d[5])));
         let bcd = |b: u8| i32::from(b >> 4) * 10 + i32::from(b & 15);
         if let Some(d) = chrono::NaiveDate::from_ymd_opt(bcd(d[9]) * 100 + bcd(d[8]), bcd(d[7]) as u32, bcd(d[6]) as u32) {
-            rest.push(("Build Date", d.format("%b %-d, %Y").to_string()));
+            rest.push(("Build Date", d.format(&crate::format::local_format(n_!("%b %-d, %Y"), &d)).to_string()));
         }
         rest.push(("Description", about));
     }

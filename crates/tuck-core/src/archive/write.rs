@@ -2,6 +2,7 @@
 //! Compression ("Compress…"): ZIP, tar.gz, tar.xz, tar.zst and 7z, written
 //! to a hidden temporary file and renamed into place, never overwriting.
 
+use crate::i18n::t;
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Read, Write};
 use std::os::unix::fs::MetadataExt;
@@ -36,11 +37,11 @@ impl CompressFormat {
 
     pub fn label(self) -> &'static str {
         match self {
-            CompressFormat::Zip => "ZIP (.zip) — opens everywhere",
-            CompressFormat::TarGz => "Tar + gzip (.tar.gz) — common on Linux",
-            CompressFormat::TarXz => "Tar + xz (.tar.xz) — smallest, slower",
-            CompressFormat::TarZst => "Tar + Zstandard (.tar.zst) — fast",
-            CompressFormat::SevenZ => "7-Zip (.7z) — small, needs 7-Zip on Windows",
+            CompressFormat::Zip => t("ZIP (.zip) — opens everywhere"),
+            CompressFormat::TarGz => t("Tar + gzip (.tar.gz) — common on Linux"),
+            CompressFormat::TarXz => t("Tar + xz (.tar.xz) — smallest, slower"),
+            CompressFormat::TarZst => t("Tar + Zstandard (.tar.zst) — fast"),
+            CompressFormat::SevenZ => t("7-Zip (.7z) — small, needs 7-Zip on Windows"),
         }
     }
 
@@ -128,7 +129,7 @@ pub fn compress(
     obs: &mut dyn Observer,
     cancel: &Cancel,
 ) -> Result<PathBuf, ArchiveError> {
-    names::validate(name).map_err(|m| ArchiveError::Io(OpError::new(dest_dir, m, "Choose a different name.")))?;
+    names::validate(name).map_err(|m| ArchiveError::Io(OpError::new(dest_dir, m, t("Choose a different name."))))?;
     let mut items = Vec::new();
     for s in sources {
         let top = s.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "item".into());
@@ -151,7 +152,7 @@ pub fn compress(
             .write(true)
             .create_new(true)
             .open(&staging)
-            .map_err(|e| ArchiveError::Io(OpError::io(&e, dest_dir, "create an archive in")))?;
+            .map_err(|e| ArchiveError::Io(OpError::io(&e, dest_dir, t("create an archive in"))))?;
         let w = BufWriter::new(file);
         match format {
             CompressFormat::Zip => write_zip(w, &items, password, &mut progress, obs, cancel)?,
@@ -180,7 +181,7 @@ pub fn compress(
                 Err(e) => return Err(ArchiveError::Io(OpError::io(&e, &final_path, "create"))),
             }
         }
-        Err(ArchiveError::Io(OpError::new(dest_dir, "Couldn't find a free name.", "Choose a different name.")))
+        Err(ArchiveError::Io(OpError::new(dest_dir, t("Couldn't find a free name."), t("Choose a different name."))))
     })();
     if result.is_err() {
         let _ = fs::remove_file(&staging);
@@ -197,7 +198,7 @@ fn io_err(e: io::Error) -> ArchiveError {
     } else if e.kind() == io::ErrorKind::StorageFull {
         ArchiveError::NoSpace(e.to_string())
     } else {
-        ArchiveError::Io(OpError { path: PathBuf::new(), message: "Couldn't write the archive.".into(), hint: e.to_string() })
+        ArchiveError::Io(OpError { path: PathBuf::new(), message: t("Couldn't write the archive.").into(), hint: e.to_string() })
     }
 }
 
@@ -247,7 +248,7 @@ fn write_zip<W: Write + io::Seek>(
     use zip::write::SimpleFileOptions;
     let zerr = |e: zip::result::ZipError| match e {
         zip::result::ZipError::Io(e) => io_err(e),
-        other => ArchiveError::Io(OpError { path: PathBuf::new(), message: "Couldn't write the archive.".into(), hint: other.to_string() }),
+        other => ArchiveError::Io(OpError { path: PathBuf::new(), message: t("Couldn't write the archive.").into(), hint: other.to_string() }),
     };
     let mut z = zip::ZipWriter::new(w);
     for it in items {
@@ -294,7 +295,7 @@ fn write_7z<W: Write + io::Seek>(
     use sevenz_rust2::{ArchiveEntry, ArchiveWriter, Password};
     let serr = |e: sevenz_rust2::Error| match e {
         sevenz_rust2::Error::Io(e, _) => io_err(e),
-        other => ArchiveError::Io(OpError { path: PathBuf::new(), message: "Couldn't write the archive.".into(), hint: other.to_string() }),
+        other => ArchiveError::Io(OpError { path: PathBuf::new(), message: t("Couldn't write the archive.").into(), hint: other.to_string() }),
     };
     let mut z = ArchiveWriter::new(w).map_err(serr)?;
     if let Some(p) = password.filter(|p| !p.is_empty()) {

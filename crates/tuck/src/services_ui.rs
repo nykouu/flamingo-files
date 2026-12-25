@@ -2,6 +2,8 @@
 //! Dolphin service menus in the context menu. The menus that apply are
 //! worked out when the menu opens; picking one runs its command.
 
+use tuck_core::i18n::t;
+use tuck_core::tr;
 use std::cell::RefCell;
 
 use gtk::gio;
@@ -50,7 +52,7 @@ pub fn applicable(items: &[FileItem]) -> Vec<Entry> {
 /// Run offered action `index` on `items`, in folder `cwd`.
 pub fn run(index: u32, items: &[FileItem], cwd: Option<&std::path::Path>) -> Result<(), String> {
     let Some(action) = OFFERED.with(|o| o.borrow().get(index as usize).cloned()) else {
-        return Err("That action is no longer available.".into());
+        return Err(t("That action is no longer available.").into());
     };
     let files: Vec<std::path::PathBuf> = items.iter().filter_map(|i| i.path()).collect();
     let uris: Vec<String> = items.iter().map(|i| i.file().uri().to_string()).collect();
@@ -60,7 +62,7 @@ pub fn run(index: u32, items: &[FileItem], cwd: Option<&std::path::Path>) -> Res
         if let Some(d) = cwd {
             cmd.current_dir(d);
         }
-        let mut child = cmd.spawn().map_err(|e| format!("Couldn't run “{}”: {e}", action.name))?;
+        let mut child = cmd.spawn().map_err(|e| tr!("Couldn't run “{}”: {}", action.name, e))?;
         // Reap it when it ends, so it doesn't linger as a zombie.
         std::thread::spawn(move || {
             let _ = child.wait();

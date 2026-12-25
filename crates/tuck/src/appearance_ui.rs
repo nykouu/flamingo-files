@@ -4,6 +4,7 @@
 //! choose (theme_ui), so Flamingo Files’ theme gallery, accent colours, icon styles
 //! and theme files are not offered here.
 
+use tuck_core::i18n::t;
 use adw::prelude::*;
 use tuck_core::settings::Density;
 
@@ -33,14 +34,14 @@ pub fn focus_current(page: &adw::PreferencesPage) {
 
 pub fn page(_dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
     let s = theme_ui::settings();
-    let page = adw::PreferencesPage::builder().title("Appearance").name("appearance").icon_name("tuck-preferences-symbolic").build();
+    let page = adw::PreferencesPage::builder().title(t("Appearance")).name("appearance").icon_name("tuck-preferences-symbolic").build();
 
     // ------------------------------------------------------ readability
-    let access = adw::PreferencesGroup::builder().title("Readability").build();
+    let access = adw::PreferencesGroup::builder().title(t("Readability")).build();
     page.add(&access);
     let text = adw::SpinRow::builder()
-        .title("Text Size")
-        .subtitle("Percent of the normal size")
+        .title(t("Text Size"))
+        .subtitle(t("Percent of the normal size"))
         .adjustment(&gtk::Adjustment::new((s.text_scale * 100.0).round(), 80.0, 160.0, 10.0, 10.0, 0.0))
         .build();
     text.connect_value_notify(|r| {
@@ -49,8 +50,8 @@ pub fn page(_dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
     });
     access.add(&text);
     let density = adw::ComboRow::builder()
-        .title("Spacing")
-        .model(&gtk::StringList::new(&["Compact", "Comfortable", "Spacious"]))
+        .title(t("Spacing"))
+        .model(&gtk::StringList::new(&[t("Compact"), t("Comfortable"), t("Spacious")]))
         .selected(match s.density {
             Density::Compact => 0,
             Density::Comfortable => 1,
@@ -67,8 +68,8 @@ pub fn page(_dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
     });
     access.add(&density);
     let motion = adw::SwitchRow::builder()
-        .title("Reduce Motion")
-        .subtitle("Turn off animations, including animated GIF previews. Also off when your desktop asks for reduced motion")
+        .title(t("Reduce Motion"))
+        .subtitle(t("Turn off animations, including animated GIF previews. Also off when your desktop asks for reduced motion"))
         .active(s.reduce_motion)
         .build();
     motion.connect_active_notify(|r| {

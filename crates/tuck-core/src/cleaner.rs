@@ -7,6 +7,9 @@
 //! nothing outside a cache folder can be deleted. Browser caches are skipped
 //! while the browser is running.
 
+use crate::i18n::t;
+use crate::n_;
+use crate::tr;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -63,19 +66,19 @@ struct Known {
 }
 
 const KNOWN: &[Known] = &[
-    Known { id: "thumbnails", name: "File previews", detail: "Thumbnails of your pictures, videos and documents. They're made again when needed.", paths: &["thumbnails"], default_on: true, needs_closed: &[] },
-    Known { id: "shaders", name: "Graphics shader caches", detail: "Made again by your graphics driver; games and apps may start a little slower once.", paths: &["mesa_shader_cache", "mesa_shader_cache_db", "nvidia", "radv_builtin_shaders64"], default_on: true, needs_closed: &[] },
-    Known { id: "fontconfig", name: "Font cache", detail: "Rebuilt automatically.", paths: &["fontconfig"], default_on: true, needs_closed: &[] },
-    Known { id: "firefox", name: "Firefox cache", detail: "Stored copies of web pages and images. Your history, passwords and logins are kept.", paths: &["mozilla/firefox", "~/snap/firefox/common/.cache"], default_on: true, needs_closed: &["firefox", "firefox-bin"] },
-    Known { id: "chrome", name: "Chrome cache", detail: "Stored copies of web pages and images. Your history, passwords and logins are kept.", paths: &["google-chrome"], default_on: true, needs_closed: &["chrome"] },
-    Known { id: "chromium", name: "Chromium cache", detail: "Stored copies of web pages and images. Your history, passwords and logins are kept.", paths: &["chromium", "~/snap/chromium/common/.cache"], default_on: true, needs_closed: &["chromium", "chromium-browse"] },
-    Known { id: "brave", name: "Brave cache", detail: "Stored copies of web pages and images. Your history, passwords and logins are kept.", paths: &["BraveSoftware"], default_on: true, needs_closed: &["brave", "brave-browser"] },
-    Known { id: "edge", name: "Microsoft Edge cache", detail: "Stored copies of web pages and images. Your history, passwords and logins are kept.", paths: &["microsoft-edge"], default_on: true, needs_closed: &["msedge"] },
-    Known { id: "pip", name: "Python package downloads (pip)", detail: "Downloaded again the next time they're needed.", paths: &["pip"], default_on: true, needs_closed: &[] },
-    Known { id: "npm", name: "Node package downloads (npm)", detail: "Downloaded again the next time they're needed.", paths: &["~/.npm/_cacache"], default_on: true, needs_closed: &[] },
-    Known { id: "yarn", name: "Node package downloads (Yarn)", detail: "Downloaded again the next time they're needed.", paths: &["yarn"], default_on: true, needs_closed: &[] },
-    Known { id: "go-build", name: "Go build cache", detail: "Rebuilt by the next go build.", paths: &["go-build"], default_on: true, needs_closed: &[] },
-    Known { id: "cargo", name: "Rust crate downloads (Cargo)", detail: "Downloaded again by the next build; offline builds need them.", paths: &["~/.cargo/registry/cache"], default_on: false, needs_closed: &[] },
+    Known { id: "thumbnails", name: n_!("File previews"), detail: n_!("Thumbnails of your pictures, videos and documents. They're made again when needed."), paths: &["thumbnails"], default_on: true, needs_closed: &[] },
+    Known { id: "shaders", name: n_!("Graphics shader caches"), detail: n_!("Made again by your graphics driver; games and apps may start a little slower once."), paths: &["mesa_shader_cache", "mesa_shader_cache_db", "nvidia", "radv_builtin_shaders64"], default_on: true, needs_closed: &[] },
+    Known { id: "fontconfig", name: n_!("Font cache"), detail: n_!("Rebuilt automatically."), paths: &["fontconfig"], default_on: true, needs_closed: &[] },
+    Known { id: "firefox", name: n_!("Firefox cache"), detail: n_!("Stored copies of web pages and images. Your history, passwords and logins are kept."), paths: &["mozilla/firefox", "~/snap/firefox/common/.cache"], default_on: true, needs_closed: &["firefox", "firefox-bin"] },
+    Known { id: "chrome", name: n_!("Chrome cache"), detail: n_!("Stored copies of web pages and images. Your history, passwords and logins are kept."), paths: &["google-chrome"], default_on: true, needs_closed: &["chrome"] },
+    Known { id: "chromium", name: n_!("Chromium cache"), detail: n_!("Stored copies of web pages and images. Your history, passwords and logins are kept."), paths: &["chromium", "~/snap/chromium/common/.cache"], default_on: true, needs_closed: &["chromium", "chromium-browse"] },
+    Known { id: "brave", name: n_!("Brave cache"), detail: n_!("Stored copies of web pages and images. Your history, passwords and logins are kept."), paths: &["BraveSoftware"], default_on: true, needs_closed: &["brave", "brave-browser"] },
+    Known { id: "edge", name: n_!("Microsoft Edge cache"), detail: n_!("Stored copies of web pages and images. Your history, passwords and logins are kept."), paths: &["microsoft-edge"], default_on: true, needs_closed: &["msedge"] },
+    Known { id: "pip", name: n_!("Python package downloads (pip)"), detail: n_!("Downloaded again the next time they're needed."), paths: &["pip"], default_on: true, needs_closed: &[] },
+    Known { id: "npm", name: n_!("Node package downloads (npm)"), detail: n_!("Downloaded again the next time they're needed."), paths: &["~/.npm/_cacache"], default_on: true, needs_closed: &[] },
+    Known { id: "yarn", name: n_!("Node package downloads (Yarn)"), detail: n_!("Downloaded again the next time they're needed."), paths: &["yarn"], default_on: true, needs_closed: &[] },
+    Known { id: "go-build", name: n_!("Go build cache"), detail: n_!("Rebuilt by the next go build."), paths: &["go-build"], default_on: true, needs_closed: &[] },
+    Known { id: "cargo", name: n_!("Rust crate downloads (Cargo)"), detail: n_!("Downloaded again by the next build; offline builds need them."), paths: &["~/.cargo/registry/cache"], default_on: false, needs_closed: &[] },
 ];
 
 /// Cache folders handled above (or that must never be touched), by their
@@ -100,8 +103,8 @@ pub fn catalogue(home: &Path, cache: &Path, trash: Option<&Trash>) -> Vec<Item> 
         .iter()
         .map(|k| Item {
             id: k.id.into(),
-            name: k.name.into(),
-            detail: k.detail.into(),
+            name: t(k.name).into(),
+            detail: t(k.detail).into(),
             paths: k.paths.iter().map(|p| resolve(p, home, cache)).collect(),
             default_on: k.default_on,
             needs_closed: k.needs_closed.to_vec(),
@@ -119,8 +122,8 @@ pub fn catalogue(home: &Path, cache: &Path, trash: Option<&Trash>) -> Vec<Item> 
         for (name, path) in others {
             items.push(Item {
                 id: format!("app:{name}"),
-                name: format!("{name} cache"),
-                detail: "This app's own cache. Usually safe: the app makes it again, but it may be slower or sign you out once.".into(),
+                name: tr!("{} cache", name),
+                detail: t("This app's own cache. Usually safe: the app makes it again, but it may be slower or sign you out once.").into(),
                 paths: vec![path],
                 default_on: false,
                 needs_closed: Vec::new(),
@@ -131,8 +134,8 @@ pub fn catalogue(home: &Path, cache: &Path, trash: Option<&Trash>) -> Vec<Item> 
     if let Some(t) = trash {
         items.push(Item {
             id: "trash".into(),
-            name: "Trash".into(),
-            detail: "Files you moved to the Trash, deleted for good. This can't be undone.".into(),
+            name: crate::i18n::t("Trash").into(),
+            detail: crate::i18n::t("Files you moved to the Trash, deleted for good. This can't be undone.").into(),
             paths: vec![t.home_dir().join("files")],
             default_on: false,
             needs_closed: Vec::new(),
@@ -211,7 +214,7 @@ pub fn scan(items: Vec<Item>, proc_dir: &Path, cancel: &Cancel) -> Vec<Found> {
         if bytes == 0 && files == 0 {
             continue;
         }
-        let blocked_by = running(&item.needs_closed, proc_dir).map(|p| format!("Close {} first", pretty(&p)));
+        let blocked_by = running(&item.needs_closed, proc_dir).map(|p| tr!("Close {} first", pretty(&p)));
         out.push(Found { item, bytes, files, blocked_by });
     }
     out.sort_by_key(|f| std::cmp::Reverse(f.bytes));
@@ -245,7 +248,7 @@ fn empty_dir(dir: &Path, cancel: &Cancel, report: &mut Report) {
                 let (left, left_files) = size_of(&p);
                 report.freed += bytes.saturating_sub(left);
                 report.files += files.saturating_sub(left_files);
-                report.errors.push(format!("{}: {err}", p.display()));
+                report.errors.push(tr!("{}: {}", p.display(), err));
             }
         }
     }

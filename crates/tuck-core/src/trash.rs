@@ -9,6 +9,8 @@
 //! - A name is reserved by creating `info/NAME.trashinfo` with O_EXCL before
 //!   the item is moved into `files/NAME`, so two trashers can't collide.
 
+use crate::i18n::t;
+use crate::tr;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
@@ -55,7 +57,7 @@ impl Trash {
 
     /// Move `path` to the trash.
     pub fn trash(&self, path: &Path) -> Result<TrashedItem, OpError> {
-        let meta = fs::symlink_metadata(path).map_err(|e| OpError::io(&e, path, "move to the trash"))?;
+        let meta = fs::symlink_metadata(path).map_err(|e| OpError::io(&e, path, t("move to the trash")))?;
         let path = absolute(path);
         let (dir, topdir) = self.trash_dir_for(&path, meta.dev())?;
         let files = dir.join("files");
@@ -92,7 +94,7 @@ impl Trash {
             };
             if let Err(e) = f.write_all(body.as_bytes()).and_then(|_| f.sync_all()) {
                 let _ = fs::remove_file(&info);
-                return Err(OpError::io(&e, &path, "move to the trash"));
+                return Err(OpError::io(&e, &path, t("move to the trash")));
             }
             let target = files.join(&candidate);
             if target.symlink_metadata().is_ok() {
@@ -104,11 +106,11 @@ impl Trash {
                 Ok(()) => Ok(TrashedItem { original: path, trashed: target, info, deleted }),
                 Err(e) => {
                     let _ = fs::remove_file(&info);
-                    Err(OpError::io(&e, &path, "move to the trash"))
+                    Err(OpError::io(&e, &path, t("move to the trash")))
                 }
             };
         }
-        Err(OpError::new(&path, "Couldn't find a free name in the trash.", "Empty the trash and try again."))
+        Err(OpError::new(&path, t("Couldn't find a free name in the trash."), t("Empty the trash and try again.")))
     }
 
     /// Put a trashed item back. Never overwrites: if something now exists at
@@ -116,7 +118,7 @@ impl Trash {
     /// parent folders are recreated. Returns where it went.
     pub fn restore(&self, item: &TrashedItem) -> Result<PathBuf, OpError> {
         let parent = item.original.parent().unwrap_or(Path::new("/"));
-        fs::create_dir_all(parent).map_err(|e| OpError::io(&e, parent, "restore into"))?;
+        fs::create_dir_all(parent).map_err(|e| OpError::io(&e, parent, t("restore into")))?;
         let name = item.original.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let target = names::unique_path(parent, &name);
         match ops::rename_noreplace(&item.trashed, &target) {
@@ -197,15 +199,12 @@ impl Trash {
 
 fn no_trash_here(path: &Path, e: &io::Error) -> OpError {
     if e.kind() == io::ErrorKind::ReadOnlyFilesystem {
-        return OpError::io(e, path, "move to the trash");
+        return OpError::io(e, path, t("move to the trash"));
     }
     OpError::new(
         path,
-        format!(
-            "“{}” can't be moved to the trash on this drive.",
-            path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-        ),
-        "You can delete it permanently instead.",
+        tr!("“{}” can't be moved to the trash on this drive.", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
+        t("You can delete it permanently instead."),
     )
 }
 

@@ -8,6 +8,8 @@
 //! of GStreamer's threads) abort the whole program in PortAudio. Here there
 //! is one at a time, away from the window; a failure ends this process only.
 
+use tuck_core::i18n::t;
+use tuck_core::tr;
 use gstreamer as gst;
 use gstreamer::prelude::*;
 use gtk::glib;
@@ -28,7 +30,7 @@ pub fn run(input: &str, output: &str) -> glib::ExitCode {
 fn render(input: &str, output: &str) -> Result<(), String> {
     gst::init().map_err(|e| e.to_string())?;
     let part = format!("{output}.part");
-    let make = |name: &str| gst::ElementFactory::make(name).build().map_err(|_| format!("GStreamer has no {name}"));
+    let make = |name: &str| gst::ElementFactory::make(name).build().map_err(|_| tr!("GStreamer has no {}", name));
     let src = make("filesrc")?;
     src.set_property("location", input);
     let parse = make("midiparse")?;
@@ -47,11 +49,11 @@ fn render(input: &str, output: &str) -> Result<(), String> {
     let all = [&src, &parse, &synth, &convert, &resample, &caps, &wav, &sink];
     pipeline.add_many(all).map_err(|e| e.to_string())?;
     gst::Element::link_many(all).map_err(|e| e.to_string())?;
-    pipeline.set_state(gst::State::Playing).map_err(|_| "it couldn't be played (a SoundFont missing?)".to_string())?;
-    let bus = pipeline.bus().ok_or("no bus")?;
+    pipeline.set_state(gst::State::Playing).map_err(|_| t("it couldn't be played (a SoundFont missing?)").to_string())?;
+    let bus = pipeline.bus().ok_or(t("no bus"))?;
     // (no clock: as fast as it can; a long song in a few seconds)
     let result = loop {
-        let Some(msg) = bus.timed_pop(gst::ClockTime::from_seconds(90)) else { break Err("it took too long".into()) };
+        let Some(msg) = bus.timed_pop(gst::ClockTime::from_seconds(90)) else { break Err(t("it took too long").into()) };
         match msg.view() {
             gst::MessageView::Eos(_) => break Ok(()),
             gst::MessageView::Error(e) => break Err(e.error().to_string()),

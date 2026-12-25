@@ -4,6 +4,8 @@
 //! viewer lives in Quick Look and thumbnails. Each is there whenever the
 //! program it runs is installed; there is no switch for them.
 
+use tuck_core::i18n::{t, tn};
+use tuck_core::tr;
 use std::path::PathBuf;
 
 use adw::prelude::*;
@@ -25,13 +27,13 @@ pub fn enabled(id: &str) -> bool {
 pub fn menu_items(paths: &[PathBuf], has_dir: bool) -> Vec<(&'static str, &'static str)> {
     let mut out = Vec::new();
     if enabled(addons::IMAGE_CONVERTER) && (has_dir || paths.iter().any(|p| media::is_image(p))) {
-        out.push(("Convert Ima_ges…", "win.convert-images"));
+        out.push((t("Convert Ima_ges…"), "win.convert-images"));
     }
     if enabled(addons::VIDEO_COMPRESSOR) && (has_dir || paths.iter().any(|p| media::is_video(p))) {
-        out.push(("Convert _Video…", "win.convert-video"));
+        out.push((t("Convert _Video…"), "win.convert-video"));
     }
     if enabled(addons::AUDIO_CONVERTER) && (has_dir || paths.iter().any(|p| media::is_audio(p))) {
-        out.push(("Convert _Audio…", "win.convert-audio"));
+        out.push((t("Convert _Audio…"), "win.convert-audio"));
     }
     out
 }
@@ -55,7 +57,7 @@ fn program(w: &Window, id: &str) -> Option<&'static str> {
     match addons::programs(a) {
         Some(p) => Some(p.first().copied().unwrap_or_default()),
         None => {
-            w.toast(&format!("{} needs a program that isn't installed. {}", a.name, a.install_hint));
+            w.toast(&tr!("{} needs a program that isn't installed. {}", t(a.name), t(a.install_hint)));
             None
         }
     }
@@ -101,7 +103,7 @@ fn remember(pairs: &[(&str, String)]) {
 }
 
 fn replace_row(kind: &str) -> adw::SwitchRow {
-    let r = adw::SwitchRow::builder().title("Replace Originals").build();
+    let r = adw::SwitchRow::builder().title(t("Replace Originals")).build();
     r.set_active(last(&format!("{kind}.replace")).as_deref() == Some("on"));
     r
 }
@@ -118,10 +120,10 @@ fn convert_images(w: &Window) {
     // (FFmpeg alone writes no HEIC or ICO)
     let offered: Vec<ImageFormat> = ImageFormat::ALL.into_iter().filter(|f| prog != "ffmpeg" || f.ffmpeg()).collect();
     let formats: Vec<&str> = offered.iter().map(|f| f.label()).collect();
-    let fmt = combo("Format", &formats, 0);
+    let fmt = combo(t("Format"), &formats, 0);
     // (the video's steps: High quality, Balanced, Smallest file, Same as Original)
-    let quality = combo("Quality", &VideoQuality::ALL.iter().map(|q| q.label()).collect::<Vec<_>>(), 1);
-    let size = combo("Size", &SIDES.iter().map(|s| s.0).collect::<Vec<_>>(), 0);
+    let quality = combo(t("Quality"), &VideoQuality::ALL.iter().map(|q| q.label()).collect::<Vec<_>>(), 1);
+    let size = combo(t("Size"), &SIDES.iter().map(|s| s.0).collect::<Vec<_>>(), 0);
     let replace = replace_row("image");
     {
         let q = quality.clone();
@@ -155,7 +157,7 @@ fn convert_images(w: &Window) {
         let weak = w.downgrade();
         w.jobs().run(
             &w.parent_widget(),
-            &format!("Converting to {}", o.format.label()),
+            &tr!("Converting to {}", o.format.label()),
             move |obs, cancel| {
                 let files = media::collect(&paths, media::is_image);
                 let mut out = media::convert_images(prog, &files, &o, obs, cancel);
@@ -164,7 +166,7 @@ fn convert_images(w: &Window) {
                 }
                 out
             },
-            move |out| finished(&weak, out, "image", "Converted"),
+            move |out| finished(&weak, out, Noun::Image),
         );
     });
 }
@@ -176,10 +178,10 @@ fn convert_audio(w: &Window) {
     if program(w, addons::AUDIO_CONVERTER).is_none() {
         return;
     }
-    let fmt = combo("Format", &AudioFormat::ALL.iter().map(|f| f.label()).collect::<Vec<_>>(), 0);
-    let mut labels: Vec<String> = BITRATES.iter().map(|b| format!("{b} kbit/s")).collect();
+    let fmt = combo(t("Format"), &AudioFormat::ALL.iter().map(|f| f.label()).collect::<Vec<_>>(), 0);
+    let mut labels: Vec<String> = BITRATES.iter().map(|b| tr!("{} kbit/s", b)).collect();
     labels.push(VideoQuality::Same.label().into());
-    let rate = combo("Quality", &labels.iter().map(String::as_str).collect::<Vec<_>>(), 2);
+    let rate = combo(t("Quality"), &labels.iter().map(String::as_str).collect::<Vec<_>>(), 2);
     {
         let r = rate.clone();
         fmt.connect_selected_notify(move |f| r.set_visible(AudioFormat::ALL[f.selected() as usize].lossy()));
@@ -205,7 +207,7 @@ fn convert_audio(w: &Window) {
         let weak = w.downgrade();
         w.jobs().run(
             &w.parent_widget(),
-            &format!("Converting to {}", o.format.label()),
+            &tr!("Converting to {}", o.format.label()),
             move |obs, cancel| {
                 let files = media::collect(&paths, media::is_audio);
                 let mut out = media::convert_audio(&files, &o, obs, cancel);
@@ -214,7 +216,7 @@ fn convert_audio(w: &Window) {
                 }
                 out
             },
-            move |out| finished(&weak, out, "audio file", "Converted"),
+            move |out| finished(&weak, out, Noun::Audio),
         );
     });
 }
@@ -226,11 +228,11 @@ fn convert_video(w: &Window) {
     if program(w, addons::VIDEO_COMPRESSOR).is_none() {
         return;
     }
-    let container = combo("Container", &Container::ALL.iter().map(|c| c.label()).collect::<Vec<_>>(), 0);
-    let video = combo("Video", &[], 0);
-    let audio = combo("Audio", &[], 0);
-    let quality = combo("Quality", &VideoQuality::ALL.iter().map(|q| q.label()).collect::<Vec<_>>(), 1);
-    let size = combo("Resolution", &HEIGHTS.iter().map(|s| s.0).collect::<Vec<_>>(), 0);
+    let container = combo(t("Container"), &Container::ALL.iter().map(|c| c.label()).collect::<Vec<_>>(), 0);
+    let video = combo(t("Video"), &[], 0);
+    let audio = combo(t("Audio"), &[], 0);
+    let quality = combo(t("Quality"), &VideoQuality::ALL.iter().map(|q| q.label()).collect::<Vec<_>>(), 1);
+    let size = combo(t("Resolution"), &HEIGHTS.iter().map(|s| s.0).collect::<Vec<_>>(), 0);
     // (each container's own codecs; a codec chosen before stays when the new
     // one has it. A GIF has no codecs or quality steps, and is 480p unless a
     // size is chosen)
@@ -287,7 +289,7 @@ fn convert_video(w: &Window) {
         let weak = w.downgrade();
         w.jobs().run(
             &w.parent_widget(),
-            &format!("Converting to {}", o.label()),
+            &tr!("Converting to {}", o.label()),
             move |obs, cancel| {
                 let files = media::collect(&paths, media::is_video);
                 let mut out = media::convert_videos(&files, &o, obs, cancel);
@@ -296,28 +298,68 @@ fn convert_video(w: &Window) {
                 }
                 out
             },
-            move |out| finished(&weak, out, "video", "Converted"),
+            move |out| finished(&weak, out, Noun::Video),
         );
     });
 }
 
-fn finished(weak: &std::rc::Weak<crate::window::Inner>, out: media::Outcome, noun: &str, verb: &str) {
+/// What a conversion made, for its messages (each sentence whole, so every
+/// language can word it)
+#[derive(Clone, Copy)]
+enum Noun {
+    Image,
+    Video,
+    Audio,
+}
+
+impl Noun {
+    fn converted(self, n: usize) -> String {
+        let n = n as u64;
+        match self {
+            Noun::Image => tn("Converted 1 image", "Converted {} images", n),
+            Noun::Video => tn("Converted 1 video", "Converted {} videos", n),
+            Noun::Audio => tn("Converted 1 audio file", "Converted {} audio files", n),
+        }
+    }
+    fn none_found(self) -> &'static str {
+        match self {
+            Noun::Image => t("No images found in the selection."),
+            Noun::Video => t("No videos found in the selection."),
+            Noun::Audio => t("No audio files found in the selection."),
+        }
+    }
+    fn none_converted(self) -> &'static str {
+        match self {
+            Noun::Image => t("No images could be converted"),
+            Noun::Video => t("No videos could be converted"),
+            Noun::Audio => t("No audio files could be converted"),
+        }
+    }
+    fn some_failed(self) -> &'static str {
+        match self {
+            Noun::Image => t("Some images couldn't be converted"),
+            Noun::Video => t("Some videos couldn't be converted"),
+            Noun::Audio => t("Some audio files couldn't be converted"),
+        }
+    }
+}
+
+fn finished(weak: &std::rc::Weak<crate::window::Inner>, out: media::Outcome, noun: Noun) {
     let Some(w) = Window::from_weak(weak) else { return };
     let n = out.made.len();
     if n > 0 {
-        let what = if n == 1 { format!("1 {noun}") } else { format!("{n} {noun}s") };
         let change = if out.after < out.before {
             let pct = 100 - out.after * 100 / out.before.max(1);
-            format!(" · {} smaller ({pct}%)", format::size(out.before - out.after))
+            tr!(" · {} smaller ({}%)", format::size(out.before - out.after), pct)
         } else {
-            format!(" · {} larger", format::size(out.after - out.before))
+            tr!(" · {} larger", format::size(out.after - out.before))
         };
-        let gone = if out.replaced > 0 { " · originals in the Trash" } else { "" };
-        let text = format!("{verb} {what}{change}{gone}");
+        let gone = if out.replaced > 0 { t(" · originals in the Trash") } else { "" };
+        let text = format!("{}{}{}", noun.converted(n), change, gone);
         w.toast(&text);
         w.select_results(&out.made);
         // (and a notification, when the window was left for something else)
-        let title = if out.errors.is_empty() { "Conversion Finished" } else { "Conversion Finished With Errors" };
+        let title = if out.errors.is_empty() { t("Conversion Finished") } else { t("Conversion Finished With Errors") };
         let back = weak.clone();
         let made = out.made.clone();
         crate::notify::finished(&w.gtk_window(), title, &text, move || {
@@ -327,16 +369,16 @@ fn finished(weak: &std::rc::Weak<crate::window::Inner>, out: media::Outcome, nou
             }
         });
     } else if out.cancelled {
-        w.toast("Cancelled. Unfinished files were removed.");
+        w.toast(t("Cancelled. Unfinished files were removed."));
     } else if out.errors.is_empty() {
-        w.toast(&format!("No {noun}s found in the selection."));
+        w.toast(noun.none_found());
     } else {
         let back = weak.clone();
-        crate::notify::finished(&w.gtk_window(), "Conversion Failed", &format!("No {noun}s could be {}", verb.to_lowercase()), move || {
+        crate::notify::finished(&w.gtk_window(), t("Conversion Failed"), noun.none_converted(), move || {
             if let Some(w) = Window::from_weak(&back) {
                 w.present();
             }
         });
     }
-    crate::dialogs::show_errors(&w.parent_widget(), &format!("Some {noun}s couldn't be {}", verb.to_lowercase()), &out.errors);
+    crate::dialogs::show_errors(&w.parent_widget(), noun.some_failed(), &out.errors);
 }

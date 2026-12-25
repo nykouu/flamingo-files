@@ -3,6 +3,8 @@
 //! error with Show Log. Double-clicking an installer, right-click › Install,
 //! and Quick Look's Install button all end up here.
 
+use tuck_core::i18n::t;
+use tuck_core::tr;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -65,7 +67,7 @@ fn windows_opener(path: &Path) -> Option<gtk::gio::AppInfo> {
 /// Runs an AppImage (made runnable first), or says why it couldn't
 fn launch(w: &Window, p: &Path, name: &str) {
     if let Err(e) = crate::ops_ui::run_appimage(p) {
-        w.toast(&format!("Couldn't start {name}: {e}"));
+        w.toast(&tr!("Couldn't start {}: {}", name, e));
     }
 }
 
@@ -96,22 +98,22 @@ impl Window {
             Route::Refuse(headline, hint) => {
                 install::history_add(&install::state_dir(), "error", ty.id(), &path);
                 let d = adw::AlertDialog::new(Some(&headline), Some(&hint));
-                d.set_extra_child(Some(&rows(&[("File", name), ("Detected", ty.label().to_string()), ("System", os)])));
+                d.set_extra_child(Some(&rows(&[(t("File"), name), (t("Detected"), ty.label().to_string()), (t("System"), os)])));
                 d.add_response("ok", "_OK");
                 d.present(Some(&parent));
             }
             Route::Install(method) => {
-                let mut info = vec![("Type", ty.label().to_string()), ("System", os), ("Method", method.label().to_string())];
+                let mut info = vec![(t("Type"), ty.label().to_string()), (t("System"), os), (t("Method"), method.label().to_string())];
                 if method == Method::AppImage {
                     let dest = appimage::dest(&appimage::Dirs::user(), &path);
-                    info.push(("Destination", paths::display(&dest, &paths::home())));
+                    info.push((t("Destination"), paths::display(&dest, &paths::home())));
                 }
                 let body = if method.needs_admin() {
-                    "You'll be asked for your password to install it for everyone on this computer."
+                    t("You'll be asked for your password to install it for everyone on this computer.")
                 } else if method == Method::Flatpak {
-                    "It will be downloaded and installed by Flatpak."
+                    t("It will be downloaded and installed by Flatpak.")
                 } else {
-                    "It will be moved to your Applications folder and added to your app menu."
+                    t("It will be moved to your Applications folder and added to your app menu.")
                 };
                 let d = adw::AlertDialog::new(Some(&format!("Install “{name}”?")), Some(body));
                 d.set_extra_child(Some(&rows(&info)));
@@ -144,14 +146,14 @@ impl Window {
         let store = flamingo_store();
         let opener = windows_opener(&path);
         let body = match (&opener, store.is_some()) {
-            (Some(_), true) => "A Windows application. Open runs it as it is. Install gives it a Wine container of its own and a menu entry, with Flamingo Store.",
-            (Some(_), false) => "A Windows application. Open runs it as it is.",
-            (None, true) => "A Windows application. Install gives it a Wine container of its own and a menu entry, with Flamingo Store. To open it as it is, install Bottles or Wine.",
-            (None, false) => "A Windows application. To open it, install Bottles or Wine.",
+            (Some(_), true) => t("A Windows application. Open runs it as it is. Install gives it a Wine container of its own and a menu entry, with Flamingo Store."),
+            (Some(_), false) => t("A Windows application. Open runs it as it is."),
+            (None, true) => t("A Windows application. Install gives it a Wine container of its own and a menu entry, with Flamingo Store. To open it as it is, install Bottles or Wine."),
+            (None, false) => t("A Windows application. To open it, install Bottles or Wine."),
         };
-        let mut info = vec![("Type", FileType::Windows.label().to_string())];
+        let mut info = vec![(t("Type"), FileType::Windows.label().to_string())];
         if let Some(o) = &opener {
-            info.push(("Opens With", o.display_name().to_string()));
+            info.push((t("Opens With"), o.display_name().to_string()));
         }
         let d = adw::AlertDialog::new(Some(&format!("Open “{name}”?")), Some(body));
         d.set_extra_child(Some(&rows(&info)));
@@ -179,7 +181,7 @@ impl Window {
                 _ => None,
             };
             if let Some(Err(e)) = result {
-                w.toast(&format!("Couldn't open {name}: {}", e.message()));
+                w.toast(&tr!("Couldn't open {}: {}", name, e.message()));
             }
         });
     }
@@ -190,11 +192,11 @@ impl Window {
 
         // Progress: a pulsing bar and the installer's own output, live.
         let bar = gtk::ProgressBar::builder().pulse_step(0.08).build();
-        bar.update_property(&[gtk::accessible::Property::Label("Installing")]);
-        let status = gtk::Label::builder().label("Starting…").xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["dim-label"]).build();
+        bar.update_property(&[gtk::accessible::Property::Label(t("Installing"))]);
+        let status = gtk::Label::builder().label(t("Starting…")).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["dim-label"]).build();
         let buffer = gtk::TextBuffer::new(None);
         let view = gtk::TextView::builder().buffer(&buffer).editable(false).cursor_visible(false).monospace(true).wrap_mode(gtk::WrapMode::WordChar).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
-        view.update_property(&[gtk::accessible::Property::Label("Installer output")]);
+        view.update_property(&[gtk::accessible::Property::Label(t("Installer output"))]);
         let scroll = gtk::ScrolledWindow::builder().child(&view).min_content_height(220).vexpand(true).css_classes(["card"]).build();
         let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).margin_top(12).margin_bottom(18).margin_start(18).margin_end(18).build();
         col.append(&bar);
@@ -236,10 +238,10 @@ impl Window {
                     let _ = writeln!(log, "{l}");
                 }
                 match r {
-                    Ok(done) => Ok((format!("Find {} in your app menu.", done.name), Some(done.dest))),
+                    Ok(done) => Ok((tr!("Find {} in your app menu.", done.name), Some(done.dest))),
                     Err(e) => {
                         let _ = writeln!(log, "{} {}", e.message, e.hint);
-                        Err((format!("Install failed: {}", e.message), e.hint))
+                        Err((tr!("Install failed: {}", e.message), e.hint))
                     }
                 }
             } else {
@@ -254,7 +256,7 @@ impl Window {
         let weak = self.downgrade();
         let state = install::state_dir();
         glib::MainContext::default().spawn_local(async move {
-            let mut result = Err(("Install failed".to_string(), "The installer stopped unexpectedly.".to_string()));
+            let mut result = Err((t("Install failed").to_string(), t("The installer stopped unexpectedly.").to_string()));
             while let Ok(msg) = rx.recv().await {
                 match msg {
                     Msg::Line(l) => {
@@ -280,7 +282,7 @@ impl Window {
                 Ok((note, installed)) => {
                     install::history_add(&state, "ok", ty.id(), &path);
                     let d = adw::AlertDialog::new(Some(&format!("Installed “{name}”")), Some(if note.is_empty() { "It's ready to use from your app menu." } else { &note }));
-                    d.add_response("log", "Show _Log");
+                    d.add_response("log", t("Show _Log"));
                     // (an installed AppImage: Open starts it from where it now is)
                     if installed.is_some() {
                         d.add_response("open", "_Open");
@@ -302,7 +304,7 @@ impl Window {
                 Err((headline, hint)) => {
                     install::history_add(&state, "failed", ty.id(), &path);
                     let d = adw::AlertDialog::new(Some(&headline), Some(&format!("{hint}\n\n{name}")));
-                    d.add_responses(&[("log", "Show _Log"), ("close", "_Close")]);
+                    d.add_responses(&[("log", t("Show _Log")), ("close", "_Close")]);
                     d.set_default_response(Some("close"));
                     d.set_close_response("close");
                     if d.choose_future(Some(&parent)).await == "log" {
@@ -316,11 +318,11 @@ impl Window {
 
 /// Show an install log in a scrollable, selectable view.
 pub fn show_log(parent: &gtk::Widget, path: &Path) {
-    let text = std::fs::read_to_string(path).unwrap_or_else(|_| "The log is empty.".into());
+    let text = std::fs::read_to_string(path).unwrap_or_else(|_| t("The log is empty.").into());
     let buffer = gtk::TextBuffer::new(None);
     buffer.set_text(&text);
     let view = gtk::TextView::builder().buffer(&buffer).editable(false).monospace(true).wrap_mode(gtk::WrapMode::WordChar).top_margin(12).bottom_margin(12).left_margin(12).right_margin(12).build();
-    view.update_property(&[gtk::accessible::Property::Label("Install log")]);
+    view.update_property(&[gtk::accessible::Property::Label(t("Install log"))]);
     let tv = adw::ToolbarView::new();
     tv.add_top_bar(&adw::HeaderBar::new());
     tv.set_content(Some(&gtk::ScrolledWindow::builder().child(&view).vexpand(true).build()));

@@ -6,6 +6,7 @@
 //! after a while without questions. No window: a result opens in its app,
 //! a folder in Flamingo Files; "more results" opens Flamingo Files' search.
 
+use tuck_core::i18n::t;
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -26,8 +27,8 @@ const XML: &str = r#"<node><interface name="org.gnome.Shell.SearchProvider2">
   <method name="GetResultMetas"><arg type="as" direction="in"/><arg type="aa{sv}" direction="out"/></method>
   <method name="ActivateResult"><arg type="s" direction="in"/><arg type="as" direction="in"/><arg type="u" direction="in"/></method>
   <method name="LaunchSearch"><arg type="as" direction="in"/><arg type="u" direction="in"/></method>
-</interface></node>"#;
-/// The results asked for at once (the shell shows a few; more on "more")
+</interface></node>t("#;
+/// The results asked for at once (the shell shows a few; more on ")more")
 const LIMIT: usize = 20;
 /// Leave after this long without a question
 const IDLE: Duration = Duration::from_secs(60);
@@ -99,7 +100,7 @@ fn launch_search(text: &str) {
             Some(crate::APP_ID),
             &format!("/{}", crate::APP_ID.replace('.', "/")),
             "org.gtk.Actions",
-            "Activate",
+            t("Activate"),
             Some(&args),
             None,
             gio::DBusCallFlags::NO_AUTO_START,
@@ -178,7 +179,7 @@ pub fn run() -> glib::ExitCode {
                                 launch_search(&strings(0).join(" "));
                                 inv.return_value(None);
                             }
-                            _ => inv.return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", "Unknown method"),
+                            _ => inv.return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", t("Unknown method")),
                         }
                     })
                     .build();

@@ -6,6 +6,7 @@
 //! sorting needs is cached in `EntryMeta`, so sorting 100k items never touches
 //! GIO or allocates. The `gio::File` and icon are created lazily.
 
+use tuck_core::i18n::t;
 use std::cell::{Cell, OnceCell, Ref, RefCell};
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -394,10 +395,10 @@ fn describe_sniffed(name: &str, content_type: &str, sn: &tuck_core::listing::Sni
     }
     let lower = name.to_lowercase();
     if lower.ends_with(".obj") {
-        return "Wavefront .OBJ file".into();
+        return t("Wavefront .OBJ file").into();
     }
     if lower.ends_with(".3ds") && sn.studio_3ds {
-        return "3D Studio model".into();
+        return t("3D Studio model").into();
     }
     describe(content_type)
 }
@@ -426,10 +427,10 @@ fn describe_named(name: &str, content_type: &str, path: Option<&std::path::Path>
         return k.into();
     }
     if lower.ends_with(".obj") {
-        return "Wavefront .OBJ file".into();
+        return t("Wavefront .OBJ file").into();
     }
     if lower.ends_with(".3ds") && path.is_some_and(tuck_core::model3d::is_3d_studio) {
-        return "3D Studio model".into();
+        return t("3D Studio model").into();
     }
     describe(content_type)
 }
@@ -438,7 +439,7 @@ fn describe(content_type: &str) -> String {
     // (a Windows program, which shared-mime-info calls "DOS/Windows
     // executable": named as Flamingo names it everywhere)
     if matches!(content_type, "application/x-ms-dos-executable" | "application/x-msdownload" | "application/vnd.microsoft.portable-executable" | "application/x-dosexec") {
-        return "Windows application".into();
+        return t("Windows application").into();
     }
     DESCRIPTIONS.with(|d| {
         d.borrow_mut()
@@ -455,13 +456,13 @@ fn desktop_entry(path: &std::path::Path) -> Option<glib::KeyFile> {
     std::fs::File::open(path).ok()?.take(64 * 1024).read_to_string(&mut text).ok()?;
     let keys = glib::KeyFile::new();
     keys.load_from_data(&text, glib::KeyFileFlags::NONE).ok()?;
-    keys.has_group("Desktop Entry").then_some(keys)
+    keys.has_group(t("Desktop Entry")).then_some(keys)
 }
 
 /// A launcher's Name=, in the desktop's language where it has one
 pub fn desktop_name(path: &std::path::Path) -> Option<String> {
     let keys = desktop_entry(path)?;
-    let name = keys.locale_string("Desktop Entry", "Name", None).ok()?;
+    let name = keys.locale_string(t("Desktop Entry"), t("Name"), None).ok()?;
     let name = name.trim();
     (!name.is_empty()).then(|| name.to_string())
 }
@@ -473,7 +474,7 @@ pub fn desktop_name(path: &std::path::Path) -> Option<String> {
 /// own never showed.)
 pub fn desktop_icon(path: &std::path::Path) -> Option<gio::Icon> {
     let keys = desktop_entry(path)?;
-    let icon = keys.string("Desktop Entry", "Icon").ok()?;
+    let icon = keys.string(t("Desktop Entry"), t("Icon")).ok()?;
     let icon = icon.trim();
     if icon.is_empty() {
         return None;

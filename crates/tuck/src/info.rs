@@ -2,6 +2,8 @@
 //! Information panel: large icon, name and key facts about the selection, or
 //! about the current folder when nothing is selected.
 
+use tuck_core::i18n::t;
+use tuck_core::tr;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -77,7 +79,7 @@ impl InfoPanel {
             .css_classes(["info-name"])
             .build();
         let kind = gtk::Label::builder().css_classes(["info-kind"]).build();
-        let heading = gtk::Label::builder().label("Information").xalign(0.0).css_classes(["info-heading"]).build();
+        let heading = gtk::Label::builder().label(t("Information")).xalign(0.0).css_classes(["info-heading"]).build();
         let grid = gtk::Grid::builder().row_spacing(10).column_spacing(16).css_classes(["info-grid"]).build();
         let b = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -89,7 +91,7 @@ impl InfoPanel {
         // chosen by dragging the bar under it)
         let clamp = adw::Clamp::builder().orientation(gtk::Orientation::Vertical).build();
         preview.set_child(Some(&clamp));
-        let handle = gtk::Box::builder().visible(false).css_classes(["info-preview-handle"]).tooltip_text("Drag to resize the preview").build();
+        let handle = gtk::Box::builder().visible(false).css_classes(["info-preview-handle"]).tooltip_text(t("Drag to resize the preview")).build();
         handle.append(&gtk::Box::builder().halign(gtk::Align::Center).valign(gtk::Align::Center).hexpand(true).css_classes(["grip"]).build());
         handle.set_cursor_from_name(Some("row-resize"));
         let icon_box = crate::foldericons_ui::icon_overlay(&image, 128);
@@ -127,7 +129,7 @@ impl InfoPanel {
             .hscrollbar_policy(gtk::PolicyType::Never)
             .width_request(260)
             .build();
-        root.update_property(&[gtk::accessible::Property::Label("Information")]);
+        root.update_property(&[gtk::accessible::Property::Label(t("Information"))]);
         let panel = InfoPanel(Rc::new(Inner {
             root,
             image,
@@ -266,9 +268,9 @@ impl InfoPanel {
             _ => None,
         };
         // (a sound file's tags and format; a PDF's properties)
-        Self::show_section(&self.0.audio_box, &self.0.audio_task, one.clone().filter(|p| tuck_core::media::is_audio(p)), "Audio", tuck_core::media::audio_info);
+        Self::show_section(&self.0.audio_box, &self.0.audio_task, one.clone().filter(|p| tuck_core::media::is_audio(p)), t("Audio"), tuck_core::media::audio_info);
         Self::show_details(&self.0.details_box, &self.0.details_task, one.clone().filter(|p| tuck_core::details::is_candidate(p)));
-        Self::show_section(&self.0.doc_box, &self.0.doc_task, one.filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))), "Document", crate::pdf::info);
+        Self::show_section(&self.0.doc_box, &self.0.doc_task, one.filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))), t("Document"), crate::pdf::info);
         if let Some(p) = single {
             self.show_meta(p.clone());
             self.show_git(p);
@@ -402,9 +404,9 @@ impl InfoPanel {
             while let Some(c) = b.first_child() {
                 b.remove(&c);
             }
-            b.append(&gtk::Label::builder().label("Game").xalign(0.0).css_classes(["info-heading"]).margin_top(14).build());
+            b.append(&gtk::Label::builder().label(t("Game")).xalign(0.0).css_classes(["info-heading"]).margin_top(14).build());
             let grid = gtk::Grid::builder().row_spacing(10).column_spacing(16).css_classes(["info-grid"]).build();
-            Self::grid_row(&grid, "System", &info.system);
+            Self::grid_row(&grid, t("System"), &info.system);
             for (k, v) in &info.rows {
                 Self::grid_row(&grid, k, v);
             }
@@ -512,7 +514,7 @@ impl InfoPanel {
             while let Some(c) = b.first_child() {
                 b.remove(&c);
             }
-            b.append(&gtk::Label::builder().label("Music").xalign(0.0).css_classes(["info-heading"]).margin_top(14).build());
+            b.append(&gtk::Label::builder().label(t("Music")).xalign(0.0).css_classes(["info-heading"]).margin_top(14).build());
             let grid = gtk::Grid::builder().row_spacing(10).column_spacing(16).css_classes(["info-grid"]).build();
             for (k, v) in &info.rows {
                 Self::grid_row(&grid, k, v);
@@ -546,7 +548,7 @@ impl InfoPanel {
             while let Some(c) = b.first_child() {
                 b.remove(&c);
             }
-            let title = if info.moving { "Video" } else { "Picture" };
+            let title = if info.moving { t("Video") } else { t("Picture") };
             b.append(&gtk::Label::builder().label(title).xalign(0.0).css_classes(["info-heading"]).margin_top(14).build());
             let grid = gtk::Grid::builder().row_spacing(10).column_spacing(16).css_classes(["info-grid"]).build();
             for (k, v) in &info.rows {
@@ -576,9 +578,9 @@ impl InfoPanel {
         let m = match meta::read(&path) {
             Ok(m) => m,
             Err(e) if e.raw_os_error() == Some(libc::ENOTSUP) => {
-                self.heading("Tags");
+                self.heading(t("Tags"));
                 let l = gtk::Label::builder()
-                    .label("This drive can't store tags, ratings or comments.")
+                    .label(t("This drive can't store tags, ratings or comments."))
                     .xalign(0.0)
                     .wrap(true)
                     .css_classes(["info-key"])
@@ -595,7 +597,7 @@ impl InfoPanel {
             move |r: std::io::Result<()>| match r {
                 Ok(()) => error.set_visible(false),
                 Err(e) => {
-                    error.set_label(&format!("Couldn't save: {e}"));
+                    error.set_label(&tr!("Couldn't save: {}", e));
                     error.set_visible(true);
                 }
             }
@@ -605,12 +607,12 @@ impl InfoPanel {
         // videos only (Flamingo Files rates videos; the stars are hidden for
         // everything else)
         let is_video = gio::content_type_guess(Some(path.as_path()), None).0.starts_with("video/");
-        self.heading("Rating");
+        self.heading(t("Rating"));
         if let Some(h) = self.0.meta_box.last_child() {
             h.set_visible(is_video);
         }
         let stars = gtk::Box::builder().spacing(2).css_classes(["rating"]).build();
-        stars.update_property(&[gtk::accessible::Property::Label("Rating")]);
+        stars.update_property(&[gtk::accessible::Property::Label(t("Rating"))]);
         let rating = Rc::new(std::cell::Cell::new(m.rating));
         let buttons: Rc<RefCell<Vec<gtk::Button>>> = Rc::default();
         let paint = {
@@ -624,8 +626,8 @@ impl InfoPanel {
             }
         };
         for n in 1..=5u8 {
-            let b = gtk::Button::builder().css_classes(["flat", "star"]).tooltip_text(format!("{n} of 5")).build();
-            b.update_property(&[gtk::accessible::Property::Label(&format!("Rate {n} of 5"))]);
+            let b = gtk::Button::builder().css_classes(["flat", "star"]).tooltip_text(tr!("{} of 5", n)).build();
+            b.update_property(&[gtk::accessible::Property::Label(&tr!("Rate {} of 5", n))]);
             let (path, rating, paint, report) = (path.clone(), rating.clone(), paint.clone(), report.clone());
             b.connect_clicked(move |_| {
                 // Clicking the current rating clears it.
@@ -642,7 +644,7 @@ impl InfoPanel {
         self.0.meta_box.append(&stars);
 
         // Tags: chips with a remove button, and an entry to add more.
-        self.heading("Tags");
+        self.heading(t("Tags"));
         let chips = gtk::FlowBox::builder()
             .selection_mode(gtk::SelectionMode::None)
             .column_spacing(6)
@@ -660,8 +662,8 @@ impl InfoPanel {
                 for t in tags.borrow().iter() {
                     let chip = gtk::Box::builder().spacing(2).css_classes(["tag-chip"]).build();
                     chip.append(&gtk::Label::new(Some(t)));
-                    let x = gtk::Button::builder().icon_name("tuck-close-symbolic").css_classes(["flat", "circular"]).tooltip_text("Remove tag").build();
-                    x.update_property(&[gtk::accessible::Property::Label(&format!("Remove tag {t}"))]);
+                    let x = gtk::Button::builder().icon_name("tuck-close-symbolic").css_classes(["flat", "circular"]).tooltip_text(tuck_core::i18n::t("Remove tag")).build();
+                    x.update_property(&[gtk::accessible::Property::Label(&tr!("Remove tag {}", t))]);
                     let (t, tags, path, report, fill) = (t.clone(), tags.clone(), path.clone(), report.clone(), fill2.clone());
                     x.connect_clicked(move |_| {
                         tags.borrow_mut().retain(|x| *x != t);
@@ -681,8 +683,8 @@ impl InfoPanel {
         let refill = fill.borrow().clone().expect("fill");
         refill();
         self.0.meta_box.append(&chips);
-        let add = gtk::Entry::builder().placeholder_text("Add tags, separated by commas").build();
-        add.update_property(&[gtk::accessible::Property::Label("Add tags")]);
+        let add = gtk::Entry::builder().placeholder_text(t("Add tags, separated by commas")).build();
+        add.update_property(&[gtk::accessible::Property::Label(t("Add tags"))]);
         {
             let (tags, path, report) = (tags.clone(), path.clone(), report.clone());
             add.connect_activate(move |e| {
@@ -702,9 +704,9 @@ impl InfoPanel {
         self.0.meta_box.append(&add);
 
         // Comment: saved on Enter or when focus leaves.
-        self.heading("Comment");
-        let comment = gtk::Entry::builder().placeholder_text("Add a comment").text(&m.comment).build();
-        comment.update_property(&[gtk::accessible::Property::Label("Comment")]);
+        self.heading(t("Comment"));
+        let comment = gtk::Entry::builder().placeholder_text(t("Add a comment")).text(&m.comment).build();
+        comment.update_property(&[gtk::accessible::Property::Label(t("Comment"))]);
         let saved = Rc::new(RefCell::new(m.comment.clone()));
         let save = {
             let (path, saved, report) = (path.clone(), saved.clone(), report.clone());
@@ -735,7 +737,7 @@ impl InfoPanel {
             let Some(inner) = weak.upgrade() else { return };
             let state = st.state_of(&path);
             let text = if st.branch.is_empty() { state.label().to_string() } else { format!("{} · {}", state.label(), st.branch) };
-            InfoPanel(inner).row("Git", &text);
+            InfoPanel(inner).row(t("Git"), &text);
         });
         *self.0.git_task.borrow_mut() = Some(task);
     }
@@ -747,57 +749,57 @@ impl InfoPanel {
         crate::thumbs_ui::apply(&self.0.image, item, 256);
         crate::foldericons_ui::bind_symbol(&self.0.symbol, item, 128);
         self.0.name.set_label(&item.display_name());
-        self.0.kind.set_label(if meta.type_name.is_empty() { "Unknown" } else { &meta.type_name });
+        self.0.kind.set_label(if meta.type_name.is_empty() { t("Unknown") } else { &meta.type_name });
         crate::foldersize::drop_owner(self.0.size_owner);
         if item.is_dir() {
-            self.row("Contains", "Counting…");
+            self.row(t("Contains"), t("Counting…"));
             self.count_children(item.target());
             // (Preferences › General › Folder Sizes)
             if let Some(path) = item.path().filter(|p| crate::foldersize::wanted(p)) {
-                let label = self.row_label("Size", "Calculating…");
+                let label = self.row_label(t("Size"), t("Calculating…"));
                 let weak = label.downgrade();
                 let known = crate::foldersize::ask(self.0.size_owner, &path, move |b| {
                     if let Some(l) = weak.upgrade() {
-                        l.set_label(&format!("{} ({} bytes)", format::size(b), group_digits(b)));
+                        l.set_label(&tr!("{} ({} bytes)", format::size(b), group_digits(b)));
                     }
                 });
                 if let Some(b) = known {
-                    label.set_label(&format!("{} ({} bytes)", format::size(b), group_digits(b)));
+                    label.set_label(&tr!("{} ({} bytes)", format::size(b), group_digits(b)));
                 }
             }
         } else {
-            self.row("Size", &format!("{} ({} bytes)", format::size(meta.size), group_digits(meta.size)));
+            self.row(t("Size"), &tr!("{} ({} bytes)", format::size(meta.size), group_digits(meta.size)));
         }
-        self.row("Modified", &format::date_full(meta.modified));
+        self.row(t("Modified"), &format::date_full(meta.modified));
         if let Some(c) = item.created() {
-            self.row("Created", &format::date_full(c));
+            self.row(t("Created"), &format::date_full(c));
         }
         if let Some(t) = item.link_target() {
-            self.row("Link to", &t);
+            self.row(tuck_core::i18n::t("Link to"), &t);
         }
         if let Some(parent) = item.file().parent() {
-            self.row("Where", &crate::breadcrumb::place_text(&parent));
+            self.row(t("Where"), &crate::breadcrumb::place_text(&parent));
         }
     }
 
     fn show_many(&self, items: &[FileItem]) {
         self.0.image.set_from_gicon(&items[0].icon());
         self.0.symbol.set_visible(false);
-        self.0.name.set_label(&format!("{} items selected", items.len()));
+        self.0.name.set_label(&tr!("{} items selected", items.len()));
         let dirs = items.iter().filter(|i| i.is_dir()).count();
         let files = items.len() - dirs;
         self.0.kind.set_label(&match (dirs, files) {
-            (0, f) => format!("{f} files"),
-            (d, 0) => format!("{d} folders"),
-            (d, f) => format!("{d} folders, {f} files"),
+            (0, f) => tr!("{} files", f),
+            (d, 0) => tr!("{} folders", d),
+            (d, f) => tr!("{} folders, {} files", d, f),
         });
         let bytes: u64 = items.iter().filter(|i| !i.is_dir()).map(|i| i.meta().size).sum();
         let size = match (dirs, files) {
-            (_, 0) => "Folders: see Properties (Alt+Enter)".to_string(),
+            (_, 0) => t("Folders: see Properties (Alt+Enter)").to_string(),
             (0, _) => format::size(bytes),
-            _ => format!("{} in files, plus folders", format::size(bytes)),
+            _ => tr!("{} in files, plus folders", format::size(bytes)),
         };
-        self.row("Size", &size);
+        self.row(t("Size"), &size);
     }
 
     fn show_folder(&self, folder: &gio::File) {
@@ -818,7 +820,7 @@ impl InfoPanel {
         self.0.symbol.set_icon_name(sym.as_deref());
         self.0.symbol.set_visible(sym.is_some());
         self.0.name.set_label(&crate::pane::folder_title(folder));
-        self.0.kind.set_label("Folder");
+        self.0.kind.set_label(t("Folder"));
         let weak = Rc::downgrade(&self.0);
         let folder = folder.clone();
         let task = glib::MainContext::default().spawn_local(async move {
@@ -832,14 +834,14 @@ impl InfoPanel {
                     panel.0.image.set_from_gicon(&icon);
                 }
                 if let Some(m) = info.modification_date_time() {
-                    panel.row("Modified", &format::date_full(m.to_unix()));
+                    panel.row(t("Modified"), &format::date_full(m.to_unix()));
                 }
             }
             // (a drive's own folder is a place, as a server is: no Where)
             if let Some(parent) = folder.parent()
                 && !folder.path().is_some_and(|p| crate::breadcrumb::drive_named(&p).is_some())
             {
-                panel.row("Where", &crate::breadcrumb::place_text(&parent));
+                panel.row(t("Where"), &crate::breadcrumb::place_text(&parent));
             }
         });
         *self.0.task.borrow_mut() = Some(task);

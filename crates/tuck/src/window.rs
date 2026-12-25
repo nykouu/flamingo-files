@@ -2,6 +2,8 @@
 //! Main window: sidebar, header (navigation, breadcrumbs, view controls),
 //! tabs with optional split view, and the information panel.
 
+use tuck_core::i18n::t;
+use tuck_core::tr;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
@@ -110,7 +112,7 @@ impl Window {
             .default_height(760)
             .width_request(360)
             .height_request(360)
-            .title("Files")
+            .title(t("Files"))
             .build();
 
         // ---- sidebar column
@@ -118,7 +120,7 @@ impl Window {
         // Nautilus's sidebar header: Search on the left, "Files", the main
         // menu on the right (copies in the content's header stand in while
         // the sidebar is hidden)
-        let sidebar_title = adw::WindowTitle::new("Files", "");
+        let sidebar_title = adw::WindowTitle::new(t("Files"), "");
         let sidebar_header = adw::HeaderBar::builder()
             .show_end_title_buttons(false)
             .title_widget(&sidebar_title)
@@ -128,9 +130,9 @@ impl Window {
         sidebar_tv.set_content(Some(&sidebar.widget()));
 
         // ---- header bar
-        let back = icon_button("tuck-back-symbolic", "Back (Alt+Left)", "win.back");
-        let forward = icon_button("tuck-forward-symbolic", "Forward (Alt+Right)", "win.forward");
-        let up = icon_button("tuck-up-symbolic", "Enclosing Folder (Alt+Up)", "win.up");
+        let back = icon_button("tuck-back-symbolic", t("Back (Alt+Left)"), "win.back");
+        let forward = icon_button("tuck-forward-symbolic", t("Forward (Alt+Right)"), "win.forward");
+        let up = icon_button("tuck-up-symbolic", t("Enclosing Folder (Alt+Up)"), "win.up");
         // (no Enclosing Folder button, as in Nautilus: Alt+Up still goes up;
         // back and forward are the header bar's flat buttons)
         let nav = gtk::Box::builder().spacing(6).css_classes(["nav-buttons"]).build();
@@ -138,9 +140,9 @@ impl Window {
         nav.append(&forward);
         let sidebar_toggle = gtk::ToggleButton::builder()
             .icon_name("tuck-sidebar-symbolic")
-            .tooltip_text("Show Sidebar (F9)")
+            .tooltip_text(t("Show Sidebar (F9)"))
             .build();
-        sidebar_toggle.update_property(&[gtk::accessible::Property::Label("Show Sidebar")]);
+        sidebar_toggle.update_property(&[gtk::accessible::Property::Label(t("Show Sidebar"))]);
 
         let breadcrumb = Breadcrumb::new();
 
@@ -150,31 +152,31 @@ impl Window {
         // opens the view options (the sort order)
         let view_button = adw::SplitButton::builder()
             .icon_name("tuck-details-symbolic")
-            .tooltip_text("List View")
-            .dropdown_tooltip("View Options")
+            .tooltip_text(t("List View"))
+            .dropdown_tooltip(t("View Options"))
             .action_name("win.view-toggle")
             .popover(&view_popover())
             .valign(gtk::Align::Center)
             .build();
         let split_button = gtk::ToggleButton::builder()
             .icon_name("tuck-split-symbolic")
-            .tooltip_text("Split View (F3)")
+            .tooltip_text(t("Split View (F3)"))
             .action_name("win.split")
             .build();
-        split_button.update_property(&[gtk::accessible::Property::Label("Split View")]);
+        split_button.update_property(&[gtk::accessible::Property::Label(t("Split View"))]);
         let info_button = gtk::ToggleButton::builder()
             .icon_name("tuck-info-symbolic")
-            .tooltip_text("Information Panel (F11)")
+            .tooltip_text(t("Information Panel (F11)"))
             .build();
-        info_button.update_property(&[gtk::accessible::Property::Label("Information Panel")]);
+        info_button.update_property(&[gtk::accessible::Property::Label(t("Information Panel"))]);
         let menu_button = || {
             let m = gtk::MenuButton::builder()
                 .icon_name("tuck-menu-symbolic")
                 .menu_model(&main_menu())
-                .tooltip_text("Main Menu (F10)")
+                .tooltip_text(t("Main Menu (F10)"))
                 .primary(true)
                 .build();
-            m.update_property(&[gtk::accessible::Property::Label("Main Menu")]);
+            m.update_property(&[gtk::accessible::Property::Label(t("Main Menu"))]);
             m
         };
         let menu = menu_button();
@@ -201,7 +203,7 @@ impl Window {
             gdk::DragAction::COPY | gdk::DragAction::MOVE,
             &[gdk::FileList::static_type()],
         );
-        let new_tab = icon_button("tuck-new-tab-symbolic", "New Tab (Ctrl+T)", "win.new-tab");
+        let new_tab = icon_button("tuck-new-tab-symbolic", t("New Tab (Ctrl+T)"), "win.new-tab");
         new_tab.add_css_class("flat");
         tab_bar.set_end_action_widget(Some(&new_tab));
         let info = InfoPanel::new();
@@ -224,7 +226,7 @@ impl Window {
             .valign(gtk::Align::Fill)
             .css_classes(["sidebar-resize", "info-resize"])
             .cursor(&gdk::Cursor::from_name("col-resize", None).expect("cursor"))
-            .tooltip_text("Drag to resize, double-click to reset")
+            .tooltip_text(t("Drag to resize, double-click to reset"))
             .build();
         info_box.add_overlay(&info_handle);
         // A file picker's selection floats over the view's bottom-right
@@ -254,8 +256,8 @@ impl Window {
 
         let search = crate::searchbar::SearchBar::new();
         let search_toggle = || {
-            let b = gtk::ToggleButton::builder().icon_name("tuck-search-symbolic").tooltip_text("Search (Ctrl+F)").build();
-            b.update_property(&[gtk::accessible::Property::Label("Search")]);
+            let b = gtk::ToggleButton::builder().icon_name("tuck-search-symbolic").tooltip_text(t("Search (Ctrl+F)")).build();
+            b.update_property(&[gtk::accessible::Property::Label(t("Search"))]);
             search.revealer.bind_property("reveal-child", &b, "active").bidirectional().sync_create().build();
             b
         };
@@ -272,20 +274,20 @@ impl Window {
         content_tv.add_top_bar(&tab_bar);
         content_tv.set_content(Some(&info_split));
         // Selection mode: actions for the picked items along the bottom.
-        let select_count = gtk::Label::builder().label("Nothing selected").css_classes(["heading"]).build();
+        let select_count = gtk::Label::builder().label(t("Nothing selected")).css_classes(["heading"]).build();
         let bar = gtk::ActionBar::new();
         bar.set_center_widget(Some(&select_count));
-        bar.pack_start(&gtk::Button::builder().label("Select All").action_name("win.select-all").build());
+        bar.pack_start(&gtk::Button::builder().label(t("Select All")).action_name("win.select-all").build());
         for (icon, tip, action) in [
-            ("tuck-trash-symbolic", "Move to Trash", "win.trash"),
-            ("tuck-open-folder-symbolic", "Move To…", "win.move-to"),
-            ("tuck-documents-symbolic", "Copy To…", "win.copy-to"),
+            ("tuck-trash-symbolic", t("Move to Trash"), "win.trash"),
+            ("tuck-open-folder-symbolic", t("Move To…"), "win.move-to"),
+            ("tuck-documents-symbolic", t("Copy To…"), "win.copy-to"),
         ] {
             let b = gtk::Button::builder().icon_name(icon).tooltip_text(tip).action_name(action).build();
             b.update_property(&[gtk::accessible::Property::Label(tip)]);
             bar.pack_end(&b);
         }
-        let done = gtk::Button::builder().label("Done").css_classes(["suggested-action"]).action_name("win.selection-mode").build();
+        let done = gtk::Button::builder().label(t("Done")).css_classes(["suggested-action"]).action_name("win.selection-mode").build();
         bar.pack_end(&done);
         let select_bar = gtk::Revealer::builder().child(&bar).transition_type(gtk::RevealerTransitionType::SlideUp).build();
         content_tv.add_bottom_bar(&select_bar);
@@ -306,7 +308,7 @@ impl Window {
             .valign(gtk::Align::Fill)
             .css_classes(["sidebar-resize"])
             .cursor(&gdk::Cursor::from_name("col-resize", None).expect("cursor"))
-            .tooltip_text("Drag to resize, double-click to reset")
+            .tooltip_text(t("Drag to resize, double-click to reset"))
             .build();
         sidebar_box.add_overlay(&resize_handle);
         let outer = adw::OverlaySplitView::builder()
@@ -847,7 +849,7 @@ impl Window {
                 match res {
                     Err(e) if !e.matches(gio::IOErrorEnum::AlreadyMounted) => {
                         if !e.matches(gio::IOErrorEnum::FailedHandled) {
-                            w.toast(&format!("Unable to access location: {}", e.message()));
+                            w.toast(&tr!("Unable to access location: {}", e.message()));
                         }
                     }
                     _ => {
@@ -1025,11 +1027,11 @@ impl Window {
                 shown += items.len();
                 let status = match done {
                     Some((total, micros, true)) => {
-                        let more = if total > shown { format!(" (showing best {shown})") } else { String::new() };
-                        format!("{} result{}{more} · {:.1} ms", total, if total == 1 { "" } else { "s" }, micros as f64 / 1000.0)
+                        let more = if total > shown { tr!(" (showing best {})", shown) } else { String::new() };
+                        format!("{}{}{}", tuck_core::i18n::tn("1 result", "{} results", total as u64), more, tr!(" · {} ms", format!("{:.1}", micros as f64 / 1000.0)))
                     }
-                    Some((_, micros, false)) => format!("{shown} result{} · searched live in {:.1} s", if shown == 1 { "" } else { "s" }, micros as f64 / 1e6),
-                    None => format!("Searching… {shown} found"),
+                    Some((_, micros, false)) => format!("{}{}", tuck_core::i18n::tn("1 result", "{} results", shown as u64), tr!(" · searched live in {} s", format!("{:.1}", micros as f64 / 1e6))),
+                    None => tr!("Searching… {} found", shown),
                 };
                 if first {
                     pane_weak.show_results(items, &status);
@@ -1038,10 +1040,10 @@ impl Window {
                     pane_weak.append_results(items, &status);
                 }
                 let bar_status = match (done.is_some(), use_index, state) {
-                    (_, true, _) => format!("· Index: {entries} items"),
+                    (_, true, _) => tr!("· Index: {} items", entries),
                     (false, false, _) => String::new(),
-                    (true, false, State::Ready) => "· searched directly (not in the index)".into(),
-                    (true, false, _) => "· index is being built".into(),
+                    (true, false, State::Ready) => t("· searched directly (not in the index)").into(),
+                    (true, false, _) => t("· index is being built").into(),
                 };
                 w.0.search.set_status(&bar_status);
                 if let Some(s) = pane_weak.search_summary() {
@@ -1286,7 +1288,7 @@ impl Window {
             PaneEvent::Drop { files, target, action } => self.handle_drop(files, target, action),
             PaneEvent::DropImage { bytes, ext, target } => match target.path() {
                 Some(dest) => self.drop_image(bytes, ext, dest),
-                None => self.toast("Items can't be dropped here."),
+                None => self.toast(t("Items can't be dropped here.")),
             },
         }
     }
@@ -1329,9 +1331,9 @@ impl Window {
         self.0.select_bar.set_reveal_child(p.selection_mode());
         let n = p.selected_items().len();
         self.0.select_count.set_label(&match n {
-            0 => "Click items to select them".to_string(),
-            1 => "1 item selected".to_string(),
-            n => format!("{n} items selected"),
+            0 => t("Click items to select them").to_string(),
+            1 => t("1 item selected").to_string(),
+            n => tr!("{} items selected", n),
         });
     }
 
@@ -1356,10 +1358,10 @@ impl Window {
         set("view-mode", v.mode.id().to_variant());
         set("sort", sort_target(&v.sort).to_variant());
         let (icon, tip) = match next_mode(v.mode) {
-            ViewMode::Icons => ("tuck-grid-symbolic", "Grid View"),
-            ViewMode::Compact => ("tuck-compact-symbolic", "Compact View"),
-            ViewMode::Details => ("tuck-details-symbolic", "List View"),
-            ViewMode::Columns => ("tuck-columns-symbolic", "Column View"),
+            ViewMode::Icons => ("tuck-grid-symbolic", t("Grid View")),
+            ViewMode::Compact => ("tuck-compact-symbolic", t("Compact View")),
+            ViewMode::Details => ("tuck-details-symbolic", t("List View")),
+            ViewMode::Columns => ("tuck-columns-symbolic", t("Column View")),
         };
         self.0.view_button.set_icon_name(icon);
         self.0.view_button.set_tooltip_text(Some(tip));
@@ -1494,7 +1496,7 @@ impl Window {
                 eprintln!("[keys] quick-look: selected item = {:?}", first.as_ref().map(|i| i.name()));
             }
             if first.is_none() && !w.quick_look().is_visible() {
-                w.toast("Select an item to preview it with Quick Look.");
+                w.toast(t("Select an item to preview it with Quick Look."));
                 return;
             }
             w.quick_look().toggle(first);
@@ -1693,9 +1695,9 @@ impl Window {
                     let Some(w) = Window::from_weak(&weak) else { return };
                     let ok = crate::dialogs::confirm(
                         &win.clone().upcast(),
-                        "Stop File Operations?",
-                        "Some operations are still running. Closing the window cancels them; anything half-finished is cleaned up.",
-                        "_Stop and Close",
+                        t("Stop File Operations?"),
+                        t("Some operations are still running. Closing the window cancels them; anything half-finished is cleaned up."),
+                        t("_Stop and Close"),
                     )
                     .await;
                     if ok {
@@ -1775,16 +1777,16 @@ impl Window {
 
     fn show_about(&self) {
         let about = adw::AboutDialog::builder()
-            .application_name("Flamingo Files")
+            .application_name(t("Flamingo Files"))
             .application_icon(crate::APP_ID)
             .version(env!("CARGO_PKG_VERSION"))
             .developer_name("nykouu")
             .license_type(gtk::License::Gpl30)
-            .comments("The file manager of the Flamingo desktop.")
+            .comments(t("The file manager of the Flamingo desktop."))
             .website("https://github.com/nykouu/flamingo-files")
             .build();
-        about.add_credit_section(Some("Based on"), &["Tuck by anuzdhk https://github.com/anuzdhk/tuck-filemanager"]);
-        about.add_credit_section(Some("Includes"), &["Teku by anuzdhk (GPL-3.0-or-later)"]);
+        about.add_credit_section(Some(t("Based on")), &[t("Tuck by anuzdhk https://github.com/anuzdhk/tuck-filemanager")]);
+        about.add_credit_section(Some(t("Includes")), &[t("Teku by anuzdhk (GPL-3.0-or-later)")]);
         about.present(Some(&self.0.window));
     }
 }
@@ -1804,28 +1806,28 @@ fn network_address_bar() -> (gtk::Box, gtk::Entry, gtk::Button) {
         .input_hints(gtk::InputHints::NO_SPELLCHECK | gtk::InputHints::NO_EMOJI)
         .width_chars(10)
         .max_width_chars(88)
-        .placeholder_text("Server address")
+        .placeholder_text(t("Server address"))
         .build();
-    entry.update_property(&[gtk::accessible::Property::Label("Server address")]);
+    entry.update_property(&[gtk::accessible::Property::Label(t("Server address"))]);
     let connect = gtk::Button::builder().label("Con_nect").use_underline(true).can_shrink(true).sensitive(false).valign(gtk::Align::Center).build();
     // the help: the address's form and the protocols GIO has
     let help = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).margin_start(12).margin_end(12).margin_top(12).margin_bottom(12).build();
-    help.append(&gtk::Label::builder().label("Server Addresses").hexpand(true).css_classes(["title-4"]).build());
-    for t in ["Server addresses are made up of a protocol prefix and an address. Examples:", "smb://gnome.org, ssh://192.168.0.1, ftp://[2001:db8::1]"] {
+    help.append(&gtk::Label::builder().label(t("Server Addresses")).hexpand(true).css_classes(["title-4"]).build());
+    for t in [t("Server addresses are made up of a protocol prefix and an address. Examples:"), "smb://gnome.org, ssh://192.168.0.1, ftp://[2001:db8::1]"] {
         help.append(&gtk::Label::builder().label(t).hexpand(true).wrap(true).width_chars(40).max_width_chars(40).xalign(0.0).build());
     }
     let grid = gtk::Grid::builder().margin_top(12).hexpand(true).row_spacing(6).column_spacing(12).build();
-    grid.attach(&gtk::Label::builder().label("Available Protocols").hexpand(true).xalign(0.0).css_classes(["heading"]).build(), 0, 0, 1, 1);
-    grid.attach(&gtk::Label::builder().label("Prefix").xalign(0.0).css_classes(["heading"]).build(), 1, 0, 1, 1);
+    grid.attach(&gtk::Label::builder().label(t("Available Protocols")).hexpand(true).xalign(0.0).css_classes(["heading"]).build(), 0, 0, 1, 1);
+    grid.attach(&gtk::Label::builder().label(t("Prefix")).xalign(0.0).css_classes(["heading"]).build(), 1, 0, 1, 1);
     let schemes: Vec<String> = gio::Vfs::default().supported_uri_schemes().iter().map(|s| s.to_string()).collect();
     let mut row = 1;
     for (scheme, name, prefix) in [
         ("afp", "AppleTalk", "afp://"),
-        ("ftp", "File Transfer Protocol", "ftp:// or ftps://"),
-        ("nfs", "Network File System", "nfs://"),
-        ("smb", "Samba", "smb://"),
-        ("ssh", "SSH File Transfer Protocol", "sftp:// or ssh://"),
-        ("dav", "WebDAV", "dav:// or davs://"),
+        ("ftp", t("File Transfer Protocol"), t("ftp:// or ftps://")),
+        ("nfs", t("Network File System"), "nfs://"),
+        ("smb", t("Samba"), "smb://"),
+        ("ssh", t("SSH File Transfer Protocol"), t("sftp:// or ssh://")),
+        ("dav", "WebDAV", t("dav:// or davs://")),
     ] {
         if schemes.iter().any(|s| s == scheme) {
             grid.attach(&gtk::Label::builder().label(name).halign(gtk::Align::Start).build(), 0, row, 1, 1);
@@ -1837,12 +1839,12 @@ fn network_address_bar() -> (gtk::Box, gtk::Entry, gtk::Button) {
     help.append(&grid);
     let popover = gtk::Popover::builder().position(gtk::PositionType::Top).child(&help).build();
     let info = gtk::MenuButton::builder()
-        .tooltip_text("Server Address Information")
+        .tooltip_text(t("Server Address Information"))
         .popover(&popover)
         .icon_name("tuck-info-symbolic")
         .css_classes(["flat", "circular"])
         .build();
-    info.update_property(&[gtk::accessible::Property::Label("Server Address Information")]);
+    info.update_property(&[gtk::accessible::Property::Label(t("Server Address Information"))]);
     let inner = gtk::Box::builder().spacing(6).build();
     inner.append(&entry);
     inner.append(&connect);
@@ -1880,23 +1882,23 @@ fn view_menu() -> gio::Menu {
         item.set_attribute_value("custom", Some(&id.to_variant()));
         zoom.append_item(&item);
     }
-    let section = gio::MenuItem::new_section(Some("Icon Size"), &zoom);
+    let section = gio::MenuItem::new_section(Some(t("Icon Size")), &zoom);
     section.set_attribute_value("display-hint", Some(&"inline-buttons".to_variant()));
     menu.append_item(&section);
     let sort = gio::Menu::new();
     for (label, target) in [
         ("_A-Z", "name:false"),
         ("_Z-A", "name:true"),
-        ("Last _Modified", "modified:true"),
-        ("_First Modified", "modified:false"),
+        (t("Last _Modified"), "modified:true"),
+        (t("_First Modified"), "modified:false"),
         ("_Size", "size:true"),
         ("_Type", "type:false"),
     ] {
         sort.append(Some(label), Some(&format!("win.sort::{target}")));
     }
-    menu.append_section(Some("Sort"), &sort);
+    menu.append_section(Some(t("Sort")), &sort);
     let hidden = gio::Menu::new();
-    hidden.append(Some("Show _Hidden Files"), Some("win.show-hidden"));
+    hidden.append(Some(t("Show _Hidden Files")), Some("win.show-hidden"));
     menu.append_section(None, &hidden);
     menu
 }
@@ -1904,7 +1906,7 @@ fn view_menu() -> gio::Menu {
 /// The view menu's popover, with its zoom buttons.
 fn view_popover() -> gtk::PopoverMenu {
     let pop = gtk::PopoverMenu::from_model(Some(&view_menu()));
-    for (id, icon, tip, action) in [("zoom-out", "zoom-out-symbolic", "Zoom Out", "win.zoom-out"), ("zoom-in", "zoom-in-symbolic", "Zoom In", "win.zoom-in")] {
+    for (id, icon, tip, action) in [("zoom-out", "zoom-out-symbolic", t("Zoom Out"), "win.zoom-out"), ("zoom-in", "zoom-in-symbolic", t("Zoom In"), "win.zoom-in")] {
         let b = gtk::Button::builder().icon_name(icon).tooltip_text(tip).action_name(action).css_classes(["flat"]).build();
         b.update_property(&[gtk::accessible::Property::Label(tip)]);
         pop.add_child(&b, id);
@@ -1915,32 +1917,32 @@ fn view_popover() -> gtk::PopoverMenu {
 fn main_menu() -> gio::Menu {
     let menu = gio::Menu::new();
     let s1 = gio::Menu::new();
-    s1.append(Some("New Window"), Some("app.new-window"));
-    s1.append(Some("New Tab"), Some("win.new-tab"));
-    s1.append(Some("Reopen Closed Tab"), Some("win.reopen-tab"));
+    s1.append(Some(t("New Window")), Some("app.new-window"));
+    s1.append(Some(t("New Tab")), Some("win.new-tab"));
+    s1.append(Some(t("Reopen Closed Tab")), Some("win.reopen-tab"));
     menu.append_section(None, &s1);
     let s2 = gio::Menu::new();
-    s2.append(Some("Selection Mode"), Some("win.selection-mode"));
-    s2.append(Some("Filter Items…"), Some("win.filter"));
-    s2.append(Some("Select All"), Some("win.select-all"));
-    s2.append(Some("Invert Selection"), Some("win.invert-selection"));
+    s2.append(Some(t("Selection Mode")), Some("win.selection-mode"));
+    s2.append(Some(t("Filter Items…")), Some("win.filter"));
+    s2.append(Some(t("Select All")), Some("win.select-all"));
+    s2.append(Some(t("Invert Selection")), Some("win.invert-selection"));
     menu.append_section(None, &s2);
     let s3 = gio::Menu::new();
     // (zoom and hidden files are in the view menu, as Nautilus's)
     menu.append_section(None, &s3);
     let places = gio::Menu::new();
-    places.append(Some("Add to Bookmarks"), Some("win.add-to-places"));
-    places.append(Some("Connect to Server…"), Some("win.connect-server"));
-    places.append(Some("Cleaner…"), Some("win.cleaner"));
+    places.append(Some(t("Add to Bookmarks")), Some("win.add-to-places"));
+    places.append(Some(t("Connect to Server…")), Some("win.connect-server"));
+    places.append(Some(t("Cleaner…")), Some("win.cleaner"));
     menu.append_section(None, &places);
     let panels = gio::Menu::new();
-    panels.append(Some("Folders Panel"), Some("win.toggle-folders"));
-    panels.append(Some("Terminal Panel"), Some("win.toggle-terminal"));
+    panels.append(Some(t("Folders Panel")), Some("win.toggle-folders"));
+    panels.append(Some(t("Terminal Panel")), Some("win.toggle-terminal"));
     menu.append_section(None, &panels);
     let s4 = gio::Menu::new();
     s4.append(Some("_Preferences"), Some("app.preferences"));
-    s4.append(Some("Keyboard Shortcuts"), Some("app.shortcuts"));
-    s4.append(Some("About Flamingo Files"), Some("win.about"));
+    s4.append(Some(t("Keyboard Shortcuts")), Some("app.shortcuts"));
+    s4.append(Some(t("About Flamingo Files")), Some("win.about"));
     menu.append_section(None, &s4);
     menu
 }

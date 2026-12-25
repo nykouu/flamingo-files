@@ -8,6 +8,8 @@
 //! closes. Kinds that can't be written (RAR, single compressed files)
 //! open read-only: a change there is kept only in the working folder.
 
+use tuck_core::i18n::t;
+use tuck_core::tr;
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -47,7 +49,7 @@ fn root_for(archive: &Path) -> PathBuf {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     archive.hash(&mut h);
-    let name = archive.file_name().map(|n| n.to_os_string()).unwrap_or_else(|| "Archive".into());
+    let name = archive.file_name().map(|n| n.to_os_string()).unwrap_or_else(|| t("Archive").into());
     work_dir().join(format!("{:016x}", h.finish())).join(name)
 }
 
@@ -95,7 +97,7 @@ pub fn open(w: &Window, archive: PathBuf, password: Option<String>) {
     let (a, r, pw) = (archive.clone(), root.clone(), password.clone());
     w.jobs().run(
         &w.parent_widget(),
-        &format!("Opening “{name}”"),
+        &tr!("Opening “{}”", name),
         move |obs, cancel| folder::unpack(&a, &r, pw.as_deref(), Limits::default(), obs, cancel),
         move |result| {
             let Some(w) = Window::from_weak(&weak) else { return };
@@ -133,7 +135,7 @@ pub fn open(w: &Window, archive: PathBuf, password: Option<String>) {
                 Err(ArchiveError::Cancelled) => {}
                 Err(e) => {
                     let err = OpError { path: archive.clone(), message: e.message(&name), hint: e.hint() };
-                    crate::dialogs::show_errors(&w.parent_widget(), "Couldn't Open", &[err]);
+                    crate::dialogs::show_errors(&w.parent_widget(), t("Couldn't Open"), &[err]);
                 }
             }
         },
@@ -169,7 +171,7 @@ fn save(a: &Rc<Opened>, stamp: u64) {
     let Some(w) = Window::any() else { return };
     let Some(format) = a.writer else {
         if !a.warned.replace(true) {
-            w.toast(&format!("Changes can't be saved into “{name}”: this kind of archive opens read-only. Extract it to change it."));
+            w.toast(&tr!("Changes can't be saved into “{}”: this kind of archive opens read-only. Extract it to change it.", name));
         }
         a.saved.set(stamp);
         return;
@@ -179,7 +181,7 @@ fn save(a: &Rc<Opened>, stamp: u64) {
     let a = a.clone();
     w.jobs().run(
         &w.parent_widget(),
-        &format!("Saving “{name}”"),
+        &tr!("Saving “{}”", name),
         move |obs, cancel| folder::repack(&root, &archive, format, pw.as_deref(), obs, cancel),
         move |result| {
             a.saving.set(false);
@@ -191,7 +193,7 @@ fn save(a: &Rc<Opened>, stamp: u64) {
                     a.saved.set(stamp);
                     if let Some(w) = Window::any() {
                         let err = OpError { path: a.archive.clone(), message: e.message(&name), hint: e.hint() };
-                        crate::dialogs::show_errors(&w.parent_widget(), "Couldn't Save the Archive", &[err]);
+                        crate::dialogs::show_errors(&w.parent_widget(), t("Couldn't Save the Archive"), &[err]);
                     }
                 }
             }

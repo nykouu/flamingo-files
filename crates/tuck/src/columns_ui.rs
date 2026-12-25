@@ -6,6 +6,8 @@
 //! folder with GTK's monitored DirectoryList through the pane's sorter and
 //! filter, so they stay live too.
 
+use tuck_core::i18n::t;
+use tuck_core::tr;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -72,7 +74,7 @@ impl Columns {
             .hexpand(true)
             .vexpand(true)
             .build();
-        root.update_property(&[gtk::accessible::Property::Label("Columns")]);
+        root.update_property(&[gtk::accessible::Property::Label(t("Columns"))]);
         let c = Columns(Rc::new(Inner { root, strip, cols: RefCell::default(), preview: RefCell::default(), active: Cell::new(0), attached: Cell::new(false), hooks, icon_px: Cell::new(20) }));
         c.push(None, first);
         c
@@ -143,8 +145,8 @@ impl Columns {
         });
         let view = gtk::ListView::builder().model(&sel).factory(&factory).css_classes(["navigation-sidebar", "column-list"]).build();
         view.update_property(&[gtk::accessible::Property::Label(&match &dir {
-            Some(d) => format!("{} column", crate::pane::folder_title(d)),
-            None => "First column".into(),
+            Some(d) => tr!("{} column", crate::pane::folder_title(d)),
+            None => t("First column").into(),
         })]);
         (self.0.hooks.setup_list)(view.upcast_ref(), dir.clone());
         let scroll = gtk::ScrolledWindow::builder().child(&view).width_request(WIDTH).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
@@ -310,9 +312,9 @@ impl Columns {
         b.append(&image);
         b.append(&gtk::Label::builder().label(item.display_name()).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).css_classes(["title-4"]).build());
         let meta = item.meta().clone();
-        let kind = if meta.type_name.is_empty() { "Document".to_string() } else { meta.type_name.clone() };
-        b.append(&gtk::Label::builder().label(format!("{kind} · {}", format::size(meta.size))).css_classes(["dim-label"]).build());
-        b.append(&gtk::Label::builder().label(format!("Modified {}", format::date_full(meta.modified))).wrap(true).justify(gtk::Justification::Center).css_classes(["dim-label", "caption"]).build());
+        let kind = if meta.type_name.is_empty() { t("Document").to_string() } else { meta.type_name.clone() };
+        b.append(&gtk::Label::builder().label(tr!("{} · {}", kind, format::size(meta.size))).css_classes(["dim-label"]).build());
+        b.append(&gtk::Label::builder().label(tr!("Modified {}", format::date_full(meta.modified))).wrap(true).justify(gtk::Justification::Center).css_classes(["dim-label", "caption"]).build());
         b.set_hexpand(true);
         let rev = slide_in(&b, true);
         self.0.strip.append(&rev);

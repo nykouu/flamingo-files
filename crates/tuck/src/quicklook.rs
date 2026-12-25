@@ -6,6 +6,8 @@
 //! anything heavy (decoding, rendering, reading) happens on a worker thread
 //! and is dropped if the user has already moved on.
 
+use tuck_core::i18n::t;
+use tuck_core::tr;
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -68,12 +70,12 @@ fn background<T: Send + 'static>(ql: &QuickLook, work: impl FnOnce() -> T + Send
 
 impl QuickLook {
     pub fn new(parent: &impl IsA<gtk::Window>) -> Self {
-        let title = adw::WindowTitle::new("Quick Look", "");
-        let open_btn = gtk::Button::builder().label("Open").css_classes(["suggested-action"]).build();
-        let open_with_btn = gtk::Button::builder().icon_name("tuck-more-symbolic").tooltip_text("Open With…").build();
-        open_with_btn.update_property(&[gtk::accessible::Property::Label("Open With…")]);
-        let extract_btn = gtk::Button::builder().label("Extract").visible(false).build();
-        let install_btn = gtk::Button::builder().label("Install…").visible(false).css_classes(["suggested-action"]).build();
+        let title = adw::WindowTitle::new(t("Quick Look"), "");
+        let open_btn = gtk::Button::builder().label(t("Open")).css_classes(["suggested-action"]).build();
+        let open_with_btn = gtk::Button::builder().icon_name("tuck-more-symbolic").tooltip_text(t("Open With…")).build();
+        open_with_btn.update_property(&[gtk::accessible::Property::Label(t("Open With…"))]);
+        let extract_btn = gtk::Button::builder().label(t("Extract")).visible(false).build();
+        let install_btn = gtk::Button::builder().label(t("Install…")).visible(false).css_classes(["suggested-action"]).build();
         let open_box = gtk::Box::builder().css_classes(["linked"]).build();
         open_box.append(&open_btn);
         open_box.append(&open_with_btn);
@@ -92,7 +94,7 @@ impl QuickLook {
             .width_request(360)
             .height_request(300)
             .hide_on_close(true)
-            .title("Quick Look")
+            .title(t("Quick Look"))
             .content(&tv)
             .build();
         // Add, don't replace: the window's default `background` class is
@@ -272,24 +274,24 @@ impl QuickLook {
         let subtitle = if item.is_dir() {
             meta.type_name.clone()
         } else {
-            format!("{} · {}", if meta.type_name.is_empty() { "File" } else { &meta.type_name }, format::size(meta.size))
+            format!("{} · {}", if meta.type_name.is_empty() { t("File") } else { &meta.type_name }, format::size(meta.size))
         };
         self.0.title.set_title(&meta.name);
         self.0.title.set_subtitle(&subtitle);
-        self.0.win.set_title(Some(&format!("{} — Quick Look", meta.name)));
+        self.0.win.set_title(Some(&tr!("{} — Quick Look", meta.name)));
         let app = (!item.is_dir())
             .then(|| gio::AppInfo::default_for_type(&item.content_type(), false))
             .flatten()
             .map(|a| a.display_name().to_string());
         // (a font opens in Files' own preview)
         self.0.open_btn.set_label(&match app.filter(|_| kind != Kind::Font) {
-            Some(a) => format!("Open with {a}"),
-            None => "Open".into(),
+            Some(a) => tr!("Open with {}", a),
+            None => t("Open").into(),
         });
         self.0.open_with_btn.set_visible(!item.is_dir());
         self.0.extract_btn.set_visible(kind == Kind::Archive);
         let installable = (kind == Kind::Package && path.as_ref().is_some_and(|p| tuck_core::install::is_installable(p))) || kind == Kind::Font;
-        self.0.install_btn.set_label(if kind == Kind::Font { "Install" } else { "Install…" });
+        self.0.install_btn.set_label(if kind == Kind::Font { t("Install") } else { t("Install…") });
         self.0.install_btn.set_visible(installable);
 
         // Show something immediately; replace it when the real preview is ready.
@@ -306,7 +308,7 @@ impl QuickLook {
             Kind::Audio => self.media(item, false),
             Kind::Rendered => self.rendered(item, path),
             Kind::Pdf => self.pdf(path, item),
-            Kind::Comic => self.pages(crate::pages::comic(path), "Page", item),
+            Kind::Comic => self.pages(crate::pages::comic(path), t("Page"), item),
             Kind::Book => self.book(path, item),
             Kind::Text => self.text(path, item),
             Kind::Markdown => self.markdown(path),
@@ -376,7 +378,7 @@ impl QuickLook {
                     if let Some(i) = ql.current() {
                         let page = placeholder(&i, true);
                         if let Some(b) = page.downcast_ref::<gtk::Box>() {
-                            b.append(&note("This image couldn't be decoded. It may be damaged, or in a format this system can't read."));
+                            b.append(&note(t("This image couldn't be decoded. It may be damaged, or in a format this system can't read.")));
                         }
                         ql.0.content.set_child(Some(&page));
                     }
@@ -439,9 +441,9 @@ impl QuickLook {
                     if let Some(b) = page.downcast_ref::<gtk::Box>() {
                         let midi = it.path().is_some_and(|p| tuck_core::vgm::is_midi(&p));
                         b.append(&note(if midi {
-                            "This can't be played here. MIDI needs a SoundFont: installing one (soundfont-fluid, or fluid-soundfont-gm) and GStreamer's “bad” plugins usually fixes it."
+                            t("This can't be played here. MIDI needs a SoundFont: installing one (soundfont-fluid, or fluid-soundfont-gm) and GStreamer's “bad” plugins usually fixes it.")
                         } else {
-                            "This music couldn't be played."
+                            t("This music couldn't be played.")
                         }));
                     }
                     ql.0.content.set_child(Some(&page));
@@ -486,11 +488,11 @@ impl QuickLook {
                 // (MIDI: GStreamer's synthesizer has no SoundFont to play it with)
                 let midi = matches!(it.content_type().as_str(), "audio/midi" | "audio/x-midi");
                 b.append(&note(if midi {
-                    "This can't be played here. MIDI needs a SoundFont: installing one (soundfont-fluid, or fluid-soundfont-gm) and GStreamer's “bad” plugins usually fixes it."
+                    t("This can't be played here. MIDI needs a SoundFont: installing one (soundfont-fluid, or fluid-soundfont-gm) and GStreamer's “bad” plugins usually fixes it.")
                 } else if game {
-                    "This can't be played here. Installing GStreamer's “bad” plugins (gst-plugins-bad, or gstreamer1.0-plugins-bad), which play SNES, NES and other game music, usually fixes it."
+                    t("This can't be played here. Installing GStreamer's “bad” plugins (gst-plugins-bad, or gstreamer1.0-plugins-bad), which play SNES, NES and other game music, usually fixes it.")
                 } else {
-                    "This can't be played here. Installing the GStreamer plugins for this format (for example gstreamer1.0-libav) usually fixes it."
+                    t("This can't be played here. Installing the GStreamer plugins for this format (for example gstreamer1.0-libav) usually fixes it.")
                 }));
             }
             ql.0.content.set_child(Some(&page));
@@ -502,7 +504,7 @@ impl QuickLook {
     // --------------------------------------------------------------- pdf
 
     fn pdf(&self, path: PathBuf, item: &FileItem) {
-        self.pages(crate::pages::pdf(path), "Page", item);
+        self.pages(crate::pages::pdf(path), t("Page"), item);
     }
 
     /// A PDF's or a comic's pages, all of them, drawn as they come into
@@ -561,7 +563,7 @@ impl QuickLook {
                 let b = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
                 b.append(&scroll);
                 if cut {
-                    b.append(&note("Showing the first 1 MB. Open the file to see all of it."));
+                    b.append(&note(t("Showing the first 1 MB. Open the file to see all of it.")));
                 }
                 ql.0.content.set_child(Some(&b));
             },
@@ -591,22 +593,16 @@ impl QuickLook {
                 let page = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).margin_top(18).margin_start(24).margin_end(24).margin_bottom(18).build();
                 match res {
                     Ok(l) => {
-                        let mut summary = format!(
-                            "{} · {}{} · {} when extracted",
-                            l.format.map(|f| f.label()).unwrap_or("Archive"),
-                            format::item_count(l.entries.len() as u64),
-                            if l.truncated { "+" } else { "" },
-                            format::size(l.total)
-                        );
+                        let mut summary = tr!("{} · {}{} · {} when extracted", l.format.map(|f| f.label()).unwrap_or("Archive"), format::item_count(l.entries.len() as u64), if l.truncated { "+" } else { "" }, format::size(l.total));
                         if l.encrypted {
-                            summary.push_str(" · password-protected");
+                            summary.push_str(t(" · password-protected"));
                         }
                         page.append(&gtk::Label::builder().label(summary).xalign(0.0).wrap(true).css_classes(["heading"]).build());
                         if l.entries.is_empty() && l.encrypted {
-                            page.append(&note("The file names are encrypted too. Extract it with the password to see the contents."));
+                            page.append(&note(t("The file names are encrypted too. Extract it with the password to see the contents.")));
                         }
                         let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
-                        list.update_property(&[gtk::accessible::Property::Label("Archive contents")]);
+                        list.update_property(&[gtk::accessible::Property::Label(t("Archive contents"))]);
                         for e in l.entries.iter().take(1000) {
                             let icon = if e.is_dir { "tuck-folder-symbolic" } else { "tuck-file-symbolic" };
                             let row = adw::ActionRow::builder().title(glib::markup_escape_text(&e.name)).build();
@@ -618,11 +614,11 @@ impl QuickLook {
                         }
                         page.append(&list);
                         if l.truncated || l.entries.len() > 1000 {
-                            page.append(&note("Only part of the contents is listed."));
+                            page.append(&note(t("Only part of the contents is listed.")));
                         }
                     }
                     Err(e) => {
-                        page.append(&note(&format!("{} {}", e.message("This archive"), e.hint())));
+                        page.append(&note(&format!("{} {}", e.message(t("This archive")), e.hint())));
                     }
                 }
                 let scroll = gtk::ScrolledWindow::builder().child(&page).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build();
@@ -659,7 +655,7 @@ impl QuickLook {
                     }
                     b.append(&flow);
                     if names.len() > 24 {
-                        b.append(&note(&format!("…and {} more", names.len() - 24)));
+                        b.append(&note(&tr!("…and {} more", names.len() - 24)));
                     }
                 }
                 let scroll = gtk::ScrolledWindow::builder().child(&page).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build();
@@ -755,7 +751,7 @@ fn model_view(model: tuck_core::model3d::Prepared, compact: bool) -> gtk::Widget
     let model = Arc::new(model);
     let pic = gtk::Picture::builder().can_shrink(true).content_fit(gtk::ContentFit::Contain).hexpand(true).vexpand(true).css_classes(["ql-model"]).build();
     pic.set_cursor_from_name(Some("grab"));
-    pic.update_property(&[gtk::accessible::Property::Label("3D model preview. Drag to turn it.")]);
+    pic.update_property(&[gtk::accessible::Property::Label(t("3D model preview. Drag to turn it."))]);
     let st = Rc::new(State {
         view: Cell::new(View::default()),
         start: Cell::new(View::default()),
@@ -922,8 +918,8 @@ fn model_view(model: tuck_core::model3d::Prepared, compact: bool) -> gtk::Widget
     }
     let b = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).margin_top(12).margin_bottom(12).margin_start(12).margin_end(12).build();
     b.append(&pic);
-    let tris = if tris == 1 { "1 triangle".to_string() } else { format!("{} triangles", tris) };
-    b.append(&note(&format!("Drag to turn · double-click to reset · {tris}")));
+    let tris = if tris == 1 { t("1 triangle").to_string() } else { tr!("{} triangles", tris) };
+    b.append(&note(&tr!("Drag to turn · double-click to reset · {}", tris)));
     b.upcast()
 }
 
@@ -957,7 +953,7 @@ fn text_view(text: &str, name: &str, content_type: &str, compact: bool) -> sourc
     if compact {
         view.add_css_class("info-text");
     }
-    view.upcast_ref::<gtk::Widget>().update_property(&[gtk::accessible::Property::Label(&format!("Contents of {name}"))]);
+    view.upcast_ref::<gtk::Widget>().update_property(&[gtk::accessible::Property::Label(&tr!("Contents of {}", name))]);
     view
 }
 
@@ -1231,15 +1227,15 @@ fn placeholder(item: &FileItem, details: bool) -> gtk::Widget {
     if details {
         let meta = item.meta().clone();
         b.append(&gtk::Label::builder().label(&meta.name).wrap(true).justify(gtk::Justification::Center).css_classes(["title-2"]).build());
-        b.append(&gtk::Label::builder().label(if meta.type_name.is_empty() { "Unknown kind".into() } else { meta.type_name.clone() }).css_classes(["dim-label"]).build());
+        b.append(&gtk::Label::builder().label(if meta.type_name.is_empty() { t("Unknown kind").into() } else { meta.type_name.clone() }).css_classes(["dim-label"]).build());
         let grid = gtk::Grid::builder().row_spacing(6).column_spacing(16).halign(gtk::Align::Center).margin_top(12).build();
         let mut rows: Vec<(&str, String)> = Vec::new();
         if !item.is_dir() {
-            rows.push(("Size", format::size(meta.size)));
+            rows.push((t("Size"), format::size(meta.size)));
         }
-        rows.push(("Modified", format::date_full(meta.modified)));
+        rows.push((t("Modified"), format::date_full(meta.modified)));
         if let Some(p) = item.file().parent() {
-            rows.push(("Where", crate::address::text(&p)));
+            rows.push((t("Where"), crate::address::text(&p)));
         }
         for (r, (k, v)) in rows.into_iter().enumerate() {
             grid.attach(&gtk::Label::builder().label(k).xalign(1.0).css_classes(["dim-label"]).build(), 0, r as i32, 1, 1);
@@ -1342,7 +1338,7 @@ fn render_markdown(blocks: &[Block]) -> gtk::TextView {
             Block::ListItem(depth, bullet, s) => {
                 let t = format!("indent{}", (*depth).min(5));
                 let mut end = buf.end_iter();
-                buf.insert_with_tags_by_name(&mut end, &format!("{bullet} "), &[&t]);
+                buf.insert_with_tags_by_name(&mut end, &format!("{} ", bullet), &[&t]);
                 put_spans(s, &[&t]);
                 nl(&[&t]);
             }
@@ -1385,6 +1381,6 @@ fn render_markdown(blocks: &[Block]) -> gtk::TextView {
         .right_margin(36)
         .css_classes(["ql-markdown"])
         .build();
-    view.update_property(&[gtk::accessible::Property::Label("Document preview")]);
+    view.update_property(&[gtk::accessible::Property::Label(t("Document preview"))]);
     view
 }

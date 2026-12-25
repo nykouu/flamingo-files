@@ -28,7 +28,7 @@ pub fn set_service(data_home: &Path, exe: &Path, on: bool) -> std::io::Result<bo
         return if old.is_some() { std::fs::remove_file(&file).map(|_| true) } else { Ok(false) };
     }
     // (a path with spaces in quotes, as D-Bus's Exec takes them)
-    let text = format!("{MARK}\n[D-BUS Service]\nName={BUS_NAME}\nExec=\"{}\" --service\n", exe.display());
+    let text = format!("{}\n[D-BUS Service]\nName={}\nExec=\"{}\" --service\n", MARK, BUS_NAME, exe.display());
     if old.as_ref() == Some(&text) {
         return Ok(false);
     }

@@ -10,6 +10,8 @@
 //! pango_fc_font_map_config_changed). Both are looked up while running, so
 //! the app still starts on a Pango older than 1.56.
 
+use tuck_core::i18n::t;
+use tuck_core::tr;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::ffi::{CString, c_char, c_int, c_void};
@@ -174,7 +176,7 @@ pub fn preview(path: &Path, face: &Face, compact: bool) -> gtk::Widget {
     }
     head.append(&info_line(&face.kind, true));
     if !drawable {
-        head.append(&info_line("This font can’t be shown here", true));
+        head.append(&info_line(t("This font can’t be shown here"), true));
     }
     b.append(&head);
     if !drawable {
@@ -230,7 +232,7 @@ pub fn preview_with_faces(path: &Path, faces: &[Face], compact: bool) -> gtk::Wi
     let names: Vec<String> = faces.iter().map(|f| if f.full_name.is_empty() { f.family.clone() } else { f.full_name.clone() }).collect();
     let pick = gtk::DropDown::from_strings(&names.iter().map(String::as_str).collect::<Vec<_>>());
     pick.set_halign(gtk::Align::Start);
-    pick.set_tooltip_text(Some("Font in This File"));
+    pick.set_tooltip_text(Some(t("Font in This File")));
     let holder = adw::Bin::new();
     holder.set_child(Some(&preview(path, &faces[0], compact)));
     let (p, f, h) = (path.to_path_buf(), faces.to_vec(), holder.clone());
@@ -251,7 +253,7 @@ impl Window {
         glib::MainContext::default().spawn_local(async move {
             let Some(faces) = load_faces(path.clone()).await else {
                 if let Some(w) = Window::from_weak(&weak) {
-                    w.toast(&format!("Couldn’t read {}", name_of(&path)));
+                    w.toast(&tr!("Couldn’t read {}", name_of(&path)));
                 }
                 return;
             };
@@ -280,7 +282,7 @@ impl Window {
             let f = faces.clone();
             glib::MainContext::default().spawn_local(async move {
                 if installed(f).await {
-                    b.set_label("Installed");
+                    b.set_label(t("Installed"));
                     b.set_sensitive(false);
                 }
             });
@@ -292,7 +294,7 @@ impl Window {
                 let b = b.clone();
                 w.install_fonts_then(vec![p.clone()], move |ok| {
                     if ok {
-                        b.set_label("Installed");
+                        b.set_label(t("Installed"));
                     } else {
                         b.set_sensitive(true);
                     }
@@ -333,15 +335,15 @@ fn installed_message(paths: &[PathBuf], r: &fonts::Installed) -> String {
     if let [(name, why)] = r.failed.as_slice()
         && r.done == 0
     {
-        return format!("Couldn’t install {name}: {why}");
+        return tr!("Couldn’t install {}: {}", name, why);
     }
     if !r.failed.is_empty() {
-        return format!("Installed {} of {} fonts. {} couldn’t be installed", r.done + r.already, paths.len(), r.failed.len());
+        return tr!("Installed {} of {} fonts. {} couldn’t be installed", r.done + r.already, paths.len(), r.failed.len());
     }
     match (paths, r.done) {
-        ([one], 1) => format!("Installed {}", fonts::faces(one).and_then(|f| f.into_iter().next()).map(|f| f.family).unwrap_or_else(|| name_of(one))),
-        (_, 0) if paths.len() == 1 => "This font is already installed".into(),
-        (_, 0) => "These fonts are already installed".into(),
-        _ => format!("Installed {} fonts", r.done + r.already),
+        ([one], 1) => tr!("Installed {}", fonts::faces(one).and_then(|f| f.into_iter().next()).map(|f| f.family).unwrap_or_else(|| name_of(one))),
+        (_, 0) if paths.len() == 1 => t("This font is already installed").into(),
+        (_, 0) => t("These fonts are already installed").into(),
+        _ => tr!("Installed {} fonts", r.done + r.already),
     }
 }

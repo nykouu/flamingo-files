@@ -421,7 +421,7 @@ fn capture_widget(win: &gtk::Widget, path: &str) -> Result<(), String> {
     let paintable = gtk::WidgetPaintable::new(Some(win));
     let snapshot = gtk::Snapshot::new();
     paintable.snapshot(&snapshot, w as f64, h as f64);
-    let node = snapshot.to_node().ok_or_else(|| format!("nothing rendered ({w}x{h}, mapped {})", win.is_mapped()))?;
+    let node = snapshot.to_node().ok_or_else(|| format!("nothing rendered ({}x{}, mapped {})", w, h, win.is_mapped()))?;
     let renderer = win.native().and_then(|n| n.renderer()).ok_or("no renderer")?;
     let tex = renderer.render_texture(&node, Some(&graphene::Rect::new(0.0, 0.0, w as f32, h as f32)));
     tex.save_to_png(path).map_err(|e| e.to_string())

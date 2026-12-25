@@ -9,6 +9,8 @@
 //! through `done` once: the chosen URIs with the filter and choices, or
 //! None when cancelled.
 
+use tuck_core::i18n::t;
+use tuck_core::tr;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -132,12 +134,12 @@ pub fn open(app: &adw::Application, folder_views: Rc<RefCell<tuck_core::settings
     w.open_tab(gio::File::for_path(start), true);
 
     let (verb, default_title) = match &req.mode {
-        Mode::Open { directory: true, multiple: true } => ("_Select", "Select Folders"),
-        Mode::Open { directory: true, .. } => ("_Select", "Select a Folder"),
-        Mode::Open { multiple: true, .. } => ("_Select", "Select Files"),
-        Mode::Open { .. } => ("_Select", "Select a File"),
-        Mode::Save { .. } => ("_Save", "Save File"),
-        Mode::SaveFiles { .. } => ("_Save", "Save Files"),
+        Mode::Open { directory: true, multiple: true } => ("_Select", t("Select Folders")),
+        Mode::Open { directory: true, .. } => ("_Select", t("Select a Folder")),
+        Mode::Open { multiple: true, .. } => ("_Select", t("Select Files")),
+        Mode::Open { .. } => ("_Select", t("Select a File")),
+        Mode::Save { .. } => ("_Save", t("Save File")),
+        Mode::SaveFiles { .. } => ("_Save", t("Save Files")),
     };
     let accept_label = req.accept_label.clone().filter(|l| !l.is_empty()).unwrap_or_else(|| verb.to_string());
     let pill = |label: &str, suggested: bool| {
@@ -149,14 +151,14 @@ pub fn open(app: &adw::Application, folder_views: Rc<RefCell<tuck_core::settings
     };
     let accept = pill(&accept_label, true);
     let cancel = pill("_Cancel", false);
-    let name = gtk::Entry::builder().valign(gtk::Align::Center).max_width_chars(30).width_chars(24).activates_default(true).tooltip_text("File Name").build();
-    name.update_property(&[gtk::accessible::Property::Label("File Name")]);
+    let name = gtk::Entry::builder().valign(gtk::Align::Center).max_width_chars(30).width_chars(24).activates_default(true).tooltip_text(t("File Name")).build();
+    name.update_property(&[gtk::accessible::Property::Label(t("File Name"))]);
 
     // Format dropdown: the app's filters, by name
     let names: Vec<&str> = req.filters.iter().map(|f| f.filter.name.as_str()).collect();
     let dropdown = gtk::DropDown::from_strings(&names);
     dropdown.set_valign(gtk::Align::Center);
-    dropdown.set_tooltip_text(Some("Visible Files Filter"));
+    dropdown.set_tooltip_text(Some(t("Visible Files Filter")));
     dropdown.add_css_class("flat-dropdown");
     dropdown.set_visible(!req.filters.is_empty());
     if let Some(i) = req.current_filter {
@@ -167,12 +169,12 @@ pub fn open(app: &adw::Application, folder_views: Rc<RefCell<tuck_core::settings
     let choice_actions = gio::SimpleActionGroup::new();
     let options = gtk::MenuButton::builder()
         .icon_name("emblem-system-symbolic")
-        .tooltip_text("Show Options")
+        .tooltip_text(t("Show Options"))
         .valign(gtk::Align::Center)
         .menu_model(&choices_menu(&req.choices, &choice_actions))
         .visible(!req.choices.is_empty())
         .build();
-    options.update_property(&[gtk::accessible::Property::Label("Show Options")]);
+    options.update_property(&[gtk::accessible::Property::Label(t("Show Options"))]);
 
     let start_box = gtk::Box::builder().css_classes(["toolbar"]).build();
     start_box.append(&dropdown);
@@ -262,10 +264,10 @@ fn selection_text(sel: &[FileItem]) -> Option<String> {
     let files = sel.iter().any(|i| !i.is_dir());
     let text = match sel {
         [] => return None,
-        [one] if one.is_dir() => format!("“{}” selected", one.name()),
-        [one] => format!("“{}” selected ({})", one.name(), glib::format_size(size)),
-        more if files => format!("{} items selected ({})", more.len(), glib::format_size(size)),
-        more => format!("{} folders selected", more.len()),
+        [one] if one.is_dir() => tr!("“{}” selected", one.name()),
+        [one] => tr!("“{}” selected ({})", one.name(), glib::format_size(size)),
+        more if files => tr!("{} items selected ({})", more.len(), glib::format_size(size)),
+        more => tr!("{} folders selected", more.len()),
     };
     Some(text)
 }
@@ -445,9 +447,9 @@ impl Picker {
             // Nautilus's wording
             [one] => {
                 let folder = targets.first().and_then(|t| t.parent()).and_then(|d| d.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "/".into());
-                ("Replace When Saving?".to_string(), format!("“{one}” already exists in “{folder}”. Saving will replace or overwrite its contents."))
+                (t("Replace When Saving?").to_string(), tr!("“{}” already exists in “{}”. Saving will replace or overwrite its contents.", one, folder))
             }
-            more => (format!("Replace {} Files?", more.len()), format!("These already exist: {}.", more.join(", "))),
+            more => (tr!("Replace {} Files?", more.len()), tr!("These already exist: {}.", more.join(", "))),
         };
         let weak = w.downgrade();
         let picker = w.picker();

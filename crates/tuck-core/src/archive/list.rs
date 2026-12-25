@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! List an archive's contents without extracting (for Quick Look).
 
+use crate::i18n::t;
 use std::fs::File;
 use std::io::{BufReader, Read};
 use std::path::Path;
@@ -32,7 +33,7 @@ pub struct Listing {
 pub fn list(path: &Path, max: usize, budget: Duration) -> Result<Listing, ArchiveError> {
     let format = detect(path)
         .map_err(|e| ArchiveError::Corrupt(e.to_string()))?
-        .ok_or_else(|| ArchiveError::Unsupported("Not an archive.".into()))?;
+        .ok_or_else(|| ArchiveError::Unsupported(t("Not an archive.").into()))?;
     let start = Instant::now();
     let mut l = Listing { format: Some(format), ..Default::default() };
     let open = || File::open(path).map_err(|e| ArchiveError::Corrupt(e.to_string()));

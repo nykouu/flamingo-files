@@ -9,6 +9,8 @@
 // what Nautilus's location entry still uses for its completion list)
 #![allow(deprecated)]
 
+use tuck_core::i18n::t;
+use tuck_core::tr;
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -65,7 +67,7 @@ impl Breadcrumb {
             .hexpand(true)
             .input_purpose(gtk::InputPurpose::Url)
             .build();
-        entry.update_property(&[gtk::accessible::Property::Label("Location")]);
+        entry.update_property(&[gtk::accessible::Property::Label(t("Location"))]);
         // (Nautilus's settings: no inline completion, the list pops up even
         // for one match, choosing one in it fills the entry)
         #[allow(deprecated)]
@@ -98,11 +100,11 @@ impl Breadcrumb {
         // (the folder's own menu, as the view's background menu)
         let menu = gtk::MenuButton::builder()
             .icon_name("view-more-symbolic")
-            .tooltip_text("Current Folder Menu")
+            .tooltip_text(t("Current Folder Menu"))
             .css_classes(["flat"])
             .menu_model(&crate::menus::background_menu(false, true))
             .build();
-        menu.update_property(&[gtk::accessible::Property::Label("Current Folder Menu")]);
+        menu.update_property(&[gtk::accessible::Property::Label(t("Current Folder Menu"))]);
         let bar = gtk::Box::builder().hexpand(true).css_classes(["path-bar", "linked"]).build();
         bar.append(&scroller);
         bar.append(&menu);
@@ -269,7 +271,8 @@ impl Breadcrumb {
                 content.append(&img);
             }
             if !(i == 0 && label == "Computer" && scheme.as_deref() == Some("file") && drive_icon.is_none()) {
-                let l = gtk::Label::builder().label(&label).single_line_mode(true).build();
+                // (Home and Computer said in the user's language)
+                let l = gtk::Label::builder().label(if i == 0 { tuck_core::i18n::t(&label) } else { label.as_str() }).single_line_mode(true).build();
                 let attrs = gtk::pango::AttrList::new();
                 attrs.insert(gtk::pango::AttrInt::new_weight(gtk::pango::Weight::Bold));
                 l.set_attributes(Some(&attrs));
@@ -285,7 +288,7 @@ impl Breadcrumb {
                 .css_classes(["path-button"])
                 .tooltip_text(crate::address::text(&target))
                 .build();
-            btn.update_property(&[gtk::accessible::Property::Label(&label)]);
+            btn.update_property(&[gtk::accessible::Property::Label(if i == 0 { tuck_core::i18n::t(&label) } else { label.as_str() })]);
             if i > 0 {
                 let sep = gtk::Label::builder().label("/").css_classes(["dim-label"]).build();
                 sep.set_accessible_role(gtk::AccessibleRole::Presentation);
@@ -375,9 +378,9 @@ impl Breadcrumb {
             let ty = file.query_file_type(gio::FileQueryInfoFlags::NONE, gio::Cancellable::NONE);
             if ty != gio::FileType::Directory {
                 let msg = if ty == gio::FileType::Unknown {
-                    format!("“{text}” doesn't exist. Check the spelling and try again.")
+                    tr!("“{}” doesn't exist. Check the spelling and try again.", text)
                 } else {
-                    format!("“{text}” is a file, not a folder.")
+                    tr!("“{}” is a file, not a folder.", text)
                 };
                 let cb = self.0.on_error.borrow().clone();
                 if let Some(cb) = cb {
@@ -532,7 +535,7 @@ fn local_drives() -> Vec<(std::path::PathBuf, String, String)> {
     for p in tuck_core::drives::list() {
         let name = tuck_core::drives::label(&p.device).unwrap_or_else(|| {
             if home.starts_with(&p.mount) {
-                "Home Disk".to_string()
+                t("Home Disk").to_string()
             } else {
                 p.mount.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.mount.display().to_string())
             }
@@ -574,9 +577,9 @@ fn remote_segments(file: &gio::File) -> Vec<(String, gio::File)> {
         let label = if f.parent().is_none() {
             let uri = f.uri().to_string();
             match f.uri_scheme().as_deref() {
-                Some("trash") => "Trash".to_string(),
-                Some("recent") => "Recent".to_string(),
-                Some("network") => "Network".to_string(),
+                Some("trash") => t("Trash").to_string(),
+                Some("recent") => t("Recent").to_string(),
+                Some("network") => t("Network").to_string(),
                 _ => uri.trim_end_matches('/').to_string(),
             }
         } else {

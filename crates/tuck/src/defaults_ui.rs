@@ -5,6 +5,8 @@
 //! (Preferences › Updates, checking GitHub for a newer Flamingo Files, was
 //! taken out: Flamingo's own updater keeps it up to date, 2026-12-14.)
 
+use tuck_core::i18n::t;
+use tuck_core::tr;
 use adw::prelude::*;
 use gtk::glib;
 
@@ -54,9 +56,9 @@ pub fn is_default_fm() -> bool {
 /// "Default File Manager": make Flamingo Files open folders everywhere (the same as
 /// `xdg-mime default io.github.nykouu.FlamingoFiles.desktop inode/directory`).
 pub fn default_fm_group() -> adw::PreferencesGroup {
-    let group = adw::PreferencesGroup::builder().title("Default File Manager").build();
-    let row = adw::ActionRow::builder().title("Open Folders and ZIP Files With Flamingo Files").build();
-    let button = gtk::Button::builder().label("Make Default").valign(gtk::Align::Center).build();
+    let group = adw::PreferencesGroup::builder().title(t("Default File Manager")).build();
+    let row = adw::ActionRow::builder().title(t("Open Folders and ZIP Files With Flamingo Files")).build();
+    let button = gtk::Button::builder().label(t("Make Default")).valign(gtk::Align::Center).build();
     row.add_suffix(&button);
     group.add(&row);
     let installed = gtk::gio::AppInfo::all().into_iter().find(|a| a.id().is_some_and(|id| id == DESKTOP_ID));
@@ -65,19 +67,19 @@ pub fn default_fm_group() -> adw::PreferencesGroup {
         let installed = installed.is_some();
         move || {
             if !installed {
-                row.set_subtitle("Install Flamingo Files first (a package, or ./install.sh) so other apps can find it");
+                row.set_subtitle(t("Install Flamingo Files first (a package, or ./install.sh) so other apps can find it"));
                 button.set_sensitive(false);
             } else if is_default_fm() {
-                row.set_subtitle("Flamingo Files opens folders from other apps, the desktop and downloads");
-                button.set_label("Default");
+                row.set_subtitle(t("Flamingo Files opens folders from other apps, the desktop and downloads"));
+                button.set_label(t("Default"));
                 button.set_sensitive(false);
             } else {
                 let current = gtk::gio::AppInfo::default_for_type("inode/directory", false).map(|a| a.display_name().to_string());
                 row.set_subtitle(&match current {
-                    Some(name) => format!("Folders currently open in {}", glib::markup_escape_text(&name)),
-                    None => "No app is set to open folders".to_string(),
+                    Some(name) => tr!("Folders currently open in {}", glib::markup_escape_text(&name)),
+                    None => t("No app is set to open folders").to_string(),
                 });
-                button.set_label("Make Default");
+                button.set_label(t("Make Default"));
                 button.set_sensitive(true);
             }
         }
@@ -94,7 +96,7 @@ pub fn default_fm_group() -> adw::PreferencesGroup {
         if let Some(e) = err
             && let Some(d) = b.ancestor(adw::PreferencesDialog::static_type()).and_downcast::<adw::PreferencesDialog>()
         {
-            d.add_toast(adw::Toast::new(&format!("Couldn't change the default: {}", e.message())));
+            d.add_toast(adw::Toast::new(&tr!("Couldn't change the default: {}", e.message())));
         }
         // (and "Show in folder" in other apps)
         if let Some(w) = crate::window::Window::any()
@@ -112,13 +114,13 @@ pub fn default_fm_group() -> adw::PreferencesGroup {
 /// windows (the portal backend, see `crate::portal`).
 fn picker_row() -> adw::SwitchRow {
     use tuck_core::portal;
-    let row = adw::SwitchRow::builder().title("Pick Files With Flamingo Files").subtitle_lines(0).build();
+    let row = adw::SwitchRow::builder().title(t("Pick Files With Flamingo Files")).subtitle_lines(0).build();
     if !portal::installed() {
-        row.set_subtitle("Open, Save and Open With dialogs in other apps can be Flamingo Files windows. Needs Flamingo Files installed from a package (.deb, .rpm, Arch), not the AppImage.");
+        row.set_subtitle(t("Open, Save and Open With dialogs in other apps can be Flamingo Files windows. Needs Flamingo Files installed from a package (.deb, .rpm, Arch), not the AppImage."));
         row.set_sensitive(false);
         return row;
     }
-    row.set_subtitle("Open, Save and Open With dialogs in other apps become Flamingo Files windows. Apps already open pick it up once restarted.");
+    row.set_subtitle(t("Open, Save and Open With dialogs in other apps become Flamingo Files windows. Apps already open pick it up once restarted."));
     row.set_active(portal::is_enabled());
     row.connect_active_notify(|r| {
         let on = r.is_active();
@@ -133,7 +135,7 @@ fn picker_row() -> adw::SwitchRow {
             }
             Err(e) => {
                 if let Some(d) = r.ancestor(adw::PreferencesDialog::static_type()).and_downcast::<adw::PreferencesDialog>() {
-                    d.add_toast(adw::Toast::new(&format!("Couldn't change the file picker: {e}")));
+                    d.add_toast(adw::Toast::new(&tr!("Couldn't change the file picker: {}", e)));
                 }
                 r.set_active(!on);
             }

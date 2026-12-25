@@ -80,7 +80,7 @@ fn start() -> Service {
                     let own = if tuck_core::model3d::is_model(&key.0, &mime) {
                         let ours = |p: &PathBuf| {
                             tuck_core::thumbs::png_text(p)
-                                .and_then(|t| t.get("Software").map(|s| s.starts_with("Flamingo Files")))
+                                .and_then(|t| t.get(tuck_core::i18n::t("Software")).map(|s| s.starts_with("Flamingo Files")))
                                 .unwrap_or(false)
                         };
                         thumbs.lookup(&key.0, key.2).filter(ours).or_else(|| {

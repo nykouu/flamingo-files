@@ -4,6 +4,8 @@
 //! costs a few pages' memory, not all of them), with "Page 3 of 120" over
 //! them; and an e-book's text, set as headings, paragraphs and pictures.
 
+use tuck_core::i18n::t;
+use tuck_core::tr;
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -190,7 +192,7 @@ impl View {
         let mid = (first + last) / 2;
         if self.shown.get() != mid || self.counter.label().is_empty() {
             self.shown.set(mid);
-            self.counter.set_label(&format!("Page {} of {}", mid + 1, self.pics.len()));
+            self.counter.set_label(&tr!("Page {} of {}", mid + 1, self.pics.len()));
         }
         let scale = self.scroll.scale_factor().max(1) as u32;
         let width = ((self.scroll.width().max(200) as u32 * scale).div_ceil(256) * 256).clamp(256, 2560);
@@ -292,7 +294,7 @@ pub fn view(open: Opener, label: &'static str, ready: impl FnOnce(gtk::Widget) +
                             p.set_can_shrink(true);
                             p.set_content_fit(gtk::ContentFit::Contain);
                             p.add_css_class("pdf-page");
-                            p.update_property(&[gtk::accessible::Property::Label(&format!("{label} {} of {}", i + 1, shapes.len()))]);
+                            p.update_property(&[gtk::accessible::Property::Label(&tr!("{} {} of {}", label, i + 1, shapes.len()))]);
                             col.append(&p);
                             p
                         })
@@ -368,8 +370,8 @@ pub fn view(open: Opener, label: &'static str, ready: impl FnOnce(gtk::Widget) +
 /// Why a book's text could not be shown, in words
 pub fn why(w: reader::Why) -> &'static str {
     match w {
-        reader::Why::Protected => "This book is locked to a store’s reader (DRM), so its text can’t be shown.",
-        reader::Why::Unreadable => "This book’s text can’t be read.",
+        reader::Why::Protected => t("This book is locked to a store’s reader (DRM), so its text can’t be shown."),
+        reader::Why::Unreadable => t("This book’s text can’t be read."),
     }
 }
 
@@ -469,7 +471,7 @@ pub fn book_view(book: BookText) -> gtk::Widget {
     }
     if book.cut {
         let mut end = buf.end_iter();
-        buf.insert_with_tags_by_name(&mut end, "\nThe preview shows the start of the book. Open it to read the rest.\n", &["rule"]);
+        buf.insert_with_tags_by_name(&mut end, t("\nThe preview shows the start of the book. Open it to read the rest.\n"), &["rule"]);
     }
     let view = gtk::TextView::builder()
         .buffer(&buf)
@@ -482,7 +484,7 @@ pub fn book_view(book: BookText) -> gtk::Widget {
         .right_margin(24)
         .css_classes(["ql-book"])
         .build();
-    view.update_property(&[gtk::accessible::Property::Label("Book preview")]);
+    view.update_property(&[gtk::accessible::Property::Label(t("Book preview"))]);
     // (a line no longer than a book's, however wide the window)
     let clamp = adw::Clamp::builder().maximum_size(760).tightening_threshold(600).child(&view).build();
     gtk::ScrolledWindow::builder().child(&clamp).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build().upcast()

@@ -3,6 +3,8 @@
 //! how many files, its trackers, who made it and when, and its info hash
 //! with the magnet link it makes.
 
+use crate::i18n::t;
+use crate::tr;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -117,9 +119,9 @@ fn parse(data: &[u8]) -> Option<Section> {
     let mut parser = Parser { data, at: 0, info: None, depth: 0 };
     let top = parser.value()?;
     let info = top.get("info").filter(|i| matches!(i, B::Dict(_)))?;
-    let mut s = Section::new("Torrent");
+    let mut s = Section::new(t("Torrent"));
     let name = info.get("name.utf-8").or_else(|| info.get("name")).and_then(B::text).unwrap_or_default();
-    s.row("Name", name.clone());
+    s.row(t("Name"), name.clone());
     // Its files: v1's "length" or "files", or v2's "file tree"
     let mut sizes: Vec<i64> = Vec::new();
     if let Some(n) = info.get("length").and_then(B::int) {
@@ -147,10 +149,10 @@ fn parse(data: &[u8]) -> Option<Section> {
     }
     let total: i64 = sizes.iter().filter(|n| **n > 0).sum();
     if total > 0 {
-        s.row("Size", crate::format::size(total as u64));
+        s.row(t("Size"), crate::format::size(total as u64));
     }
     if sizes.len() > 1 {
-        s.row("Files", count(sizes.len(), "file", "files"));
+        s.row(t("Files"), count(sizes.len(), "file", "files"));
     }
     if let Some(piece) = info.get("piece length").and_then(B::int).filter(|n| *n > 0) {
         let pieces = info.get("pieces").map(|p| if let B::Bytes(b) = p { b.len() / 20 } else { 0 }).unwrap_or(0);
@@ -158,10 +160,10 @@ fn parse(data: &[u8]) -> Option<Section> {
         if pieces > 0 {
             v += &format!(" ({})", count(pieces, "piece", "pieces"));
         }
-        s.row("Piece Size", v);
+        s.row(t("Piece Size"), v);
     }
     if info.get("private").and_then(B::int) == Some(1) {
-        s.row("Private", "Yes (its trackers only)");
+        s.row(t("Private"), t("Yes (its trackers only)"));
     }
     // Trackers: announce-list's (tiers), else announce
     let mut trackers: Vec<String> = top.get("announce-list").map(|l| l.list().iter().flat_map(|tier| tier.list().iter().filter_map(B::text)).collect()).unwrap_or_default();
@@ -174,9 +176,9 @@ fn parse(data: &[u8]) -> Option<Section> {
     if !trackers.is_empty() {
         let mut shown: Vec<String> = trackers.iter().take(4).cloned().collect();
         if trackers.len() > 4 {
-            shown.push(format!("and {} more", trackers.len() - 4));
+            shown.push(tr!("and {} more", trackers.len() - 4));
         }
-        s.row(if trackers.len() == 1 { "Tracker" } else { "Trackers" }, shown.join("\n"));
+        s.row(if trackers.len() == 1 { t("Tracker") } else { t("Trackers") }, shown.join("\n"));
     }
     let web = top.get("url-list").map(|u| match u {
         B::List(l) => l.iter().filter_map(B::text).count(),
@@ -184,16 +186,16 @@ fn parse(data: &[u8]) -> Option<Section> {
         _ => 0,
     });
     if let Some(n) = web.filter(|n| *n > 0) {
-        s.row("Web Seeds", n.to_string());
+        s.row(t("Web Seeds"), n.to_string());
     }
     if let Some(c) = top.get("comment.utf-8").or_else(|| top.get("comment")).and_then(B::text) {
-        s.row("Comment", c);
+        s.row(t("Comment"), c);
     }
     if let Some(by) = top.get("created by").and_then(B::text) {
-        s.row("Created By", by);
+        s.row(t("Created By"), by);
     }
     if let Some(t) = top.get("creation date").and_then(B::int).filter(|t| *t > 0) {
-        s.row("Created", crate::format::date_full(t));
+        s.row(crate::i18n::t("Created"), crate::format::date_full(t));
     }
     // The info hash: SHA-1 of the info dictionary's bytes (v1), SHA-256
     // for a v2-only torrent; the magnet link from it
@@ -208,9 +210,9 @@ fn parse(data: &[u8]) -> Option<Section> {
         (h.clone(), format!("magnet:?xt=urn:btih:{h}"))
     };
     let magnet = if name.is_empty() { magnet } else { format!("{magnet}&dn={}", encode(&name)) };
-    s.row("Info Hash", hash);
-    s.row("Magnet", "Magnet link");
-    s.links.push(("Magnet", magnet));
+    s.row(t("Info Hash"), hash);
+    s.row(t("Magnet"), t("Magnet link"));
+    s.links.push((t("Magnet"), magnet));
     s.some()
 }
 

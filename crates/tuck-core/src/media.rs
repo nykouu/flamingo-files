@@ -3,6 +3,8 @@
 //! convert videos and audio with FFmpeg. Results are written next to the originals under a
 //! free name; the originals are left alone unless `replace_originals` sends them to the Trash.
 
+use crate::i18n::t;
+use crate::tr;
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -60,7 +62,7 @@ impl ImageFormat {
             Self::Tiff => "TIFF",
             Self::Gif => "GIF",
             Self::Bmp => "BMP",
-            Self::Ico => "Icon (ICO)",
+            Self::Ico => t("Icon (ICO)"),
         }
     }
 
@@ -348,7 +350,7 @@ fn record(out: &mut Outcome, input: &Path, output: &Path, r: Result<(), String>)
             out.sources.push(input.to_path_buf());
         }
         Err(e) if e == CANCELLED => {}
-        Err(e) => out.errors.push(OpError::new(input, format!("“{}” couldn't be converted.", name(input)), e)),
+        Err(e) => out.errors.push(OpError::new(input, tr!("“{}” couldn't be converted.", name(input)), e)),
     }
 }
 
@@ -409,7 +411,7 @@ fn run(cmd: &mut Command, cancel: &Cancel) -> Result<(), String> {
     if status.success() {
         Ok(())
     } else {
-        Err(err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("The converter failed.").trim().to_string())
+        Err(err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or(t("The converter failed.")).trim().to_string())
     }
 }
 
@@ -430,10 +432,10 @@ impl VideoQuality {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::High => "High quality",
-            Self::Balanced => "Balanced",
-            Self::Small => "Smallest file",
-            Self::Same => "Same as Original",
+            Self::High => t("High quality"),
+            Self::Balanced => t("Balanced"),
+            Self::Small => t("Smallest file"),
+            Self::Same => t("Same as Original"),
         }
     }
 
@@ -586,10 +588,10 @@ impl Container {
             Self::Mov => "MOV",
             Self::Avi => "AVI",
             Self::Ts => "MPEG-TS",
-            Self::Ogv => "Ogg Video",
+            Self::Ogv => t("Ogg Video"),
             Self::Gif => "GIF",
-            Self::Webp => "Animated WebP",
-            Self::Apng => "Animated PNG",
+            Self::Webp => t("Animated WebP"),
+            Self::Apng => t("Animated PNG"),
         }
     }
 
@@ -669,10 +671,10 @@ impl VideoCodec {
             Self::H265 => "H.265 (HEVC)",
             Self::Vp9 => "VP9",
             Self::Av1 => "AV1",
-            Self::Mpeg4 => "MPEG-4 (Xvid)",
-            Self::Theora => "Theora",
-            Self::ProRes => "ProRes 422 (editing)",
-            Self::Dnxhr => "DNxHR (editing)",
+            Self::Mpeg4 => t("MPEG-4 (Xvid)"),
+            Self::Theora => t("Theora"),
+            Self::ProRes => t("ProRes 422 (editing)"),
+            Self::Dnxhr => t("DNxHR (editing)"),
         }
     }
 
@@ -708,15 +710,15 @@ impl AudioCodec {
     pub fn label(self) -> &'static str {
         match self {
             Self::Aac => "AAC",
-            Self::Opus => "Opus",
+            Self::Opus => t("Opus"),
             Self::Mp3 => "MP3",
-            Self::Vorbis => "Vorbis",
-            Self::Flac => "FLAC (lossless)",
-            Self::Alac => "Apple Lossless",
-            Self::Pcm => "PCM (uncompressed)",
-            Self::Ac3 => "Dolby Digital (AC-3)",
-            Self::Copy => "Keep Original",
-            Self::Silent => "No Sound",
+            Self::Vorbis => t("Vorbis"),
+            Self::Flac => t("FLAC (lossless)"),
+            Self::Alac => t("Apple Lossless"),
+            Self::Pcm => t("PCM (uncompressed)"),
+            Self::Ac3 => t("Dolby Digital (AC-3)"),
+            Self::Copy => t("Keep Original"),
+            Self::Silent => t("No Sound"),
         }
     }
 
@@ -1093,15 +1095,15 @@ impl AudioFormat {
         match self {
             Self::Mp3 => "MP3",
             Self::AacM4a => "M4A (AAC)",
-            Self::AlacM4a => "M4A (Apple Lossless)",
+            Self::AlacM4a => t("M4A (Apple Lossless)"),
             Self::Flac => "FLAC",
-            Self::Opus => "Opus",
-            Self::Vorbis => "Ogg Vorbis",
+            Self::Opus => t("Opus"),
+            Self::Vorbis => t("Ogg Vorbis"),
             Self::Wav => "WAV",
             Self::Aiff => "AIFF",
             Self::WavPack => "WavPack",
             Self::Wma => "WMA",
-            Self::Ac3 => "Dolby Digital (AC-3)",
+            Self::Ac3 => t("Dolby Digital (AC-3)"),
         }
     }
 
@@ -1262,7 +1264,7 @@ fn run_ffmpeg(args: &[OsString], cancel: &Cancel, report: &mut dyn FnMut(f64)) -
         }
     }
     let status = child.wait().map_err(|e| e.to_string())?;
-    if status.success() { Ok(()) } else { Err(if last_err.is_empty() { "FFmpeg failed.".into() } else { last_err.trim().to_string() }) }
+    if status.success() { Ok(()) } else { Err(if last_err.is_empty() { crate::i18n::t("FFmpeg failed.").into() } else { last_err.trim().to_string() }) }
 }
 
 // ------------------------------------------------------------- what a file holds
@@ -1303,7 +1305,7 @@ fn media_info_bare(p: &Path) -> Option<MediaInfo> {
         && ext != "webp"
         && let Ok((w, h)) = image::ImageReader::open(p).and_then(|r| r.with_guessed_format()).map_err(|_| ()).and_then(|r| r.into_dimensions().map_err(|_| ()))
     {
-        return Some(MediaInfo { moving: false, rows: vec![("Resolution", resolution(w, h))], location: None });
+        return Some(MediaInfo { moving: false, rows: vec![(t("Resolution"), resolution(w, h))], location: None });
     }
     // (a picture's frames are counted, to tell an animation from a still;
     // a video's never: that reads the whole file)
@@ -1342,7 +1344,7 @@ fn parse_media(json: &str, still: bool) -> Option<MediaInfo> {
     if turned {
         std::mem::swap(&mut w, &mut h);
     }
-    let mut rows = vec![("Resolution", resolution(w, h))];
+    let mut rows = vec![(t("Resolution"), resolution(w, h))];
     // (a GIF or WebP of one frame does not move)
     let frames = video.get("nb_read_packets").and_then(|x| x.as_str()).and_then(|x| x.parse::<u64>().ok());
     let moving = !still || frames.is_some_and(|n| n > 1);
@@ -1356,18 +1358,18 @@ fn parse_media(json: &str, still: bool) -> Option<MediaInfo> {
         (a > 0.0 && b > 0.0).then(|| a / b)
     };
     if let Some(fps) = rate("avg_frame_rate").or_else(|| rate("r_frame_rate")).filter(|f| *f < 1000.0) {
-        rows.push(("Frame Rate", frame_rate(fps)));
+        rows.push((t("Frame Rate"), frame_rate(fps)));
     }
     if !still {
         let format = v.get("format");
         let text = |o: Option<&serde_json::Value>, k: &str| o.and_then(|o| o.get(k)).and_then(|x| x.as_str()).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
         if let Some(t) = text(format.and_then(|f| f.get("tags")), "title") {
-            rows.insert(0, ("Title", t));
+            rows.insert(0, (crate::i18n::t("Title"), t));
         }
         let secs = text(format, "duration").and_then(|d| d.parse::<f64>().ok()).filter(|s| *s > 0.0);
         if let Some(s) = secs {
             let t = s.round() as u64;
-            rows.push(("Length", if t >= 3600 { format!("{}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60) } else { format!("{}:{:02}", t / 60, t % 60) }));
+            rows.push((crate::i18n::t("Length"), if t >= 3600 { format!("{}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60) } else { format!("{}:{:02}", t / 60, t % 60) }));
         }
         let name = video.get("codec_name").and_then(|c| c.as_str()).unwrap_or("");
         let profile = video.get("profile").and_then(|c| c.as_str()).filter(|p| !p.is_empty() && *p != "unknown");
@@ -1379,9 +1381,9 @@ fn parse_media(json: &str, still: bool) -> Option<MediaInfo> {
         let pix = video.get("pix_fmt").and_then(|x| x.as_str()).unwrap_or("");
         let depth = ["16", "14", "12", "10"].into_iter().find(|d| pix.contains(&format!("p{d}")) || pix.ends_with(&format!("{d}le")) || pix.ends_with(&format!("{d}be")));
         if let Some(d) = depth {
-            codec += &format!(" · {d}-bit");
+            codec += &tr!(" · {}-bit", d);
         }
-        rows.push(("Video Codec", codec));
+        rows.push((t("Video Codec"), codec));
         // HDR: its transfer (PQ is HDR10, HLG), HDR10+'s dynamic metadata,
         // Dolby Vision's configuration record
         let side: Vec<&serde_json::Value> = video.get("side_data_list").and_then(|l| l.as_array()).map(|l| l.iter().collect()).unwrap_or_default();
@@ -1389,8 +1391,8 @@ fn parse_media(json: &str, still: bool) -> Option<MediaInfo> {
         let mut hdr: Vec<String> = Vec::new();
         if let Some(dv) = side.iter().find(|d| d.get("side_data_type").and_then(|t| t.as_str()).is_some_and(|t| t.contains("DOVI"))) {
             hdr.push(match dv.get("dv_profile").and_then(|p| p.as_u64()) {
-                Some(n) => format!("Dolby Vision (profile {n})"),
-                None => "Dolby Vision".into(),
+                Some(n) => tr!("Dolby Vision (profile {})", n),
+                None => t("Dolby Vision").into(),
             });
         }
         match video.get("color_transfer").and_then(|c| c.as_str()) {
@@ -1402,7 +1404,7 @@ fn parse_media(json: &str, still: bool) -> Option<MediaInfo> {
             rows.push(("HDR", hdr.join(" · ")));
         }
         if let Some(b) = text(format, "bit_rate").and_then(|b| b.parse::<f64>().ok()).filter(|b| *b > 0.0) {
-            rows.push(("Bitrate", if b >= 1e6 { format!("{} Mbit/s", trim_num(b / 1e6, 1)) } else { format!("{} kbit/s", (b / 1e3).round()) }));
+            rows.push((t("Bitrate"), if b >= 1e6 { tr!("{} Mbit/s", trim_num(b / 1e6, 1)) } else { tr!("{} kbit/s", (b / 1e3).round()) }));
         }
         // Its sound and subtitle tracks, with their languages
         let lang = |s: &serde_json::Value| -> Option<String> {
@@ -1411,7 +1413,7 @@ fn parse_media(json: &str, still: bool) -> Option<MediaInfo> {
             let name = code.as_deref().and_then(crate::details::language_name).map(str::to_string).or(code);
             let title = text(tags, "title");
             match (name, title) {
-                (Some(n), Some(t)) if !t.eq_ignore_ascii_case(&n) => Some(format!("{n} “{t}”")),
+                (Some(n), Some(t)) if !t.eq_ignore_ascii_case(&n) => Some(tr!("{} “{}”", n, t)),
                 (Some(n), _) => Some(n),
                 (None, t) => t,
             }
@@ -1423,21 +1425,21 @@ fn parse_media(json: &str, still: bool) -> Option<MediaInfo> {
             .map(|a| {
                 let mut s = codec_name(a.get("codec_name").and_then(|c| c.as_str()).unwrap_or(""));
                 if let Some(hz) = a.get("sample_rate").and_then(|x| x.as_str()).and_then(|x| x.parse::<f64>().ok()) {
-                    s += &format!(", {} kHz", trim_num(hz / 1000.0, 1));
+                    s += &tr!(", {} kHz", trim_num(hz / 1000.0, 1));
                 }
                 if let Some(c) = channels(a.get("channels").and_then(|x| x.as_u64())) {
-                    s += &format!(", {c}");
+                    s += &tr!(", {}", c);
                 }
                 match lang(a) {
-                    Some(l) => format!("{l} · {s}"),
+                    Some(l) => tr!("{} · {}", l, s),
                     None => s,
                 }
             })
             .collect();
         match audio.len() {
             0 => {}
-            1 => rows.push(("Audio Codec", audio[0].clone())),
-            n => rows.push(("Audio Tracks", list_of(&audio, 6, n))),
+            1 => rows.push((t("Audio Codec"), audio[0].clone())),
+            n => rows.push((t("Audio Tracks"), list_of(&audio, 6, n))),
         }
         let subs: Vec<String> = kind("subtitle")
             .into_iter()
@@ -1457,11 +1459,11 @@ fn parse_media(json: &str, still: bool) -> Option<MediaInfo> {
             })
             .collect();
         if !subs.is_empty() {
-            rows.push(("Subtitles", list_of(&subs, 8, subs.len())));
+            rows.push((t("Subtitles"), list_of(&subs, 8, subs.len())));
         }
         let chapters = v.get("chapters").and_then(|c| c.as_array()).map(|c| c.len()).unwrap_or(0);
         if chapters > 0 {
-            rows.push(("Chapters", chapters.to_string()));
+            rows.push((t("Chapters"), chapters.to_string()));
         }
     }
     Some(MediaInfo { moving, rows, location: None })
@@ -1471,7 +1473,7 @@ fn parse_media(json: &str, still: bool) -> Option<MediaInfo> {
 fn list_of(items: &[String], most: usize, n: usize) -> String {
     let mut shown: Vec<String> = items.iter().take(most).cloned().collect();
     if n > most {
-        shown.push(format!("and {} more", n - most));
+        shown.push(tr!("and {} more", n - most));
     }
     shown.join("\n")
 }
@@ -1484,7 +1486,7 @@ fn channels(n: Option<u64>) -> Option<String> {
         2 => "stereo".into(),
         6 => "5.1".into(),
         8 => "7.1".into(),
-        n => format!("{n} channels"),
+        n => tr!("{} channels", n),
     })
 }
 
@@ -1608,13 +1610,13 @@ fn parse_audio(json: &str) -> Option<Vec<(&'static str, String)>> {
     let tag = |keys: &[&str]| keys.iter().find_map(|k| tags.get(*k).cloned());
     let mut rows: Vec<(&'static str, String)> = Vec::new();
     let artist = tag(&["artist"]);
-    for (label, keys) in [("Title", &["title"][..]), ("Artist", &["artist"]), ("Album", &["album"])] {
+    for (label, keys) in [(t("Title"), &["title"][..]), (t("Artist"), &["artist"]), (t("Album"), &["album"])] {
         if let Some(t) = tag(keys) {
             rows.push((label, t));
         }
     }
     if let Some(a) = tag(&["album_artist", "albumartist", "album artist"]).filter(|a| Some(a) != artist.as_ref()) {
-        rows.push(("Album Artist", a));
+        rows.push((t("Album Artist"), a));
     }
     // "3/12", or a separate total
     let of = |n: Option<String>, total: Option<String>| -> Option<String> {
@@ -1626,31 +1628,31 @@ fn parse_audio(json: &str) -> Option<Vec<(&'static str, String)>> {
         let num = num.trim_start_matches('0');
         let num = if num.is_empty() { "0" } else { num };
         match tot.map(|t| t.trim_start_matches('0').to_string()).filter(|t| !t.is_empty() && t != "0") {
-            Some(t) => Some(format!("{num} of {t}")),
+            Some(t) => Some(tr!("{} of {}", num, t)),
             None => Some(num.to_string()),
         }
     };
     if let Some(t) = of(tag(&["track", "tracknumber"]), tag(&["tracktotal", "totaltracks"])) {
-        rows.push(("Track", t));
+        rows.push((crate::i18n::t("Track"), t));
     }
     // (a disc only where there is more than one)
     if let Some(d) = of(tag(&["disc", "discnumber"]), tag(&["disctotal", "totaldiscs"])).filter(|d| d != "1" && d != "1 of 1") {
-        rows.push(("Disc", d));
+        rows.push((t("Disc"), d));
     }
     if let Some(y) = tag(&["date", "year", "originaldate"]) {
         // (a full date stays one; a timestamp's year is enough)
         let y = if y.len() > 10 && y.as_bytes().get(4) == Some(&b'-') { y[..10].to_string() } else { y };
-        rows.push(("Year", y));
+        rows.push((t("Year"), y));
     }
     for (label, keys) in [
-        ("Genre", &["genre"][..]),
-        ("Composer", &["composer"]),
-        ("Conductor", &["conductor"]),
-        ("Lyricist", &["lyricist"]),
-        ("Label", &["label", "publisher", "organization"]),
-        ("Catalog No.", &["catalognumber", "catalog_number"]),
+        (t("Genre"), &["genre"][..]),
+        (t("Composer"), &["composer"]),
+        (t("Conductor"), &["conductor"]),
+        (t("Lyricist"), &["lyricist"]),
+        (t("Label"), &["label", "publisher", "organization"]),
+        (t("Catalog No."), &["catalognumber", "catalog_number"]),
         ("ISRC", &["isrc", "tsrc"]),
-        ("Copyright", &["copyright"]),
+        (t("Copyright"), &["copyright"]),
     ] {
         if let Some(t) = tag(keys) {
             rows.push((label, t));
@@ -1661,20 +1663,20 @@ fn parse_audio(json: &str) -> Option<Vec<(&'static str, String)>> {
         rows.push(("BPM", trim_num(bpm, 1)));
     }
     if let Some(k) = tag(&["initialkey", "key", "tkey"]) {
-        rows.push(("Key", k));
+        rows.push((t("Key"), k));
     }
     if tag(&["compilation", "tcmp", "cpil"]).is_some_and(|c| c == "1" || c.eq_ignore_ascii_case("true")) {
-        rows.push(("Compilation", "Yes".into()));
+        rows.push((t("Compilation"), t("Yes").into()));
     }
     // (lyrics: ID3's USLT is "lyrics-eng" and its kin)
     if tags.keys().any(|k| k == "lyrics" || k == "unsyncedlyrics" || k.starts_with("lyrics-") || k == "uslt") {
-        rows.push(("Lyrics", "Included".into()));
+        rows.push((t("Lyrics"), t("Included").into()));
     }
     // ReplayGain: how much quieter or louder it plays, track and album
     let gain = |k: &str| tag(&[k]).and_then(|g| g.trim_end_matches("dB").trim().parse::<f64>().ok());
-    let rg: Vec<String> = [("Track", gain("replaygain_track_gain")), ("Album", gain("replaygain_album_gain"))]
+    let rg: Vec<String> = [(t("Track"), gain("replaygain_track_gain")), (t("Album"), gain("replaygain_album_gain"))]
         .into_iter()
-        .filter_map(|(what, g)| g.map(|g| format!("{what} {}{:.1} dB", if g > 0.0 { "+" } else { "" }, g).replace('-', "−")))
+        .filter_map(|(what, g)| g.map(|g| tr!("{} {}{} dB", what, if g > 0.0 { "+" } else { "" }, format!("{:.1}", g)).replace('-', "−")))
         .collect();
     if !rg.is_empty() {
         rows.push(("ReplayGain", rg.join(" · ")));
@@ -1683,7 +1685,7 @@ fn parse_audio(json: &str) -> Option<Vec<(&'static str, String)>> {
     let secs = [format, Some(audio)].into_iter().flatten().find_map(|o| o.get("duration").and_then(|d| d.as_str()).and_then(|d| d.parse::<f64>().ok()));
     if let Some(s) = secs.filter(|s| *s > 0.0) {
         let t = s.round() as u64;
-        rows.push(("Length", if t >= 3600 { format!("{}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60) } else { format!("{}:{:02}", t / 60, t % 60) }));
+        rows.push((crate::i18n::t("Length"), if t >= 3600 { format!("{}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60) } else { format!("{}:{:02}", t / 60, t % 60) }));
     }
     // Format: "FLAC · 24-bit · 96 kHz · stereo", "MP3 · 320 kbit/s · 44.1 kHz · stereo"
     let num = |o: &serde_json::Value, k: &str| -> Option<u64> { o.get(k).and_then(|x| x.as_str().and_then(|s| s.parse().ok()).or_else(|| x.as_u64())) };
@@ -1696,32 +1698,32 @@ fn parse_audio(json: &str) -> Option<Vec<(&'static str, String)>> {
             parts.push(format!("{b}-bit"));
         }
     } else if let Some(b) = num(audio, "bit_rate").or_else(|| format.and_then(|f| num(f, "bit_rate"))).filter(|b| *b > 0) {
-        parts.push(format!("{} kbit/s", (b as f64 / 1000.0).round() as u64));
+        parts.push(tr!("{} kbit/s", (b as f64 / 1000.0).round() as u64));
     }
     if let Some(hz) = num(audio, "sample_rate").filter(|h| *h > 0) {
-        parts.push(format!("{} kHz", trim_num(hz as f64 / 1000.0, 1)));
+        parts.push(tr!("{} kHz", trim_num(hz as f64 / 1000.0, 1)));
     }
     if let Some(c) = channels(audio.get("channels").and_then(|x| x.as_u64())) {
         parts.push(c);
     }
-    rows.push(("Format", parts.join(" · ")));
+    rows.push((t("Format"), parts.join(" · ")));
     // (what made the file, unless it is FFmpeg's own mark)
     if let Some(e) = tag(&["encoded_by", "encoder", "encoder_settings", "tool"]).filter(|e| !e.starts_with("Lavf") && !e.starts_with("Lavc")) {
-        rows.push(("Encoder", e));
+        rows.push((t("Encoder"), e));
     }
     if let Some(c) = tag(&["comment", "description"]).filter(|c| c.chars().count() <= 200) {
-        rows.push(("Comment", c));
+        rows.push((t("Comment"), c));
     }
     Some(rows)
 }
 
 fn resolution(w: u32, h: u32) -> String {
-    format!("{w} \u{00d7} {h}")
+    tr!("{} \u{00d7} {}", w, h)
 }
 
 /// 30, 29.97, 23.976 fps (two decimals for the NTSC rates, none when whole)
 fn frame_rate(fps: f64) -> String {
-    format!("{} fps", trim_num(fps, if (fps - fps.round()).abs() < 0.005 { 0 } else if (fps * 100.0 - (fps * 100.0).round()).abs() < 0.05 { 2 } else { 3 }))
+    tr!("{} fps", trim_num(fps, if (fps - fps.round()).abs() < 0.005 { 0 } else if (fps * 100.0 - (fps * 100.0).round()).abs() < 0.05 { 2 } else { 3 }))
 }
 
 fn trim_num(v: f64, places: usize) -> String {
@@ -1737,35 +1739,35 @@ fn codec_name(n: &str) -> String {
         "av1" => "AV1".into(),
         "vp9" => "VP9".into(),
         "vp8" => "VP8".into(),
-        "mpeg4" => "MPEG-4 Part 2".into(),
+        "mpeg4" => t("MPEG-4 Part 2").into(),
         "mpeg2video" => "MPEG-2".into(),
         "mpeg1video" => "MPEG-1".into(),
         "prores" => "ProRes".into(),
         "dnxhd" => "DNxHD".into(),
-        "theora" => "Theora".into(),
-        "wmv3" | "wmv2" | "wmv1" => "Windows Media Video".into(),
-        "mjpeg" => "Motion JPEG".into(),
+        "theora" => t("Theora").into(),
+        "wmv3" | "wmv2" | "wmv1" => t("Windows Media Video").into(),
+        "mjpeg" => t("Motion JPEG").into(),
         "gif" => "GIF".into(),
         "webp" => "WebP".into(),
         "aac" => "AAC".into(),
-        "opus" => "Opus".into(),
-        "vorbis" => "Vorbis".into(),
+        "opus" => t("Opus").into(),
+        "vorbis" => t("Vorbis").into(),
         "mp3" => "MP3".into(),
         "mp2" => "MP2".into(),
         "flac" => "FLAC".into(),
-        "alac" => "Apple Lossless".into(),
+        "alac" => t("Apple Lossless").into(),
         "wavpack" => "WavPack".into(),
-        "ape" => "Monkey's Audio".into(),
+        "ape" => t("Monkey's Audio").into(),
         "tta" => "TTA".into(),
-        "musepack7" | "musepack8" => "Musepack".into(),
+        "musepack7" | "musepack8" => t("Musepack").into(),
         n if n.starts_with("dsd_") => "DSD".into(),
-        "ac3" => "Dolby Digital (AC-3)".into(),
-        "eac3" => "Dolby Digital Plus (E-AC-3)".into(),
-        "truehd" => "Dolby TrueHD".into(),
+        "ac3" => t("Dolby Digital (AC-3)").into(),
+        "eac3" => t("Dolby Digital Plus (E-AC-3)").into(),
+        "truehd" => t("Dolby TrueHD").into(),
         "dts" => "DTS".into(),
-        "wmav2" | "wmav1" | "wmapro" => "Windows Media Audio".into(),
+        "wmav2" | "wmav1" | "wmapro" => t("Windows Media Audio").into(),
         n if n.starts_with("pcm_") => "PCM".into(),
-        "" => "Unknown".into(),
+        "" => t("Unknown").into(),
         n => n.to_uppercase(),
     }
 }

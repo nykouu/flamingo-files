@@ -3,6 +3,8 @@
 //! background), where it lives, how much space is left on its drive, and who
 //! may read or change it.
 
+use tuck_core::i18n::t;
+use tuck_core::tr;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::PathBuf;
 
@@ -19,7 +21,7 @@ pub fn show(parent: &gtk::Widget, items: &[FileItem]) {
         return;
     }
     let dialog = adw::PreferencesDialog::builder()
-        .title(if items.len() == 1 { "Properties".to_string() } else { format!("Properties of {} Items", items.len()) })
+        .title(if items.len() == 1 { t("Properties").to_string() } else { tr!("Properties of {} Items", items.len()) })
         .search_enabled(false)
         .content_width(440)
         .build();
@@ -29,14 +31,14 @@ pub fn show(parent: &gtk::Widget, items: &[FileItem]) {
     // Header: icon, name, kind.
     let head = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).margin_bottom(6).build();
     let icon = gtk::Image::builder().gicon(&items[0].icon()).pixel_size(96).build();
-    let title = if items.len() == 1 { items[0].name() } else { format!("{} items", items.len()) };
+    let title = if items.len() == 1 { items[0].name() } else { tr!("{} items", items.len()) };
     let name = gtk::Label::builder().label(&title).wrap(true).justify(gtk::Justification::Center).css_classes(["title-2"]).build();
     let kind_text = if items.len() == 1 {
         let k = items[0].meta().type_name.clone();
-        if k.is_empty() { "Unknown kind".into() } else { k }
+        if k.is_empty() { t("Unknown kind").into() } else { k }
     } else {
         let dirs = items.iter().filter(|i| i.is_dir()).count();
-        format!("{} folders, {} files", dirs, items.len() - dirs)
+        tr!("{} folders, {} files", dirs, items.len() - dirs)
     };
     let kind = gtk::Label::builder().label(&kind_text).css_classes(["dim-label"]).build();
     head.append(&icon);
@@ -46,24 +48,24 @@ pub fn show(parent: &gtk::Widget, items: &[FileItem]) {
     head_group.add(&head);
     page.add(&head_group);
 
-    let general = adw::PreferencesGroup::builder().title("General").build();
+    let general = adw::PreferencesGroup::builder().title(t("General")).build();
     page.add(&general);
 
     let paths: Vec<PathBuf> = items.iter().filter_map(|i| i.path()).collect();
-    let size_row = row(&general, "Size", "Calculating…");
+    let size_row = row(&general, t("Size"), t("Calculating…"));
     measure_into(&size_row, paths.clone(), items.iter().any(|i| i.is_dir()));
 
     if let [item] = items {
         if let Some(parent_dir) = item.file().parent() {
             let loc = crate::address::text(&parent_dir);
-            let r = row(&general, "Location", &loc);
+            let r = row(&general, t("Location"), &loc);
             let open = gtk::Button::builder()
                 .icon_name("tuck-open-folder-symbolic")
-                .tooltip_text("Open Containing Folder")
+                .tooltip_text(t("Open Containing Folder"))
                 .valign(gtk::Align::Center)
                 .css_classes(["flat"])
                 .build();
-            open.update_property(&[gtk::accessible::Property::Label("Open Containing Folder")]);
+            open.update_property(&[gtk::accessible::Property::Label(t("Open Containing Folder"))]);
             let f = parent_dir.clone();
             let d = dialog.clone();
             open.connect_clicked(move |b| {
@@ -74,20 +76,20 @@ pub fn show(parent: &gtk::Widget, items: &[FileItem]) {
             r.add_suffix(&open);
         }
         if let Some(t) = item.link_target() {
-            row(&general, "Link Target", &t);
+            row(&general, tuck_core::i18n::t("Link Target"), &t);
         }
         if let Some((orig, deleted)) = item.trash_info() {
-            row(&general, "Original Location", &paths::display(&orig, &paths::home()));
+            row(&general, t("Original Location"), &paths::display(&orig, &paths::home()));
             if let Some(d) = deleted {
-                row(&general, "Deleted", &d.replace('T', " "));
+                row(&general, t("Deleted"), &d.replace('T', " "));
             }
         }
         if let Some(p) = item.path()
             && let Ok(m) = std::fs::symlink_metadata(&p) {
-                row(&general, "Modified", &format::date_full(m.mtime()));
-                row(&general, "Accessed", &format::date_full(m.atime()));
+                row(&general, t("Modified"), &format::date_full(m.mtime()));
+                row(&general, t("Accessed"), &format::date_full(m.atime()));
                 if let Some(c) = item.created() {
-                    row(&general, "Created", &format::date_full(c));
+                    row(&general, t("Created"), &format::date_full(c));
                 }
             }
     }
@@ -98,11 +100,11 @@ pub fn show(parent: &gtk::Widget, items: &[FileItem]) {
         let dotted = items.iter().all(|i| i.name().starts_with('.'));
         let mine = paths.iter().all(|p| tuck_core::hiddenset::contains(p));
         let hidden = adw::SwitchRow::builder()
-            .title("Hidden")
+            .title(t("Hidden"))
             .subtitle(if dotted {
-                "Its name starts with a dot, which hides it everywhere"
+                t("Its name starts with a dot, which hides it everywhere")
             } else {
-                "Hide it in Flamingo Files, without renaming it. Other apps still show it"
+                t("Hide it in Flamingo Files, without renaming it. Other apps still show it")
             })
             .active(dotted || mine)
             .sensitive(!dotted)
@@ -131,9 +133,9 @@ pub fn show(parent: &gtk::Widget, items: &[FileItem]) {
         let cf = adw::SwitchRow::builder()
             .title("Case-Insensitive")
             .subtitle(if empty {
-                "Names in it match whatever their case, as on Windows"
+                t("Names in it match whatever their case, as on Windows")
             } else {
-                "Names in it match whatever their case. Only an empty folder can change this"
+                t("Names in it match whatever their case. Only an empty folder can change this")
             })
             .active(on)
             .sensitive(empty)
@@ -157,8 +159,8 @@ pub fn show(parent: &gtk::Widget, items: &[FileItem]) {
     // Drive.
     if let Some(first) = paths.first() {
         let probe = if first.is_dir() { first.clone() } else { first.parent().map(PathBuf::from).unwrap_or_else(|| first.clone()) };
-        let drive = adw::PreferencesGroup::builder().title("Drive").build();
-        let r = row(&drive, "Free Space", "…");
+        let drive = adw::PreferencesGroup::builder().title(t("Drive")).build();
+        let r = row(&drive, t("Free Space"), "…");
         page.add(&drive);
         free_space_into(&r, gio::File::for_path(&probe), None);
     }
@@ -187,17 +189,17 @@ fn free_space_into(r: &adw::ActionRow, f: gio::File, fs_row: Option<adw::ActionR
     let r = r.clone();
     glib::MainContext::default().spawn_local(async move {
         let Ok(info) = f.query_filesystem_info_future("filesystem::size,filesystem::free,filesystem::type", glib::Priority::LOW).await else {
-            r.set_subtitle("Unknown");
+            r.set_subtitle(t("Unknown"));
             return;
         };
         let size = info.attribute_uint64("filesystem::size");
         let free = info.attribute_uint64("filesystem::free");
         let fs = info.attribute_string("filesystem::type").map(|s| s.to_string()).unwrap_or_default();
-        let inline = if fs.is_empty() || fs_row.is_some() { String::new() } else { format!(" · {fs}") };
+        let inline = if fs.is_empty() || fs_row.is_some() { String::new() } else { tr!(" · {}", fs) };
         if let Some(fr) = &fs_row {
-            fr.set_subtitle(if fs.is_empty() { "Unknown" } else { &fs });
+            fr.set_subtitle(if fs.is_empty() { t("Unknown") } else { &fs });
         }
-        r.set_subtitle(&format!("{} free of {}{inline}", format::size(free), format::size(size)));
+        r.set_subtitle(&tr!("{} free of {}{}", format::size(free), format::size(size), inline));
         let bar = gtk::LevelBar::builder().value(if size > 0 { (size - free) as f64 / size as f64 } else { 0.0 }).width_request(90).valign(gtk::Align::Center).css_classes(["storage-bar"]).build();
         bar.remove_offset_value(Some(gtk::LEVEL_BAR_OFFSET_LOW));
         bar.remove_offset_value(Some(gtk::LEVEL_BAR_OFFSET_HIGH));
@@ -243,10 +245,10 @@ pub fn show_drive(parent: &gtk::Widget, d: DriveProps, changed: impl Fn() + 'sta
     let icon = gtk::Image::builder().gicon(&drive_gicon(look().as_deref(), &d.own_icon)).pixel_size(96).build();
     let local = d.root.as_ref().and_then(|r| r.path());
     let kind = match (&d.root, &local) {
-        (None, _) => "Drive, not mounted",
-        (Some(_), None) => "Network share",
-        (Some(_), Some(_)) if d.device.is_some() => "Drive",
-        _ => "Mounted folder",
+        (None, _) => t("Drive, not mounted"),
+        (Some(_), None) => t("Network share"),
+        (Some(_), Some(_)) if d.device.is_some() => t("Drive"),
+        _ => t("Mounted folder"),
     };
     head.append(&icon);
     head.append(&gtk::Label::builder().label(&d.name).wrap(true).justify(gtk::Justification::Center).css_classes(["title-2"]).build());
@@ -255,21 +257,21 @@ pub fn show_drive(parent: &gtk::Widget, d: DriveProps, changed: impl Fn() + 'sta
     head_group.add(&head);
     page.add(&head_group);
 
-    let general = adw::PreferencesGroup::builder().title("General").build();
+    let general = adw::PreferencesGroup::builder().title(t("General")).build();
     page.add(&general);
     if let Some(root) = &d.root {
         let (title, value) = match &local {
-            Some(p) => ("Mounted At", p.display().to_string()),
-            None => ("Address", crate::address::text(root)),
+            Some(p) => (t("Mounted At"), p.display().to_string()),
+            None => (t("Address"), crate::address::text(root)),
         };
         let r = row(&general, title, &value);
         let open = gtk::Button::builder()
             .icon_name("tuck-open-folder-symbolic")
-            .tooltip_text("Open")
+            .tooltip_text(t("Open"))
             .valign(gtk::Align::Center)
             .css_classes(["flat"])
             .build();
-        open.update_property(&[gtk::accessible::Property::Label("Open")]);
+        open.update_property(&[gtk::accessible::Property::Label(t("Open"))]);
         let (f, dlg) = (root.clone(), dialog.clone());
         open.connect_clicked(move |b| {
             let launcher = gtk::FileLauncher::new(Some(&f));
@@ -281,28 +283,28 @@ pub fn show_drive(parent: &gtk::Widget, d: DriveProps, changed: impl Fn() + 'sta
     // (what the disk is: its model, and solid state or spinning, from sysfs)
     if let Some(hw) = d.device.as_deref().and_then(tuck_core::drives::hardware) {
         if let Some(m) = &hw.model {
-            row(&general, "Model", m);
+            row(&general, t("Model"), m);
         }
         if let Some(k) = hw.kind {
-            row(&general, "Type", k);
+            row(&general, t("Type"), k);
         }
     }
     if let Some(dev) = &d.device {
-        row(&general, "Device", dev);
+        row(&general, t("Device"), dev);
     }
     if let Some(uuid) = d.key.as_deref().and_then(|k| k.strip_prefix("uuid:")) {
         row(&general, "UUID", uuid);
     }
     match &d.root {
         Some(root) => {
-            let fs = row(&general, "File System", "…");
-            let space = adw::PreferencesGroup::builder().title("Space").build();
+            let fs = row(&general, t("File System"), "…");
+            let space = adw::PreferencesGroup::builder().title(t("Space")).build();
             page.add(&space);
-            let free = row(&space, "Free Space", "…");
+            let free = row(&space, t("Free Space"), "…");
             free_space_into(&free, root.clone(), Some(fs));
         }
         None => {
-            row(&general, "Status", "Not mounted");
+            row(&general, t("Status"), t("Not mounted"));
         }
     }
 
@@ -316,11 +318,11 @@ pub fn show_drive(parent: &gtk::Widget, d: DriveProps, changed: impl Fn() + 'sta
 /// the sidebar; choosing one replaces the other
 fn drive_customization(dialog: &adw::PreferencesDialog, key: String, head: &gtk::Image, own: String, changed: std::rc::Rc<dyn Fn()>) -> adw::PreferencesGroup {
     let g = adw::PreferencesGroup::builder()
-        .title("Customization")
-        .description("Shown for this drive in the sidebar")
+        .title(t("Customization"))
+        .description(t("Shown for this drive in the sidebar"))
         .build();
-    let (sym_row, sym_prev, sym_clear) = look_row("Symbol", "An icon in place of the drive's own");
-    let (img_row, img_prev, img_clear) = look_row("Image", "A picture in place of the drive's icon");
+    let (sym_row, sym_prev, sym_clear) = look_row(t("Symbol"), t("An icon in place of the drive's own"));
+    let (img_row, img_prev, img_clear) = look_row(t("Image"), t("A picture in place of the drive's icon"));
     img_prev.set_pixel_size(24);
     let show = {
         let (key, head, own) = (key.clone(), head.clone(), own.clone());
@@ -346,7 +348,7 @@ fn drive_customization(dialog: &adw::PreferencesDialog, key: String, head: &gtk:
         let (d, show, changed) = (dialog.clone(), show.clone(), changed.clone());
         move |r: std::io::Result<()>| {
             if let Err(e) = r {
-                d.add_toast(adw::Toast::new(&format!("Couldn't change the drive's look: {e}")));
+                d.add_toast(adw::Toast::new(&tr!("Couldn't change the drive's look: {}", e)));
             }
             show();
             changed();
@@ -363,7 +365,7 @@ fn drive_customization(dialog: &adw::PreferencesDialog, key: String, head: &gtk:
         let (d, key, done) = (dialog.clone(), key.clone(), done.clone());
         img_row.connect_activated(move |_| {
             let filter = gtk::FileFilter::new();
-            filter.set_name(Some("Images"));
+            filter.set_name(Some(t("Images")));
             filter.add_pixbuf_formats();
             filter.add_mime_type("image/svg+xml");
             let filters = gio::ListStore::new::<gtk::FileFilter>();
@@ -392,11 +394,11 @@ fn look_row(title: &str, subtitle: &str) -> (adw::ActionRow, gtk::Image, gtk::Bu
     let preview = gtk::Image::builder().pixel_size(16).valign(gtk::Align::Center).build();
     let clear = gtk::Button::builder()
         .icon_name("edit-clear-symbolic")
-        .tooltip_text(format!("Remove {title}"))
+        .tooltip_text(tr!("Remove {}", title))
         .valign(gtk::Align::Center)
         .css_classes(["flat"])
         .build();
-    clear.update_property(&[gtk::accessible::Property::Label(&format!("Remove {title}"))]);
+    clear.update_property(&[gtk::accessible::Property::Label(&tr!("Remove {}", title))]);
     r.add_suffix(&preview);
     r.add_suffix(&clear);
     r.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
@@ -429,7 +431,7 @@ fn measure_into(row: &adw::ActionRow, paths: Vec<PathBuf>, has_dirs: bool) {
     row.connect_destroy(move |_| cancel.cancel());
     glib::MainContext::default().spawn_local(async move {
         if let Ok((bytes, items)) = rx.recv().await {
-            let mut text = format!("{} ({} bytes)", format::size(bytes), group_digits(bytes));
+            let mut text = tr!("{} ({} bytes)", format::size(bytes), group_digits(bytes));
             if has_dirs {
                 text.push_str(&format!(" · {}", format::item_count(items)));
             }
@@ -446,11 +448,11 @@ fn permissions_group(dialog: &adw::PreferencesDialog, path: PathBuf, m: &std::fs
     let can_change = me == 0 || me == m.uid();
 
     let g = adw::PreferencesGroup::builder()
-        .title("Permissions")
+        .title(t("Permissions"))
         .description(if can_change {
-            format!("{} ({:o})", perms::mode_string(mode), mode & 0o7777)
+            tr!("{} ({})", perms::mode_string(mode), format!("{:o}", mode & 0o7777))
         } else {
-            format!("{} ({:o}) — only {owner} can change these.", perms::mode_string(mode), mode & 0o7777)
+            tr!("{} ({}) — only {} can change these.", perms::mode_string(mode), format!("{:o}", mode & 0o7777), owner)
         })
         .build();
     let state = std::rc::Rc::new(std::cell::Cell::new(mode));
@@ -464,11 +466,11 @@ fn permissions_group(dialog: &adw::PreferencesDialog, path: PathBuf, m: &std::fs
             match std::fs::set_permissions(&path, std::fs::Permissions::from_mode(new_mode)) {
                 Ok(()) => {
                     state.set(new_mode);
-                    g.set_description(Some(&format!("{} ({:o})", perms::mode_string(new_mode), new_mode & 0o7777)));
+                    g.set_description(Some(&tr!("{} ({})", perms::mode_string(new_mode), format!("{:o}", new_mode & 0o7777))));
                     true
                 }
                 Err(e) => {
-                    let err = ops::OpError::io(&e, &path, "change the permissions of");
+                    let err = ops::OpError::io(&e, &path, t("change the permissions of"));
                     dialog.add_toast(adw::Toast::new(&format!("{} {}", err.message, err.hint)));
                     false
                 }
@@ -477,7 +479,7 @@ fn permissions_group(dialog: &adw::PreferencesDialog, path: PathBuf, m: &std::fs
     };
     let apply = std::rc::Rc::new(apply);
 
-    for (who, title) in [(Who::Owner, format!("Owner · {owner}")), (Who::Group, format!("Group · {group_name}")), (Who::Others, "Everyone Else".to_string())] {
+    for (who, title) in [(Who::Owner, tr!("Owner · {}", owner)), (Who::Group, tr!("Group · {}", group_name)), (Who::Others, t("Everyone Else").to_string())] {
         let current = perms::access(mode, who);
         let labels: Vec<&str> = Access::CHOICES.iter().map(|a| a.label(is_dir)).collect();
         let list = gtk::StringList::new(&labels);
@@ -508,8 +510,8 @@ fn permissions_group(dialog: &adw::PreferencesDialog, path: PathBuf, m: &std::fs
 
     if !is_dir {
         let exec = adw::SwitchRow::builder()
-            .title("Allow Running as a Program")
-            .subtitle("Needed for scripts and AppImages")
+            .title(t("Allow Running as a Program"))
+            .subtitle(t("Needed for scripts and AppImages"))
             .active(perms::is_executable(mode))
             .sensitive(can_change)
             .build();
@@ -543,27 +545,27 @@ fn group_digits(n: u64) -> String {
 /// the folder icon); choosing one replaces the other
 fn customization_group(dialog: &adw::PreferencesDialog, path: PathBuf, head: &gtk::Image, item: &FileItem) -> adw::PreferencesGroup {
     let g = adw::PreferencesGroup::builder()
-        .title("Customization")
-        .description("Also shown in the sidebar when the folder is bookmarked")
+        .title(t("Customization"))
+        .description(t("Also shown in the sidebar when the folder is bookmarked"))
         .build();
     let suffixes = |r: &adw::ActionRow, what: &str| {
         let preview = gtk::Image::builder().pixel_size(16).valign(gtk::Align::Center).build();
         let clear = gtk::Button::builder()
             .icon_name("edit-clear-symbolic")
-            .tooltip_text(format!("Remove {what}"))
+            .tooltip_text(tr!("Remove {}", what))
             .valign(gtk::Align::Center)
             .css_classes(["flat"])
             .build();
-        clear.update_property(&[gtk::accessible::Property::Label(&format!("Remove {what}"))]);
+        clear.update_property(&[gtk::accessible::Property::Label(&tr!("Remove {}", what))]);
         r.add_suffix(&preview);
         r.add_suffix(&clear);
         r.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
         (preview, clear)
     };
-    let sym_row = adw::ActionRow::builder().title("Symbol").subtitle("An icon drawn on the folder").activatable(true).build();
-    let img_row = adw::ActionRow::builder().title("Image").subtitle("A picture in place of the folder icon").activatable(true).build();
-    let (sym_prev, sym_clear) = suffixes(&sym_row, "Symbol");
-    let (img_prev, img_clear) = suffixes(&img_row, "Image");
+    let sym_row = adw::ActionRow::builder().title(t("Symbol")).subtitle(t("An icon drawn on the folder")).activatable(true).build();
+    let img_row = adw::ActionRow::builder().title(t("Image")).subtitle(t("A picture in place of the folder icon")).activatable(true).build();
+    let (sym_prev, sym_clear) = suffixes(&sym_row, t("Symbol"));
+    let (img_prev, img_clear) = suffixes(&img_row, t("Image"));
     img_prev.set_pixel_size(24);
 
     // (the header's own icon: the folder with its symbol on it)
@@ -601,7 +603,7 @@ fn customization_group(dialog: &adw::PreferencesDialog, path: PathBuf, head: &gt
         let d = dialog.clone();
         move |r: std::io::Result<()>| {
             if let Err(e) = r {
-                d.add_toast(adw::Toast::new(&format!("Couldn't change the folder's look: {e}")));
+                d.add_toast(adw::Toast::new(&tr!("Couldn't change the folder's look: {}", e)));
             }
         }
     };
@@ -620,7 +622,7 @@ fn customization_group(dialog: &adw::PreferencesDialog, path: PathBuf, head: &gt
         let (d, path, show, report) = (dialog.clone(), path.clone(), show.clone(), report.clone());
         img_row.connect_activated(move |_| {
             let filter = gtk::FileFilter::new();
-            filter.set_name(Some("Images"));
+            filter.set_name(Some(t("Images")));
             filter.add_pixbuf_formats();
             filter.add_mime_type("image/svg+xml");
             let filters = gio::ListStore::new::<gtk::FileFilter>();

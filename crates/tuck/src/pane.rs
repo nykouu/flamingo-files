@@ -8,6 +8,8 @@
 //!       → MultiSelection            (Icons, Compact)
 //!       → TreeListModel → MultiSelection   (Details, expandable folders)
 
+use tuck_core::i18n::t;
+use tuck_core::tr;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
@@ -215,9 +217,9 @@ impl Pane {
             .reorderable(true)
             .css_classes(["file-details"])
             .build();
-        icons.update_property(&[gtk::accessible::Property::Label("Files")]);
-        compact.update_property(&[gtk::accessible::Property::Label("Files")]);
-        details.update_property(&[gtk::accessible::Property::Label("Files")]);
+        icons.update_property(&[gtk::accessible::Property::Label(t("Files"))]);
+        compact.update_property(&[gtk::accessible::Property::Label(t("Files"))]);
+        details.update_property(&[gtk::accessible::Property::Label(t("Files"))]);
 
         let stack = gtk::Stack::builder()
             .vexpand(true)
@@ -269,11 +271,11 @@ impl Pane {
         let sort_button = gtk::MenuButton::builder()
             .icon_name("tuck-sort-symbolic")
             .menu_model(&sort_menu())
-            .tooltip_text("Sort and Group")
+            .tooltip_text(t("Sort and Group"))
             .css_classes(["flat", "circular"])
             .valign(gtk::Align::Center)
             .build();
-        sort_button.update_property(&[gtk::accessible::Property::Label("Sort and Group")]);
+        sort_button.update_property(&[gtk::accessible::Property::Label(t("Sort and Group"))]);
         let heading = gtk::Box::builder()
             .orientation(gtk::Orientation::Horizontal)
             .spacing(12)
@@ -283,16 +285,16 @@ impl Pane {
         heading.append(&sort_button);
 
         let filter_entry = gtk::SearchEntry::builder()
-            .placeholder_text("Filter by name")
+            .placeholder_text(t("Filter by name"))
             .hexpand(true)
             .build();
-        filter_entry.update_property(&[gtk::accessible::Property::Label("Filter by name")]);
+        filter_entry.update_property(&[gtk::accessible::Property::Label(t("Filter by name"))]);
         let filter_close = gtk::Button::builder()
             .icon_name("tuck-close-symbolic")
-            .tooltip_text("Close Filter")
+            .tooltip_text(t("Close Filter"))
             .css_classes(["flat", "circular"])
             .build();
-        filter_close.update_property(&[gtk::accessible::Property::Label("Close Filter")]);
+        filter_close.update_property(&[gtk::accessible::Property::Label(t("Close Filter"))]);
         let filter_box = gtk::Box::builder()
             .spacing(6)
             .css_classes(["filter-bar"])
@@ -835,21 +837,21 @@ impl Pane {
             let hidden_only = self.store().n_items() > 0;
             self.0.status.set_icon_name(Some("tuck-folder-symbolic"));
             if filtered {
-                self.0.status.set_title("No Matches");
-                self.0.status.set_description(Some("No items in this folder match the filter."));
+                self.0.status.set_title(t("No Matches"));
+                self.0.status.set_description(Some(t("No items in this folder match the filter.")));
             } else if hidden_only {
-                self.0.status.set_title("Only Hidden Items");
+                self.0.status.set_title(t("Only Hidden Items"));
                 self.0
                     .status
-                    .set_description(Some("Press Ctrl+H to show hidden files."));
+                    .set_description(Some(t("Press Ctrl+H to show hidden files.")));
             } else if self.location().uri_scheme().as_deref() == Some("network") {
                 // Nautilus's empty Network (nautilus-files-view.c
                 // real_check_empty_states)
                 self.0.status.set_icon_name(Some("network-workgroup-symbolic"));
-                self.0.status.set_title("No Known Connections");
-                self.0.status.set_description(Some("Enter an address to connect to a network location."));
+                self.0.status.set_title(t("No Known Connections"));
+                self.0.status.set_description(Some(t("Enter an address to connect to a network location.")));
             } else {
-                self.0.status.set_title("Folder Is Empty");
+                self.0.status.set_title(t("Folder Is Empty"));
                 self.0.status.set_description(None);
             }
             self.0.stack.set_visible_child_name("status");
@@ -883,25 +885,25 @@ impl Pane {
             let mut text = self.0.search_status.borrow().clone();
             let sel = self.selected_items();
             if !sel.is_empty() {
-                text.push_str(&format!(" · {} selected", sel.len()));
+                text.push_str(&tr!(" · {} selected", sel.len()));
             }
             self.0.subtitle.set_label(&text);
             return;
         }
         if self.0.loading.get() && self.store().n_items() == 0 {
-            self.0.subtitle.set_label("Loading…");
+            self.0.subtitle.set_label(t("Loading…"));
             return;
         }
         let shown = self.0.sort_model.n_items() as u64;
         let mut text = format::item_count(shown);
         let hidden = self.store().n_items() as u64 - shown;
         if hidden > 0 && self.0.filter_text.borrow().is_empty() {
-            text.push_str(&format!(" · {hidden} hidden"));
+            text.push_str(&tr!(" · {} hidden", hidden));
         }
         let sel = self.selected_items();
         if !sel.is_empty() {
             let bytes: u64 = sel.iter().filter(|i| !i.is_dir()).map(|i| i.meta().size).sum();
-            text.push_str(&format!(" · {} selected", sel.len()));
+            text.push_str(&tr!(" · {} selected", sel.len()));
             if bytes > 0 {
                 text.push_str(&format!(" ({})", format::size(bytes)));
             }
@@ -972,8 +974,8 @@ impl Pane {
     fn show_search_view(&self) {
         if self.0.sort_model.n_items() == 0 {
             self.0.status.set_icon_name(Some("tuck-search-symbolic"));
-            self.0.status.set_title("No Results");
-            self.0.status.set_description(Some("Try fewer words, check the spelling, or search everywhere instead of this folder."));
+            self.0.status.set_title(t("No Results"));
+            self.0.status.set_description(Some(t("Try fewer words, check the spelling, or search everywhere instead of this folder.")));
             self.0.stack.set_visible_child_name("status");
         } else {
             self.0.stack.set_visible_child_name(self.settings().mode.id());
@@ -2104,7 +2106,7 @@ impl Pane {
                 let Some(item) = h.item().and_then(|o| unwrap_item(&o)) else { return };
                 let s = settings.get();
                 let text = if s.sort.folders_first && item.is_dir() && s.sort.key != SortKey::Size {
-                    "Folders".to_string()
+                    t("Folders").to_string()
                 } else {
                     item.with_group(s.sort.key, |g| g.label.clone())
                 };
@@ -2252,7 +2254,7 @@ impl Pane {
     fn build_columns(&self) {
         let size = self.settings().icon_size() as i32;
         let name = gtk::ColumnViewColumn::builder()
-            .title("Name")
+            .title(t("Name"))
             .id("name")
             .expand(true)
             .resizable(true)
@@ -2261,22 +2263,22 @@ impl Pane {
             .sorter(&dummy_sorter())
             .build();
         let size_col = size_column(self.0.size_owner);
-        let modified = text_column("Date Modified", "modified", false, 150, |item| {
+        let modified = text_column(t("Date Modified"), "modified", false, 150, |item| {
             format::date_relative(item.meta().modified, chrono::Local::now())
         });
-        let kind = text_column("Kind", "type", false, 150, |item| item.meta().type_name.clone());
-        let where_ = text_column("Where", "where", false, 220, |item| {
+        let kind = text_column(t("Kind"), "type", false, 150, |item| item.meta().type_name.clone());
+        let where_ = text_column(t("Where"), "where", false, 220, |item| {
             item.file().parent().map(|p| crate::address::text(&p)).unwrap_or_default()
         });
         where_.set_visible(false);
-        let created = text_column("Date Created", "created", false, 150, |item| {
+        let created = text_column(t("Date Created"), "created", false, 150, |item| {
             item.created().map(|c| format::date_relative(c, chrono::Local::now())).unwrap_or_else(|| "—".into())
         });
-        let permissions = text_column("Permissions", "permissions", false, 110, |item| {
+        let permissions = text_column(t("Permissions"), "permissions", false, 110, |item| {
             use std::os::unix::fs::MetadataExt;
             item.path().and_then(|p| std::fs::symlink_metadata(p).ok()).map(|m| tuck_core::perms::mode_string(m.mode())).unwrap_or_default()
         });
-        let owner = text_column("Owner", "owner", false, 110, |item| {
+        let owner = text_column(t("Owner"), "owner", false, 110, |item| {
             use std::os::unix::fs::MetadataExt;
             item.path().and_then(|p| std::fs::symlink_metadata(p).ok()).map(|m| owner_name(m.uid())).unwrap_or_default()
         });
@@ -2421,8 +2423,8 @@ fn bind_git(badge: &gtk::Widget, item: &FileItem) {
     match item.git().filter(|s| *s != tuck_core::git::State::Clean) {
         Some(s) => {
             badge.add_css_class(&format!("git-{}", s.id()));
-            badge.set_tooltip_text(Some(&format!("Git: {}", s.label())));
-            badge.update_property(&[gtk::accessible::Property::Label(&format!("Git: {}", s.label()))]);
+            badge.set_tooltip_text(Some(&tr!("Git: {}", s.label())));
+            badge.update_property(&[gtk::accessible::Property::Label(&tr!("Git: {}", s.label()))]);
             badge.set_visible(true);
         }
         None => badge.set_visible(false),
@@ -2649,7 +2651,7 @@ fn size_column(owner: u64) -> gtk::ColumnViewColumn {
         label.set_label(&text);
     });
     gtk::ColumnViewColumn::builder()
-        .title("Size")
+        .title(t("Size"))
         .id("size")
         .resizable(true)
         .fixed_width(90)
@@ -2664,15 +2666,15 @@ fn sort_menu() -> gio::Menu {
     for k in SortKey::ALL {
         by.append(Some(k.label()), Some(&format!("win.sort-by::{}", k.id())));
     }
-    menu.append_section(Some("Sort By"), &by);
+    menu.append_section(Some(t("Sort By")), &by);
     let order = gio::Menu::new();
-    order.append(Some("Descending"), Some("win.sort-descending"));
-    order.append(Some("Folders First"), Some("win.folders-first"));
+    order.append(Some(t("Descending")), Some("win.sort-descending"));
+    order.append(Some(t("Folders First")), Some("win.folders-first"));
     menu.append_section(None, &order);
     let show = gio::Menu::new();
-    show.append(Some("Show in Groups"), Some("win.show-groups"));
-    show.append(Some("Show Hidden Files"), Some("win.show-hidden"));
-    show.append(Some("Show Previews"), Some("win.show-previews"));
+    show.append(Some(t("Show in Groups")), Some("win.show-groups"));
+    show.append(Some(t("Show Hidden Files")), Some("win.show-hidden"));
+    show.append(Some(t("Show Previews")), Some("win.show-previews"));
     menu.append_section(None, &show);
     menu
 }
@@ -2686,7 +2688,7 @@ pub fn folder_title(file: &gio::File) -> String {
     let home = tuck_core::paths::home();
     if let Some(p) = file.path() {
         if p == home {
-            return "Home".into();
+            return t("Home").into();
         }
         // (a drive's own folder, by the drive's name: not its UUID; the
         // system drive's label, else Computer)
@@ -2694,12 +2696,12 @@ pub fn folder_title(file: &gio::File) -> String {
             return name;
         }
         if p.as_os_str() == "/" {
-            return "Computer".into();
+            return t("Computer").into();
         }
     }
     match file.uri_scheme().as_deref() {
-        Some("trash") if file.parent().is_none() => return "Trash".into(),
-        Some("recent") => return "Recent".into(),
+        Some("trash") if file.parent().is_none() => return t("Trash").into(),
+        Some("recent") => return t("Recent").into(),
         _ => {}
     }
     // (a server itself, by the name its bookmark has)
@@ -2725,30 +2727,30 @@ pub fn describe_error(e: &glib::Error) -> (String, String) {
     use gio::IOErrorEnum as E;
     match e.kind::<E>() {
         Some(E::PermissionDenied) => (
-            "You Don't Have Permission to Open This Folder".into(),
-            "Ask the folder's owner for access, or check its permissions in Properties.".into(),
+            t("You Don't Have Permission to Open This Folder").into(),
+            t("Ask the folder's owner for access, or check its permissions in Properties.").into(),
         ),
         Some(E::NotFound) => (
-            "This Folder No Longer Exists".into(),
-            "It may have been moved, renamed or deleted. Go back or choose another folder.".into(),
+            t("This Folder No Longer Exists").into(),
+            t("It may have been moved, renamed or deleted. Go back or choose another folder.").into(),
         ),
         Some(E::NotDirectory) => (
-            "This Isn't a Folder".into(),
-            "Open it from its parent folder instead.".into(),
+            t("This Isn't a Folder").into(),
+            t("Open it from its parent folder instead.").into(),
         ),
         Some(E::NotMounted) => (
-            "This Location Isn't Connected".into(),
-            "Mount the drive or reconnect to the server, then try again.".into(),
+            t("This Location Isn't Connected").into(),
+            t("Mount the drive or reconnect to the server, then try again.").into(),
         ),
         Some(E::NotSupported) => (
-            "This Location Isn't Supported".into(),
-            "Install the GVfs backends package for network and special locations.".into(),
+            t("This Location Isn't Supported").into(),
+            t("Install the GVfs backends package for network and special locations.").into(),
         ),
         Some(E::TimedOut | E::HostNotFound | E::HostUnreachable | E::NetworkUnreachable) => (
-            "Can't Reach the Server".into(),
-            "Check your network connection and the server address, then try again.".into(),
+            t("Can't Reach the Server").into(),
+            t("Check your network connection and the server address, then try again.").into(),
         ),
-        _ => ("Can't Open This Folder".into(), e.message().to_string()),
+        _ => (t("Can't Open This Folder").into(), e.message().to_string()),
     }
 }
 

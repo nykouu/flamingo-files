@@ -3,6 +3,8 @@
 //! for kind, date and size, and "search contents". Every control is a real
 //! button or drop-down, so everything is reachable by keyboard.
 
+use tuck_core::n_;
+use tuck_core::i18n::t;
 use std::rc::Rc;
 
 use gtk::prelude::*;
@@ -24,41 +26,41 @@ pub struct SearchBar {
 
 /// (label, min bytes, max bytes)
 const SIZES: &[(&str, Option<u64>, Option<u64>)] = &[
-    ("Any Size", None, None),
-    ("Under 100 KB", None, Some(100_000)),
-    ("Over 1 MB", Some(1_000_000), None),
-    ("Over 100 MB", Some(100_000_000), None),
-    ("Over 1 GB", Some(1_000_000_000), None),
+    (n_!("Any Size"), None, None),
+    (n_!("Under 100 KB"), None, Some(100_000)),
+    (n_!("Over 1 MB"), Some(1_000_000), None),
+    (n_!("Over 100 MB"), Some(100_000_000), None),
+    (n_!("Over 1 GB"), Some(1_000_000_000), None),
 ];
 
 impl SearchBar {
     pub fn new() -> Self {
         let entry = gtk::SearchEntry::builder()
-            .placeholder_text("Search files — try kind:pdf, size:>10mb, modified:week, tag:work")
+            .placeholder_text(t("Search files — try kind:pdf, size:>10mb, modified:week, tag:work"))
             .hexpand(true)
             .search_delay(40)
             .build();
-        entry.update_property(&[gtk::accessible::Property::Label("Search")]);
-        let here = gtk::ToggleButton::builder().label("This Folder").tooltip_text("Search in the current folder").build();
-        let everywhere = gtk::ToggleButton::builder().label("Everywhere").tooltip_text("Search your whole home folder").active(true).build();
+        entry.update_property(&[gtk::accessible::Property::Label(t("Search"))]);
+        let here = gtk::ToggleButton::builder().label(t("This Folder")).tooltip_text(t("Search in the current folder")).build();
+        let everywhere = gtk::ToggleButton::builder().label(t("Everywhere")).tooltip_text(t("Search your whole home folder")).active(true).build();
         here.set_group(Some(&everywhere));
         let scope = gtk::Box::builder().css_classes(["linked"]).build();
         scope.append(&here);
         scope.append(&everywhere);
 
-        let mut kinds = vec!["Any Kind"];
+        let mut kinds = vec![t("Any Kind")];
         kinds.extend(Kind::FILTERS.iter().map(|k| k.label()));
         let kind = gtk::DropDown::from_strings(&kinds);
-        kind.update_property(&[gtk::accessible::Property::Label("Kind")]);
-        let mut dates = vec!["Any Time"];
+        kind.update_property(&[gtk::accessible::Property::Label(t("Kind"))]);
+        let mut dates = vec![t("Any Time")];
         dates.extend(DateFilter::ALL.iter().map(|d| d.label()));
         let date = gtk::DropDown::from_strings(&dates);
-        date.update_property(&[gtk::accessible::Property::Label("Date modified")]);
-        let size = gtk::DropDown::from_strings(&SIZES.iter().map(|s| s.0).collect::<Vec<_>>());
-        size.update_property(&[gtk::accessible::Property::Label("Size")]);
+        date.update_property(&[gtk::accessible::Property::Label(t("Date modified"))]);
+        let size = gtk::DropDown::from_strings(&SIZES.iter().map(|s| tuck_core::i18n::t(s.0)).collect::<Vec<_>>());
+        size.update_property(&[gtk::accessible::Property::Label(t("Size"))]);
         let contents = gtk::ToggleButton::builder()
-            .label("Contents")
-            .tooltip_text("Also search inside text files")
+            .label(t("Contents"))
+            .tooltip_text(t("Also search inside text files"))
             .build();
 
         let status = gtk::Label::builder().xalign(1.0).css_classes(["dim-label", "numeric", "caption"]).build();

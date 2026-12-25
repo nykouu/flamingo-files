@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Grouping ("Show in Groups"), keyed on the active sort role like Dolphin.
 
+use crate::n_;
 use chrono::{Datelike, Local, NaiveDate};
 
 use crate::entry::EntryMeta;
@@ -111,9 +112,9 @@ fn date_group(d: NaiveDate, today: NaiveDate) -> Group {
     }
     let rank = d.year() as i64 * 100 + d.month() as i64;
     if d.year() == today.year() {
-        return g(rank, d.format("%B").to_string());
+        return g(rank, d.format(&crate::format::local_format(n_!("%B"), &d)).to_string());
     }
-    g(rank, d.format("%B %Y").to_string())
+    g(rank, d.format(&crate::format::local_format(n_!("%B %Y"), &d)).to_string())
 }
 
 #[cfg(test)]

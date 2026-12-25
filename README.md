@@ -174,6 +174,19 @@ Tests: `cargo test --workspace`. Lints: `cargo clippy --workspace --all-targets 
 </details>
 
 <details>
+<summary><b>Translations</b></summary>
+
+Texts are written in English in the code and looked up in the user's language when shown: `t("…")` for a fixed text, `tr!("… {} …", a)` for one with values (a translation may reorder them with `{0}`, `{1}`), `tn("1 file", "{} files", n)` for a count, and `n_!("…")` to mark a text in a table that is translated where it is shown. The catalogues are `po/LANG.po`, built into the program (`crates/tuck-core/src/i18n.rs`); the language comes from `LANGUAGE`, `LC_ALL`, `LC_MESSAGES` or `LANG`.
+
+```bash
+python3 tools/i18n.py pot     # collect the texts into po/flamingo-files.pot
+python3 tools/i18n.py merge   # bring every po/LANG.po up to date with it
+python3 tools/i18n.py check   # msgfmt's statistics for each language
+LANGUAGE=de dev/run.sh        # try a language
+```
+</details>
+
+<details>
 <summary><b>Scripting and test hooks</b></summary>
 
 ```bash
@@ -198,4 +211,5 @@ Flamingo Files is free software under the **GPL-3.0-or-later** licence (see [LIC
 - The Music section's details come from [VGMTrans](https://github.com/vgmtrans/vgmtrans) (zlib), built into `flamingo-vgminfo` (`vgminfo/`, at the commit `vgminfo/vgmtrans.pin` names) with the libraries it bundles (fmt, spdlog, zlib, minizip, libchdr, unarr, mio, nlohmann/json); their licences are in `LICENSES/vgmtrans.txt`.
 - `crates/tuck-core/tests/fixtures/tree.rar` comes from the compress-tools crate (MIT OR Apache-2.0).
 - The Information panel's game details (`crates/tuck-core/src/rom/`) follow [rom-properties](https://github.com/GerbilSoft/rom-properties) by David Korth (GPL-2.0-or-later): its sources are the reference for the formats, and the tables in `rom/data/` (publishers, NES mappers) are its own. Compressed disc images (CHD) are read with [chd-rs](https://github.com/SnowflakePowered/chd-rs) (BSD-3-Clause).
+- Translations (German, Spanish, French and Brazilian Portuguese, in `po/`): where a text is worded as in GNOME, its translation is taken from the translations of [Nautilus](https://gitlab.gnome.org/GNOME/nautilus) (GPL-3.0-or-later), [GTK](https://gitlab.gnome.org/GNOME/gtk) and [libadwaita](https://gitlab.gnome.org/GNOME/libadwaita) (LGPL-2.1-or-later), by the GNOME translation teams; the rest were written for Flamingo Files.
 - RAR extraction uses the system libarchive (BSD-2-Clause). Password-protected RAR uses the system `unrar` if present; it isn't bundled.

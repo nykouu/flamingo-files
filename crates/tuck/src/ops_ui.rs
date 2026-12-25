@@ -4,6 +4,8 @@
 //! undo. Heavy work runs as background jobs; results are reported in plain
 //! language and recorded in the undo history.
 
+use tuck_core::i18n::t;
+use tuck_core::tr;
 use std::cell::RefCell;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -42,7 +44,7 @@ fn names_of(paths: &[PathBuf]) -> Vec<OsString> {
 }
 
 fn count(n: usize) -> String {
-    if n == 1 { "1 item".into() } else { format!("{n} items") }
+    if n == 1 { t("1 item").into() } else { tr!("{} items", n) }
 }
 
 impl Window {
@@ -67,7 +69,7 @@ impl Window {
             let files: Vec<gio::File> = w.selection().iter().filter(|i| !i.is_dir()).map(|i| i.target()).collect();
             let ctx = WidgetExt::display(&w.gtk_window()).app_launch_context();
             if let Err(e) = app.launch(&files, Some(&ctx)) {
-                w.toast(&format!("Couldn't start {}: {}", app.display_name(), e.message()));
+                w.toast(&tr!("Couldn't start {}: {}", app.display_name(), e.message()));
             }
         });
         self.gtk_window().add_action(&a);
@@ -110,7 +112,7 @@ impl Window {
             for i in w.selection() {
                 let Some(p) = i.path().filter(|_| !i.is_dir()) else { continue };
                 if let Err(e) = run_appimage(&p) {
-                    w.toast(&format!("Couldn't start {}: {e}", i.name()));
+                    w.toast(&tr!("Couldn't start {}: {}", i.name(), e));
                 }
             }
         });
@@ -186,8 +188,8 @@ impl Window {
             return;
         }
         let dialog = gtk::FileDialog::builder()
-            .title(if moving { "Move To" } else { "Copy To" })
-            .accept_label(if moving { "Move Here" } else { "Copy Here" })
+            .title(if moving { t("Move To") } else { t("Copy To") })
+            .accept_label(if moving { t("Move Here") } else { t("Copy Here") })
             .modal(true)
             .build();
         if let Some(loc) = self.active_pane().map(|p| p.location()) {
@@ -217,7 +219,7 @@ impl Window {
         }
         let paths: Vec<PathBuf> = sel.iter().filter_map(|i| i.path()).collect();
         if paths.len() != sel.len() {
-            self.toast("This action isn't available for items in this location yet.");
+            self.toast(t("This action isn't available for items in this location yet."));
             return None;
         }
         Some(paths)
@@ -226,7 +228,7 @@ impl Window {
     fn current_dir(&self) -> Option<PathBuf> {
         let p = self.active_pane()?.working_path();
         if p.is_none() {
-            self.toast("You can't create or paste items in this location.");
+            self.toast(t("You can't create or paste items in this location."));
         }
         p
     }
@@ -275,7 +277,7 @@ impl Window {
                 // An AppImage that's already installed runs; others install.
                 if install::file_type(&p) == FileType::AppImage && appimage::is_installed(&appimage::Dirs::user(), &p) {
                     if let Err(e) = gtk::gio::SubprocessLauncher::new(gtk::gio::SubprocessFlags::NONE).spawn(&[p.as_os_str()]) {
-                        self.toast(&format!("Couldn't start {}: {}", item.name(), e.message()));
+                        self.toast(&tr!("Couldn't start {}: {}", item.name(), e.message()));
                     }
                     continue;
                 }
@@ -355,7 +357,7 @@ impl Window {
                         return;
                     }
                     if let Some(w) = Window::from_weak(&weak) {
-                        w.toast(&format!("Couldn't open “{name}”. No app is set to open this kind of file — try Open With."));
+                        w.toast(&tr!("Couldn't open “{}”. No app is set to open this kind of file — try Open With.", name));
                     }
                 }
             });
@@ -377,7 +379,7 @@ impl Window {
                         pane.navigate(gio::File::for_path(&at));
                     }
                 }
-                Err(e) => w.toast(&format!("Couldn't mount “{}”: {e}", name_of(&path))),
+                Err(e) => w.toast(&tr!("Couldn't mount “{}”: {}", name_of(&path), e)),
             }
         });
     }
@@ -390,18 +392,18 @@ impl Window {
         use std::os::unix::fs::PermissionsExt;
         let text = std::fs::read_to_string(path).unwrap_or_default();
         let groups = tuck_core::servicemenu::parse_ini(&text);
-        let Some(entry) = groups.get("Desktop Entry") else {
-            self.toast("This launcher has no [Desktop Entry] section.");
+        let Some(entry) = groups.get(t("Desktop Entry")) else {
+            self.toast(t("This launcher has no [Desktop Entry] section."));
             return;
         };
-        let title = entry.get("Name").cloned().unwrap_or_else(|| name_of(path));
-        let kind = entry.get("Type").map(String::as_str).unwrap_or("Application");
+        let title = entry.get(t("Name")).cloned().unwrap_or_else(|| name_of(path));
+        let kind = entry.get(t("Type")).map(String::as_str).unwrap_or(t("Application"));
         let what = match kind {
             "Link" => entry.get("URL").cloned().unwrap_or_default(),
-            _ => entry.get("Exec").cloned().unwrap_or_default(),
+            _ => entry.get(t("Exec")).cloned().unwrap_or_default(),
         };
         if what.is_empty() || !matches!(kind, "Application" | "Link") {
-            self.toast(&format!("“{title}” has nothing to start."));
+            self.toast(&tr!("“{}” has nothing to start.", title));
             return;
         }
         let trusted = std::fs::metadata(path).is_ok_and(|m| m.permissions().mode() & 0o111 != 0);
@@ -419,7 +421,7 @@ impl Window {
             // the startup notice, as the app grid starts programs)
             let launcher = gio::SubprocessLauncher::new(gio::SubprocessFlags::NONE);
             if let Err(e) = launcher.spawn(&[std::ffi::OsStr::new("gio"), std::ffi::OsStr::new("launch"), file.as_os_str()]) {
-                w.toast(&format!("Couldn't start it: {}", e.message()));
+                w.toast(&tr!("Couldn't start it: {}", e.message()));
             }
         };
         if trusted {
@@ -427,14 +429,12 @@ impl Window {
             return;
         }
         let dialog = adw::AlertDialog::builder()
-            .heading(format!("Launch “{title}”?"))
-            .body(format!(
-                "This launcher is not trusted yet. Only launch it if you know where it came from. It runs:\n\n{what}"
-            ))
+            .heading(tr!("Launch “{}”?", title))
+            .body(tr!("This launcher is not trusted yet. Only launch it if you know where it came from. It runs:\n\n{}", what))
             .default_response("cancel")
             .close_response("cancel")
             .build();
-        dialog.add_responses(&[("cancel", "_Cancel"), ("launch", "_Trust and Launch")]);
+        dialog.add_responses(&[("cancel", "_Cancel"), ("launch", t("_Trust and Launch"))]);
         dialog.set_response_appearance("launch", adw::ResponseAppearance::Suggested);
         let p2 = path.clone();
         dialog.connect_response(None, move |_, r| {
@@ -447,7 +447,7 @@ impl Window {
                 let mut perm = m.permissions();
                 perm.set_mode(perm.mode() | ((perm.mode() & 0o444) >> 2));
                 if let Err(e) = std::fs::set_permissions(&p2, perm) {
-                    w.toast(&format!("Couldn't mark it trusted: {e}"));
+                    w.toast(&tr!("Couldn't mark it trusted: {}", e));
                 }
             }
             go(&w);
@@ -517,7 +517,7 @@ impl Window {
         let mut argv: Vec<&std::ffi::OsStr> = vec![cmd.program.as_ref()];
         argv.extend(cmd.args.iter().map(|a| std::ffi::OsStr::new(a.as_str())));
         if let Err(e) = launcher.spawn(&argv) {
-            self.toast(&format!("Couldn't start {}: {}", cmd.program, e.message()));
+            self.toast(&tr!("Couldn't start {}: {}", cmd.program, e.message()));
         }
     }
 
@@ -539,7 +539,7 @@ impl Window {
             .collect();
         let cmd = tuck_core::terminal::command_for(dir, env_term.as_deref(), &chosen, desktop.as_deref(), &tuck_core::terminal::on_path);
         if cmd.is_none() {
-            self.toast("No terminal app was found. Install one (for example GNOME Console or Konsole).");
+            self.toast(t("No terminal app was found. Install one (for example GNOME Console or Konsole)."));
         }
         cmd
     }
@@ -566,8 +566,8 @@ impl Window {
         ];
         self.gtk_window().clipboard().set_content(Some(&gdk::ContentProvider::new_union(&providers))).ok();
         crate::pane::set_cut(if cut { uris.clone() } else { Vec::new() });
-        let what = if cut { "Cut" } else { "Copied" };
-        self.toast(&format!("{what} {}. Paste with Ctrl+V.", count(sel.len())));
+        let what = if cut { t("Cut") } else { t("Copied") };
+        self.toast(&tr!("{} {}. Paste with Ctrl+V.", what, count(sel.len())));
     }
 
     fn op_paste(&self, into: Option<gio::File>) {
@@ -591,13 +591,13 @@ impl Window {
                 // (as Nautilus pastes them)
                 match read_clipboard_image(&cb).await {
                     Some((bytes, ext)) => w.paste_image(bytes, ext, dest),
-                    None => w.toast("There's nothing to paste. Copy or cut some files first."),
+                    None => w.toast(t("There's nothing to paste. Copy or cut some files first.")),
                 }
                 return;
             };
             let paths: Vec<PathBuf> = files.iter().filter_map(|f| f.path()).collect();
             if paths.len() != files.len() {
-                w.toast("Some copied items aren't local files and can't be pasted yet.");
+                w.toast(t("Some copied items aren't local files and can't be pasted yet."));
             }
             if paths.is_empty() {
                 return;
@@ -618,7 +618,7 @@ impl Window {
     /// file (tuck_core::webdrop), in the background with the other jobs.
     pub(crate) fn download_dropped(&self, uris: Vec<String>, dest: PathBuf) {
         let weak = self.downgrade();
-        let title = format!("Saving {} to “{}”", count(uris.len()), name_of(&dest));
+        let title = tr!("Saving {} to “{}”", count(uris.len()), name_of(&dest));
         self.jobs().run(
             &self.parent_widget(),
             &title,
@@ -641,12 +641,12 @@ impl Window {
                 if !made.is_empty() {
                     record(Action::Created(made.clone()));
                     if made.len() == 1 {
-                        w.toast_undo(&format!("Saved “{}”", name_of(&made[0])));
+                        w.toast_undo(&tr!("Saved “{}”", name_of(&made[0])));
                     }
                     w.select_results(&made);
                 }
                 if let Some(e) = errors.first() {
-                    w.toast(&if errors.len() > 1 { format!("{e} (and {} more)", errors.len() - 1) } else { e.clone() });
+                    w.toast(&if errors.len() > 1 { tr!("{} (and {} more)", e, errors.len() - 1) } else { e.clone() });
                 }
             },
         );
@@ -655,12 +655,12 @@ impl Window {
     /// A picture dropped from a browser as the picture itself (no address
     /// came with it), as a new file in `dest`.
     pub(crate) fn drop_image(&self, bytes: glib::Bytes, ext: &'static str, dest: PathBuf) {
-        self.save_image(bytes, ext, dest, "Dropped Image", "Saved");
+        self.save_image(bytes, ext, dest, t("Dropped Image"), t("Saved"));
     }
 
     /// A copied picture, as a new file in `dest`.
     fn paste_image(&self, bytes: glib::Bytes, ext: &'static str, dest: PathBuf) {
-        self.save_image(bytes, ext, dest, "Pasted Image", "Pasted");
+        self.save_image(bytes, ext, dest, t("Pasted Image"), t("Pasted"));
     }
 
     fn save_image(&self, bytes: glib::Bytes, ext: &'static str, dest: PathBuf, base: &'static str, verb: &'static str) {
@@ -679,19 +679,19 @@ impl Window {
             match made {
                 Ok(Ok(path)) => {
                     record(Action::Created(vec![path.clone()]));
-                    w.toast_undo(&format!("{verb} “{}”", name_of(&path)));
+                    w.toast_undo(&tr!("{} “{}”", verb, name_of(&path)));
                     w.select_results(&[path]);
                 }
-                Ok(Err(e)) => w.toast(&format!("The image couldn't be saved: {e}")),
-                Err(_) => w.toast("The image couldn't be saved."),
+                Ok(Err(e)) => w.toast(&tr!("The image couldn't be saved: {}", e)),
+                Err(_) => w.toast(t("The image couldn't be saved.")),
             }
         });
     }
 
     /// Copy or move in the background, then select the results.
     pub(crate) fn start_transfer(&self, mode: Mode, sources: Vec<PathBuf>, dest: PathBuf, on_success: impl FnOnce() + 'static) {
-        let verb = if mode == Mode::Copy { "Copying" } else { "Moving" };
-        let title = format!("{verb} {} to “{}”", count(sources.len()), name_of(&dest));
+        let verb = if mode == Mode::Copy { t("Copying") } else { t("Moving") };
+        let title = tr!("{} {} to “{}”", verb, count(sources.len()), name_of(&dest));
         let weak = self.downgrade();
         let d = dest.clone();
         // Journal the destination so a crash can't leave hidden partial files.
@@ -719,13 +719,13 @@ impl Window {
                 if report.errors.is_empty() && !report.cancelled {
                     on_success();
                 }
-                let what = if mode == Mode::Copy { "Copied" } else { "Moved" };
+                let what = if mode == Mode::Copy { t("Copied") } else { t("Moved") };
                 if report.cancelled {
-                    w.toast(&format!("{verb} was cancelled. {} finished; nothing was left half-done.", count(created.len())));
+                    w.toast(&tr!("{} was cancelled. {} finished; nothing was left half-done.", verb, count(created.len())));
                 } else if !created.is_empty() && report.errors.is_empty() {
-                    w.toast_undo(&format!("{what} {} to “{}”", count(created.len()), name_of(&dest)));
+                    w.toast_undo(&tr!("{} {} to “{}”", what, count(created.len()), name_of(&dest)));
                 }
-                let title = if mode == Mode::Copy { "Some Items Couldn't Be Copied" } else { "Some Items Couldn't Be Moved" };
+                let title = if mode == Mode::Copy { t("Some Items Couldn't Be Copied") } else { t("Some Items Couldn't Be Moved") };
                 crate::dialogs::show_errors(&w.parent_widget(), title, &report.errors);
             },
         );
@@ -740,7 +740,7 @@ impl Window {
         }
         let Some(paths) = self.selected_paths() else { return };
         let weak = self.downgrade();
-        let title = format!("Moving {} to the Trash", count(paths.len()));
+        let title = tr!("Moving {} to the Trash", count(paths.len()));
         self.jobs().run(
             &self.parent_widget(),
             &title,
@@ -766,7 +766,7 @@ impl Window {
                 if !done.is_empty() {
                     let n = done.len();
                     record(Action::Trashed(done));
-                    w.toast_undo(&format!("Moved {} to the Trash", count(n)));
+                    w.toast_undo(&tr!("Moved {} to the Trash", count(n)));
                 }
                 if failed.is_empty() {
                     return;
@@ -774,19 +774,16 @@ impl Window {
                 // Some drives have no trash: offer permanent deletion instead.
                 let no_trash: Vec<PathBuf> = failed.iter().filter(|(_, e)| e.hint.contains("delete it permanently")).map(|(p, _)| p.clone()).collect();
                 let other: Vec<OpError> = failed.iter().filter(|(_, e)| !e.hint.contains("delete it permanently")).map(|(_, e)| e.clone()).collect();
-                crate::dialogs::show_errors(&w.parent_widget(), "Some Items Couldn't Be Moved to the Trash", &other);
+                crate::dialogs::show_errors(&w.parent_widget(), t("Some Items Couldn't Be Moved to the Trash"), &other);
                 if !no_trash.is_empty() {
                     let weak = w.downgrade();
                     glib::MainContext::default().spawn_local(async move {
                         let Some(w) = Window::from_weak(&weak) else { return };
-                        let body = format!(
-                            "{} can't be moved to the trash because the drive doesn't support it. Delete permanently instead? This can't be undone.",
-                            match no_trash.as_slice() {
+                        let body = tr!("{} can't be moved to the trash because the drive doesn't support it. Delete permanently instead? This can't be undone.", match no_trash.as_slice() {
                                 [one] => format!("“{}”", name_of(one)),
                                 many => count(many.len()),
-                            }
-                        );
-                        if crate::dialogs::confirm(&w.parent_widget(), "Delete Permanently?", &body, "_Delete Permanently").await {
+                            });
+                        if crate::dialogs::confirm(&w.parent_widget(), t("Delete Permanently?"), &body, t("_Delete Permanently")).await {
                             w.run_delete(no_trash);
                         }
                     });
@@ -814,7 +811,7 @@ impl Window {
                 let weak = w.downgrade();
                 w.jobs().run(
                     &w.parent_widget(),
-                    "Deleting from the Trash",
+                    t("Deleting from the Trash"),
                     move |_, _| {
                         let t = trash();
                         items
@@ -825,7 +822,7 @@ impl Window {
                     },
                     move |errors| {
                         if let Some(w) = Window::from_weak(&weak) {
-                            crate::dialogs::show_errors(&w.parent_widget(), "Some Items Couldn't Be Deleted", &errors);
+                            crate::dialogs::show_errors(&w.parent_widget(), t("Some Items Couldn't Be Deleted"), &errors);
                         }
                     },
                 );
@@ -845,7 +842,7 @@ impl Window {
 
     fn run_delete(&self, paths: Vec<PathBuf>) {
         let weak = self.downgrade();
-        let title = format!("Deleting {}", count(paths.len()));
+        let title = tr!("Deleting {}", count(paths.len()));
         self.jobs().run(
             &self.parent_widget(),
             &title,
@@ -855,9 +852,9 @@ impl Window {
                 Window::sync_changed(&[], &gone);
                 let Some(w) = Window::from_weak(&weak) else { return };
                 if !report.done.is_empty() && report.errors.is_empty() {
-                    w.toast(&format!("Deleted {} permanently", count(report.done.len())));
+                    w.toast(&tr!("Deleted {} permanently", count(report.done.len())));
                 }
-                crate::dialogs::show_errors(&w.parent_widget(), "Some Items Couldn't Be Deleted", &report.errors);
+                crate::dialogs::show_errors(&w.parent_widget(), t("Some Items Couldn't Be Deleted"), &report.errors);
             },
         );
     }
@@ -870,7 +867,7 @@ impl Window {
         let weak = self.downgrade();
         self.jobs().run(
             &self.parent_widget(),
-            "Restoring from the Trash",
+            t("Restoring from the Trash"),
             move |_, _| {
                 let t = trash();
                 let mut restored = Vec::new();
@@ -881,7 +878,7 @@ impl Window {
                             Ok(p) => restored.push(p),
                             Err(e) => errors.push(e),
                         },
-                        None => errors.push(OpError::new(&orig, format!("“{}” is no longer in the trash.", name_of(&orig)), "It may have been restored or deleted already.")),
+                        None => errors.push(OpError::new(&orig, tr!("“{}” is no longer in the trash.", name_of(&orig)), tuck_core::i18n::t("It may have been restored or deleted already."))),
                     }
                 }
                 (restored, errors)
@@ -890,11 +887,11 @@ impl Window {
                 Window::sync_changed(&restored, &[]);
                 let Some(w) = Window::from_weak(&weak) else { return };
                 if let [one] = restored.as_slice() {
-                    w.toast(&format!("Restored “{}” to {}", name_of(one), one.parent().map(|p| tuck_core::paths::display(p, &tuck_core::paths::home())).unwrap_or_default()));
+                    w.toast(&tr!("Restored “{}” to {}", name_of(one), one.parent().map(|p| tuck_core::paths::display(p, &tuck_core::paths::home())).unwrap_or_default()));
                 } else if !restored.is_empty() {
-                    w.toast(&format!("Restored {}", count(restored.len())));
+                    w.toast(&tr!("Restored {}", count(restored.len())));
                 }
-                crate::dialogs::show_errors(&w.parent_widget(), "Some Items Couldn't Be Restored", &errors);
+                crate::dialogs::show_errors(&w.parent_widget(), t("Some Items Couldn't Be Restored"), &errors);
             },
         );
     }
@@ -905,14 +902,14 @@ impl Window {
             let Some(w) = Window::from_weak(&weak) else { return };
             let n = trash().list().len();
             if n == 0 {
-                w.toast("The trash is already empty.");
+                w.toast(t("The trash is already empty."));
                 return;
             }
             let ok = crate::dialogs::confirm(
                 &w.parent_widget(),
-                "Empty the Trash?",
-                &format!("All {} in the trash will be deleted permanently. This can't be undone.", count(n)),
-                "_Empty Trash",
+                t("Empty the Trash?"),
+                &tr!("All {} in the trash will be deleted permanently. This can't be undone.", count(n)),
+                t("_Empty Trash"),
             )
             .await;
             if !ok {
@@ -921,7 +918,7 @@ impl Window {
             let weak = w.downgrade();
             w.jobs().run(
                 &w.parent_widget(),
-                "Emptying the Trash",
+                t("Emptying the Trash"),
                 move |_, cancel| {
                     let t = trash();
                     let mut errors = Vec::new();
@@ -938,9 +935,9 @@ impl Window {
                 move |errors| {
                     if let Some(w) = Window::from_weak(&weak) {
                         if errors.is_empty() {
-                            w.toast("The trash is empty");
+                            w.toast(t("The trash is empty"));
                         }
-                        crate::dialogs::show_errors(&w.parent_widget(), "Some Items Couldn't Be Deleted", &errors);
+                        crate::dialogs::show_errors(&w.parent_widget(), t("Some Items Couldn't Be Deleted"), &errors);
                     }
                 },
             );
@@ -963,16 +960,16 @@ impl Window {
                 let cur = current.clone();
                 let validate = move |n: &str| {
                     let taken = n != cur && n.to_lowercase() != cur.to_lowercase() && parent.join(n).symlink_metadata().is_ok();
-                    taken.then(|| format!("An item named “{n}” already exists here."))
+                    taken.then(|| tr!("An item named “{}” already exists here.", n))
                 };
-                let Some(new) = crate::dialogs::ask_name(&w.parent_widget(), "Rename", "_Rename", &current, is_dir, false, validate).await else { return };
+                let Some(new) = crate::dialogs::ask_name(&w.parent_widget(), t("Rename"), "_Rename", &current, is_dir, false, validate).await else { return };
                 match ops::rename(&path, &new) {
                     Ok(to) => {
                         tuck_core::hiddenset::moved(&path, &to);
                         record(Action::Renamed(vec![(path, to.clone())]));
                         w.select_results(&[to]);
                     }
-                    Err(e) => crate::dialogs::show_errors(&w.parent_widget(), "Couldn't Rename", &[e]),
+                    Err(e) => crate::dialogs::show_errors(&w.parent_widget(), t("Couldn't Rename"), &[e]),
                 }
             });
         } else {
@@ -986,9 +983,9 @@ impl Window {
                         let finals: Vec<PathBuf> = done.iter().map(|(_, n)| n.clone()).collect();
                         record(Action::Renamed(done));
                         w.select_results(&finals);
-                        w.toast_undo(&format!("Renamed {}", count(finals.len())));
+                        w.toast_undo(&tr!("Renamed {}", count(finals.len())));
                     }
-                    Err(e) => crate::dialogs::show_errors(&w.parent_widget(), "Couldn't Rename", &[e]),
+                    Err(e) => crate::dialogs::show_errors(&w.parent_widget(), t("Couldn't Rename"), &[e]),
                 }
             });
         }
@@ -1012,7 +1009,7 @@ impl Window {
         let mut made = Vec::new();
         let mut errors = Vec::new();
         for p in &paths {
-            let name = names::unique_name(&dir, &format!("Link to {}", name_of(p)), &|_| false);
+            let name = names::unique_name(&dir, &tr!("Link to {}", name_of(p)), &|_| false);
             match ops::create_link(p, &dir, &name) {
                 Ok(l) => made.push(l),
                 Err(e) => errors.push(e),
@@ -1022,28 +1019,28 @@ impl Window {
             self.select_results(&made);
             record(Action::Created(made));
         }
-        crate::dialogs::show_errors(&self.parent_widget(), "Couldn't Create Link", &errors);
+        crate::dialogs::show_errors(&self.parent_widget(), t("Couldn't Create Link"), &errors);
     }
 
     fn op_new_folder(&self) {
         let Some(dir) = self.current_dir() else { return };
         if !self.active_pane().is_some_and(|p| p.is_writable()) {
-            self.toast("You don't have permission to create items in this folder.");
+            self.toast(t("You don't have permission to create items in this folder."));
             return;
         }
         let weak = self.downgrade();
         glib::MainContext::default().spawn_local(async move {
             let Some(w) = Window::from_weak(&weak) else { return };
-            let initial = names::unique_name(&dir, "New Folder", &|_| false);
+            let initial = names::unique_name(&dir, t("New Folder"), &|_| false);
             let d = dir.clone();
-            let validate = move |n: &str| d.join(n).symlink_metadata().is_ok().then(|| format!("An item named “{n}” already exists here."));
-            let Some(name) = crate::dialogs::ask_name(&w.parent_widget(), "New Folder", "_Create", &initial, true, true, validate).await else { return };
+            let validate = move |n: &str| d.join(n).symlink_metadata().is_ok().then(|| tr!("An item named “{}” already exists here.", n));
+            let Some(name) = crate::dialogs::ask_name(&w.parent_widget(), t("New Folder"), "_Create", &initial, true, true, validate).await else { return };
             match ops::create_folder(&dir, &name) {
                 Ok(p) => {
                     w.select_results(std::slice::from_ref(&p));
                     record(Action::Created(vec![p]));
                 }
-                Err(e) => crate::dialogs::show_errors(&w.parent_widget(), "Couldn't Create Folder", &[e]),
+                Err(e) => crate::dialogs::show_errors(&w.parent_widget(), t("Couldn't Create Folder"), &[e]),
             }
         });
     }
@@ -1053,20 +1050,20 @@ impl Window {
         let tpl = (!template.is_empty())
             .then(|| UserDirs::load().get(UserDir::Templates).map(|t| t.join(template)))
             .flatten();
-        let base = if template.is_empty() { "New File".to_string() } else { template.to_string() };
+        let base = if template.is_empty() { t("New File").to_string() } else { template.to_string() };
         let weak = self.downgrade();
         glib::MainContext::default().spawn_local(async move {
             let Some(w) = Window::from_weak(&weak) else { return };
             let initial = names::unique_name(&dir, &base, &|_| false);
             let d = dir.clone();
-            let validate = move |n: &str| d.join(n).symlink_metadata().is_ok().then(|| format!("An item named “{n}” already exists here."));
-            let Some(name) = crate::dialogs::ask_name(&w.parent_widget(), "New Document", "_Create", &initial, false, true, validate).await else { return };
+            let validate = move |n: &str| d.join(n).symlink_metadata().is_ok().then(|| tr!("An item named “{}” already exists here.", n));
+            let Some(name) = crate::dialogs::ask_name(&w.parent_widget(), t("New Document"), "_Create", &initial, false, true, validate).await else { return };
             match ops::create_file(&dir, &name, tpl.as_deref()) {
                 Ok(p) => {
                     w.select_results(std::slice::from_ref(&p));
                     record(Action::Created(vec![p]));
                 }
-                Err(e) => crate::dialogs::show_errors(&w.parent_widget(), "Couldn't Create Document", &[e]),
+                Err(e) => crate::dialogs::show_errors(&w.parent_widget(), t("Couldn't Create Document"), &[e]),
             }
         });
     }
@@ -1080,7 +1077,7 @@ impl Window {
         };
         let text: Vec<String> = files.iter().map(crate::address::full).collect();
         self.gtk_window().clipboard().set_text(&text.join("\n"));
-        self.toast(if text.len() == 1 { "Copied the path" } else { "Copied the paths" });
+        self.toast(if text.len() == 1 { t("Copied the path") } else { t("Copied the paths") });
     }
 
     fn folder_properties(&self) {
@@ -1106,16 +1103,16 @@ impl Window {
         let pw = password.clone();
         self.jobs().run(
             &self.parent_widget(),
-            &format!("Extracting “{name}”"),
+            &tr!("Extracting “{}”", name),
             move |obs, cancel| archive::extract(&a, pw.as_deref(), Limits::default(), obs, cancel),
             move |result| {
                 let Some(w) = Window::from_weak(&weak) else { return };
                 match result {
                     Ok(done) => {
                         w.select_results(std::slice::from_ref(&done.path));
-                        let mut text = format!("Extracted “{}”", name_of(&done.path));
+                        let mut text = tr!("Extracted “{}”", name_of(&done.path));
                         if done.skipped_links > 0 {
-                            text.push_str(&format!(" · {} unsafe link{} left out", done.skipped_links, if done.skipped_links == 1 { "" } else { "s" }));
+                            text.push_str(&tuck_core::i18n::tn(" · 1 unsafe link left out", " · {} unsafe links left out", done.skipped_links as u64));
                         }
                         record(Action::Created(vec![done.path]));
                         w.toast_undo(&text);
@@ -1130,10 +1127,10 @@ impl Window {
                             }
                         });
                     }
-                    Err(ArchiveError::Cancelled) => w.toast("Extraction cancelled. Nothing was left behind."),
+                    Err(ArchiveError::Cancelled) => w.toast(t("Extraction cancelled. Nothing was left behind.")),
                     Err(e) => {
                         let err = OpError { path: archive.clone(), message: e.message(&name), hint: e.hint() };
-                        crate::dialogs::show_errors(&w.parent_widget(), "Couldn't Extract", &[err]);
+                        crate::dialogs::show_errors(&w.parent_widget(), t("Couldn't Extract"), &[err]);
                     }
                 }
             },
@@ -1148,14 +1145,14 @@ impl Window {
                 let n = name_of(one);
                 if one.is_dir() { n } else { names::split_ext(&n).0.to_string() }
             }
-            _ => "Archive".to_string(),
+            _ => t("Archive").to_string(),
         };
         let weak = self.downgrade();
         glib::MainContext::default().spawn_local(async move {
             let Some(w) = Window::from_weak(&weak) else { return };
             let Some(choice) = crate::dialogs::ask_compress(&w.parent_widget(), &base, dir.clone()).await else { return };
             let weak = w.downgrade();
-            let title = format!("Adding {} to an archive", count(paths.len()));
+            let title = tr!("Adding {} to an archive", count(paths.len()));
             let name = choice.name.clone();
             w.jobs().run(
                 &w.parent_widget(),
@@ -1168,13 +1165,13 @@ impl Window {
                     match result {
                         Ok(p) => {
                             w.select_results(std::slice::from_ref(&p));
-                            w.toast_undo(&format!("Created “{}”", name_of(&p)));
+                            w.toast_undo(&tr!("Created “{}”", name_of(&p)));
                             record(Action::Created(vec![p]));
                         }
-                        Err(tuck_core::archive::ArchiveError::Cancelled) => w.toast("Archive cancelled. Nothing was left behind."),
+                        Err(tuck_core::archive::ArchiveError::Cancelled) => w.toast(t("Archive cancelled. Nothing was left behind.")),
                         Err(e) => {
                             let err = OpError { path: PathBuf::from(&name), message: e.message(&name), hint: e.hint() };
-                            crate::dialogs::show_errors(&w.parent_widget(), "Couldn't Create the Archive", &[err]);
+                            crate::dialogs::show_errors(&w.parent_widget(), t("Couldn't Create the Archive"), &[err]);
                         }
                     }
                 },
@@ -1186,7 +1183,7 @@ impl Window {
 
     pub(crate) fn handle_drop(&self, files: Vec<gio::File>, target: gio::File, action: gdk::DragAction) {
         let Some(dest) = target.path() else {
-            self.toast("Items can't be dropped here.");
+            self.toast(t("Items can't be dropped here."));
             return;
         };
         // (a picture or a link dragged out of a web browser: its address,
@@ -1201,7 +1198,7 @@ impl Window {
         }
         let paths: Vec<PathBuf> = files.iter().filter_map(|f| f.path()).collect();
         if paths.len() != files.len() {
-            self.toast("Some dropped items aren't local files and were skipped.");
+            self.toast(t("Some dropped items aren't local files and were skipped."));
         }
         if paths.is_empty() {
             return;
@@ -1220,7 +1217,7 @@ impl Window {
                 self.select_results(&made);
                 record(Action::Created(made));
             }
-            crate::dialogs::show_errors(&self.parent_widget(), "Couldn't Create Links", &errors);
+            crate::dialogs::show_errors(&self.parent_widget(), t("Couldn't Create Links"), &errors);
             return;
         }
         let mode = if action == gdk::DragAction::MOVE { Mode::Move } else { Mode::Copy };
@@ -1231,14 +1228,14 @@ impl Window {
 
     fn op_undo(&self) {
         let Some(action) = HISTORY.with(|h| h.borrow_mut().pop()) else {
-            self.toast("There's nothing to undo.");
+            self.toast(t("There's nothing to undo."));
             return;
         };
         let label = action.label();
         let weak = self.downgrade();
         self.jobs().run(
             &self.parent_widget(),
-            &format!("Undoing {label}"),
+            &tr!("Undoing {}", label),
             move |_, _| undo::reverse(&action, &trash()),
             move |result| {
                 let Some(w) = Window::from_weak(&weak) else { return };
@@ -1248,9 +1245,9 @@ impl Window {
                             HISTORY.with(|h| h.borrow_mut().push_redo(inv));
                         }
                         w.select_results(&r.restored);
-                        w.toast(&format!("Undid {label}"));
+                        w.toast(&tr!("Undid {}", label));
                     }
-                    Err(errors) => crate::dialogs::show_errors(&w.parent_widget(), &format!("Couldn't Fully Undo {label}"), &errors),
+                    Err(errors) => crate::dialogs::show_errors(&w.parent_widget(), &tr!("Couldn't Fully Undo {}", label), &errors),
                 }
             },
         );
@@ -1260,13 +1257,13 @@ impl Window {
 impl Window {
     fn op_redo(&self) {
         let Some(action) = HISTORY.with(|h| h.borrow_mut().pop_redo()) else {
-            self.toast("There's nothing to redo.");
+            self.toast(t("There's nothing to redo."));
             return;
         };
         let weak = self.downgrade();
         self.jobs().run(
             &self.parent_widget(),
-            "Redoing",
+            t("Redoing"),
             move |_, _| undo::reverse(&action, &trash()),
             move |result| {
                 let Some(w) = Window::from_weak(&weak) else { return };
@@ -1275,11 +1272,11 @@ impl Window {
                         if let Some(inv) = r.inverse {
                             let label = inv.label();
                             HISTORY.with(|h| h.borrow_mut().push_keep_redo(inv));
-                            w.toast(&format!("Redid {label}"));
+                            w.toast(&tr!("Redid {}", label));
                         }
                         w.select_results(&r.restored);
                     }
-                    Err(errors) => crate::dialogs::show_errors(&w.parent_widget(), "Couldn't Fully Redo", &errors),
+                    Err(errors) => crate::dialogs::show_errors(&w.parent_widget(), t("Couldn't Fully Redo"), &errors),
                 }
             },
         );
@@ -1435,7 +1432,7 @@ async fn output_of(args: &[&str]) -> Result<String, String> {
     if p.is_successful() {
         Ok(out)
     } else {
-        let msg = out.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("it failed").trim().to_string();
+        let msg = out.lines().rfind(|l| !l.trim().is_empty()).unwrap_or(t("it failed")).trim().to_string();
         // (UDisks's own words, without its D-Bus prefix)
         Err(msg.split_once("GDBus.Error:").map(|(_, r)| r.split_once(": ").map(|(_, m)| m).unwrap_or(r).to_string()).unwrap_or(msg))
     }
@@ -1487,7 +1484,7 @@ async fn mount_image_at(path: &std::path::Path) -> Result<PathBuf, String> {
             out.split_whitespace()
                 .rfind(|w| w.starts_with("/dev/loop"))
                 .map(|w| w.trim_end_matches('.').to_string())
-                .ok_or_else(|| format!("UDisks said: {}", out.trim()))?
+                .ok_or_else(|| tr!("UDisks said: {}", out.trim()))?
         }
     };
     if let Some(at) = mount_point_of(&dev) {
@@ -1533,5 +1530,5 @@ async fn mount_image_at(path: &std::path::Path) -> Result<PathBuf, String> {
         }
         glib::timeout_future(std::time::Duration::from_millis(250)).await;
     }
-    Err(if last.is_empty() { "it has no file system UDisks can mount".into() } else { last })
+    Err(if last.is_empty() { t("it has no file system UDisks can mount").into() } else { last })
 }

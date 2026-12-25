@@ -2,6 +2,9 @@
 //! PDF rendering with Poppler. Safe to call from worker threads: each call
 //! opens its own document.
 
+use tuck_core::n_;
+use tuck_core::i18n::t;
+use tuck_core::tr;
 use std::path::Path;
 
 use gtk::cairo;
@@ -22,67 +25,67 @@ pub fn info(path: &Path) -> Option<Vec<(&'static str, String)>> {
     let uri = tuck_core::thumbs::uri_for(path);
     let doc = match poppler::Document::from_file(&uri, None) {
         Ok(d) => d,
-        Err(e) if e.matches(poppler::Error::Encrypted) => return Some(vec![("Protection", "Needs a password to open".into())]),
+        Err(e) if e.matches(poppler::Error::Encrypted) => return Some(vec![(t("Protection"), t("Needs a password to open").into())]),
         Err(_) => return None,
     };
     let mut rows: Vec<(&'static str, String)> = Vec::new();
     let text = |s: Option<gtk::glib::GString>| s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
-    for (label, value) in [("Title", text(doc.title())), ("Author", text(doc.author())), ("Subject", text(doc.subject())), ("Keywords", text(doc.keywords()))] {
+    for (label, value) in [(t("Title"), text(doc.title())), (t("Author"), text(doc.author())), (t("Subject"), text(doc.subject())), (t("Keywords"), text(doc.keywords()))] {
         if let Some(v) = value {
             rows.push((label, v));
         }
     }
     let pages = doc.n_pages();
-    rows.push(("Pages", pages.to_string()));
+    rows.push((t("Pages"), pages.to_string()));
     if let Some(page) = doc.page(0) {
         let (w, h) = page.size();
         if let Some(s) = page_size(w, h) {
-            rows.push(("Page Size", s));
+            rows.push((t("Page Size"), s));
         }
     }
     let date = |d: Option<gtk::glib::DateTime>| d.map(|d| tuck_core::format::date_full(d.to_unix()));
     if let Some(d) = date(doc.creation_datetime()) {
-        rows.push(("Created", d));
+        rows.push((t("Created"), d));
     }
     if let Some(d) = date(doc.mod_datetime()) {
-        rows.push(("Modified", d));
+        rows.push((t("Modified"), d));
     }
     // (the app it was written in, and what turned that into a PDF)
     match (text(doc.creator()), text(doc.producer())) {
         (Some(c), Some(p)) if c != p => {
-            rows.push(("Made With", c));
-            rows.push(("PDF Producer", p));
+            rows.push((t("Made With"), c));
+            rows.push((t("PDF Producer"), p));
         }
-        (Some(one), _) | (None, Some(one)) => rows.push(("Made With", one)),
+        (Some(one), _) | (None, Some(one)) => rows.push((t("Made With"), one)),
         (None, None) => {}
     }
     if let Some(v) = text(doc.pdf_version_string()) {
-        rows.push(("Version", v.trim_start_matches("PDF-").to_string()));
+        rows.push((t("Version"), v.trim_start_matches("PDF-").to_string()));
     }
     let perms = doc.permissions();
     let mut kept: Vec<&str> = Vec::new();
     if !perms.contains(poppler::Permissions::OK_TO_PRINT) {
-        kept.push("printing");
+        kept.push(t("printing"));
     }
     if !perms.contains(poppler::Permissions::OK_TO_COPY) {
-        kept.push("copying");
+        kept.push(t("copying"));
     }
     if !perms.contains(poppler::Permissions::OK_TO_MODIFY) {
-        kept.push("changes");
+        kept.push(t("changes"));
     }
     if !kept.is_empty() {
-        rows.push(("Protection", format!("No {}", join_and(&kept))));
+        rows.push((t("Protection"), tr!("No {}", join_and(&kept))));
     }
     let n = doc.n_attachments();
     if n > 0 {
-        rows.push(("Attachments", n.to_string()));
+        rows.push((t("Attachments"), n.to_string()));
     }
     let s = doc.n_signatures();
     if s > 0 {
-        rows.push(("Signatures", s.to_string()));
+        rows.push((t("Signatures"), s.to_string()));
     }
     if doc.has_javascript() {
-        rows.push(("Scripts", "Has JavaScript".into()));
+        rows.push((t("Scripts"), t("Has JavaScript").into()));
     }
     Some(rows)
 }
@@ -92,7 +95,7 @@ fn join_and(items: &[&str]) -> String {
     match items {
         [] => String::new(),
         [one] => one.to_string(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+        [rest @ .., last] => tr!("{} and {}", rest.join(", "), last),
     }
 }
 
@@ -112,10 +115,10 @@ fn page_size(w: f64, h: f64) -> Option<String> {
         ("A5", 148.0, 210.0, false),
         ("A6", 105.0, 148.0, false),
         ("B5", 176.0, 250.0, false),
-        ("Letter", 215.9, 279.4, true),
-        ("Legal", 215.9, 355.6, true),
-        ("Tabloid", 279.4, 431.8, true),
-        ("Executive", 184.15, 266.7, true),
+        (n_!("Letter"), 215.9, 279.4, true),
+        (n_!("Legal"), 215.9, 355.6, true),
+        (n_!("Tabloid"), 279.4, 431.8, true),
+        (n_!("Executive"), 184.15, 266.7, true),
     ];
     let side = |a: f64, b: f64, inches: bool| {
         if inches {
@@ -123,16 +126,16 @@ fn page_size(w: f64, h: f64) -> Option<String> {
                 let s = format!("{:.2}", v / 25.4);
                 s.trim_end_matches('0').trim_end_matches('.').to_string()
             };
-            format!("{} × {} in", f(a), f(b))
+            tr!("{} × {} in", f(a), f(b))
         } else {
-            format!("{} × {} mm", a.round() as i64, b.round() as i64)
+            tr!("{} × {} mm", a.round() as i64, b.round() as i64)
         }
     };
     let (w_out, h_out) = (mm_w, mm_h);
     for (name, pw, ph, inches) in PAPERS {
         if (short - pw).abs() < 2.0 && (long - ph).abs() < 2.0 {
-            let turned = if landscape { ", landscape" } else { "" };
-            return Some(format!("{name}{turned}, {}", side(w_out, h_out, *inches)));
+            let turned = if landscape { t(", landscape") } else { "" };
+            return Some(tr!("{}{}, {}", t(name), turned, side(w_out, h_out, *inches)));
         }
     }
     Some(side(w_out, h_out, false))

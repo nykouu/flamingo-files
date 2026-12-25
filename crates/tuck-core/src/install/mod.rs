@@ -16,6 +16,8 @@
 
 pub mod appimage;
 
+use crate::i18n::t;
+use crate::tr;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
@@ -37,12 +39,12 @@ impl FileType {
     /// Teku's `teku_type_label`.
     pub fn label(self) -> &'static str {
         match self {
-            FileType::Deb => "Debian package",
-            FileType::Rpm => "RPM package",
+            FileType::Deb => t("Debian package"),
+            FileType::Rpm => t("RPM package"),
             FileType::AppImage => "AppImage",
-            FileType::FlatpakRef => "Flatpak reference",
-            FileType::Windows => "Windows application",
-            FileType::MacOs => "macOS package",
+            FileType::FlatpakRef => t("Flatpak reference"),
+            FileType::Windows => t("Windows application"),
+            FileType::MacOs => t("macOS package"),
             FileType::Unknown => "unknown",
         }
     }
@@ -198,7 +200,7 @@ pub fn read_os_release() -> HashMap<String, String> {
 }
 
 pub fn os_name(release: &HashMap<String, String>) -> String {
-    release.get("PRETTY_NAME").filter(|s| !s.is_empty()).cloned().unwrap_or_else(|| "Unknown Linux".into())
+    release.get("PRETTY_NAME").filter(|s| !s.is_empty()).cloned().unwrap_or_else(|| t("Unknown Linux").into())
 }
 
 // ---------------------------------------------------------------- routing
@@ -242,31 +244,31 @@ pub fn route(path: &Path, ty: FileType, fam: OsFamily, flatpak_available: bool) 
     let e = ext(path);
     if ty == FileType::Unknown && matches!(e.as_str(), "deb" | "rpm" | "appimage" | "flatpakref") {
         return Route::Refuse(
-            format!("This isn't a real .{e} file"),
-            "It may be corrupted, incomplete, or a different file that was renamed. Try downloading it again.".into(),
+            tr!("This isn't a real .{} file", e),
+            t("It may be corrupted, incomplete, or a different file that was renamed. Try downloading it again.").into(),
         );
     }
     match ty {
         FileType::Deb => match fam {
             OsFamily::Debian => Route::Install(Method::Apt),
-            _ => refuse("This package is for Debian/Ubuntu systems", "Look for an .rpm, Flatpak or AppImage version of this app instead."),
+            _ => refuse(t("This package is for Debian/Ubuntu systems"), t("Look for an .rpm, Flatpak or AppImage version of this app instead.")),
         },
         FileType::Rpm => match fam {
             OsFamily::Fedora => Route::Install(Method::Dnf),
             OsFamily::Suse => Route::Install(Method::Zypper),
-            _ => refuse("This package is for Fedora/openSUSE systems", "Look for a .deb, Flatpak or AppImage version of this app instead."),
+            _ => refuse(t("This package is for Fedora/openSUSE systems"), t("Look for a .deb, Flatpak or AppImage version of this app instead.")),
         },
         FileType::AppImage => Route::Install(Method::AppImage),
         FileType::FlatpakRef => {
             if flatpak_available {
                 Route::Install(Method::Flatpak)
             } else {
-                refuse("Flatpak isn't installed", "Install the flatpak package with your package manager, then try again.")
+                refuse(t("Flatpak isn't installed"), t("Install the flatpak package with your package manager, then try again."))
             }
         }
-        FileType::Windows => refuse("This is a Windows app", "It can't be installed on Linux. Check the developer's site for a Linux version, or try Wine."),
-        FileType::MacOs => refuse("This is a macOS app", "It can't be installed on Linux. Check the developer's site for a Linux version."),
-        FileType::Unknown => refuse("Unsupported file type", "Flamingo Files can install .deb, .rpm, .AppImage and .flatpakref files."),
+        FileType::Windows => refuse(t("This is a Windows app"), t("It can't be installed on Linux. Check the developer's site for a Linux version, or try Wine.")),
+        FileType::MacOs => refuse(t("This is a macOS app"), t("It can't be installed on Linux. Check the developer's site for a Linux version.")),
+        FileType::Unknown => refuse(t("Unsupported file type"), t("Flamingo Files can install .deb, .rpm, .AppImage and .flatpakref files.")),
     }
 }
 
@@ -306,9 +308,9 @@ pub fn command(method: Method, file: &Path) -> Option<Vec<String>> {
 /// authorized) or 127 (authentication failed).
 pub fn failure(method: Method, code: i32) -> (String, String) {
     if (code == 126 || code == 127) && method.needs_admin() {
-        ("Authentication cancelled".into(), "Nothing was installed.".into())
+        (t("Authentication cancelled").into(), t("Nothing was installed.").into())
     } else {
-        (format!("Install failed (exit {code})"), "See the log for details.".into())
+        (tr!("Install failed (exit {})", code), t("See the log for details.").into())
     }
 }
 
@@ -320,7 +322,7 @@ pub fn run(argv: &[String], log: &mut dyn Write, line: &mut dyn FnMut(&str)) -> 
     let mut child = match child {
         Ok(c) => c,
         Err(e) => {
-            let msg = format!("couldn't start {bin}: {e}");
+            let msg = tr!("couldn't start {}: {}", bin, e);
             let _ = writeln!(log, "{msg}");
             line(&msg);
             return -1;
