@@ -748,7 +748,7 @@ impl Pane {
         if batch.len() < 1000 {
             store.extend_from_slice(&batch);
             if spinning {
-                self.show_view();
+                self.after_spinner();
             }
             return;
         }
@@ -758,7 +758,22 @@ impl Pane {
         fresh.extend_from_slice(&batch);
         self.replace_store(fresh);
         if spinning {
-            self.show_view();
+            self.after_spinner();
+        }
+    }
+
+    /// The files back in place of the spinner, and the focus back on them
+    /// if it was theirs: hidden, they handed it to what holds them (the
+    /// pane's container), where Delete and the like did nothing
+    fn after_spinner(&self) {
+        let root = self.0.root.clone().upcast::<gtk::Widget>();
+        let lost = root
+            .root()
+            .and_then(|r| gtk::prelude::RootExt::focus(&r))
+            .is_none_or(|f| f == root || root.is_ancestor(&f));
+        self.show_view();
+        if lost && self.0.root.is_mapped() {
+            self.focus_view();
         }
     }
 
@@ -1036,6 +1051,16 @@ impl Pane {
         (0..store.n_items()).find(|&i| {
             store.item(i).and_downcast::<FileItem>().is_some_and(|it| it.raw_name_eq(name.as_os_str()))
         })
+    }
+
+    /// `file` listed as it is now (after a job of ours: Window::sync_changed)
+    pub fn refresh_file(&self, file: gio::File) {
+        self.upsert(file);
+    }
+
+    /// `file` no longer listed (after a job of ours: Window::sync_changed)
+    pub fn forget_file(&self, file: &gio::File) {
+        self.remove(file);
     }
 
     fn remove(&self, file: &gio::File) {
@@ -1902,7 +1927,12 @@ impl Pane {
     /// button, in the sidebar. The file shortcuts work from there too;
     /// removing files only where the files plainly are what the key is for.
     pub fn on_window_key(&self, focus: Option<&gtk::Widget>, key: gdk::Key, state: gdk::ModifierType) -> glib::Propagation {
-        let here = focus.is_none_or(|f| f.is_ancestor(&self.0.root) || f == self.0.root.upcast_ref::<gtk::Widget>());
+        // (in the pane, or on what holds it: the focus left on the split
+        // view's or the tabs' container, as when the files it was on were
+        // hidden for a moment, behind the loading spinner)
+        let here = focus.is_none_or(|f| {
+            f.is_ancestor(&self.0.root) || f == self.0.root.upcast_ref::<gtk::Widget>() || self.0.root.is_ancestor(f)
+        });
         if here {
             let in_files = focus.is_some_and(|f| f.is::<gtk::ColumnView>() || f.is::<gtk::ListBase>() || f.ancestor(gtk::ListBase::static_type()).is_some());
             // (the views have had this key already)

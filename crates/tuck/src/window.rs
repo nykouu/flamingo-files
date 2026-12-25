@@ -723,6 +723,39 @@ impl Window {
         self.0.terminal.apply_colors();
     }
 
+    /// After a job of ours: the folders it changed shown as they are now in
+    /// every pane that lists them, whether or not their monitor said so (a
+    /// network share's never does, a FUSE one's neither, and a local one's
+    /// can be late or rate-limited): `made` listed or refreshed (a copy's
+    /// size as it ended), `gone` taken out if it no longer exists
+    pub fn sync_changed(made: &[std::path::PathBuf], gone: &[std::path::PathBuf]) {
+        let panes: Vec<Pane> = WINDOWS.with(|list| {
+            let mut out = Vec::new();
+            for w in list.borrow().iter() {
+                for t in w.0.tabs.borrow().iter() {
+                    out.push(t.left.clone());
+                    if let Some(r) = t.right.borrow().as_ref() {
+                        out.push(r.clone());
+                    }
+                }
+            }
+            out
+        });
+        for pane in panes {
+            let Some(here) = pane.location().path() else { continue };
+            for m in made {
+                if m.parent() == Some(here.as_path()) {
+                    pane.refresh_file(gtk::gio::File::for_path(m));
+                }
+            }
+            for g in gone {
+                if g.parent() == Some(here.as_path()) && std::fs::symlink_metadata(g).is_err() {
+                    pane.forget_file(&gtk::gio::File::for_path(g));
+                }
+            }
+        }
+    }
+
     /// Rebuild file views so they pick up a new icon style or accent.
     /// Every pane lists its folder again (a setting that changes what the
     /// views show)

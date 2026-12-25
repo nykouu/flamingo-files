@@ -706,8 +706,12 @@ impl Window {
             move |obs, cancel| ops::transfer(mode, &sources, &d, obs, cancel),
             move |report| {
                 ops::journal::remove(&ops::journal::file(), &jd);
-                let Some(w) = Window::from_weak(&weak) else { return };
                 let created: Vec<PathBuf> = report.done.iter().map(|(_, d)| d.clone()).collect();
+                // (the folders shown as they are now, whatever their monitors said)
+                let moved: Vec<PathBuf> =
+                    if mode == Mode::Move { report.done.iter().map(|(s, _)| s.clone()).collect() } else { Vec::new() };
+                Window::sync_changed(&created, &moved);
+                let Some(w) = Window::from_weak(&weak) else { return };
                 if !report.done.is_empty() {
                     record(Action::Transferred { mode, pairs: report.done });
                     w.select_results(&created);
@@ -756,6 +760,8 @@ impl Window {
                 (done, failed)
             },
             move |(done, failed)| {
+                let gone: Vec<PathBuf> = done.iter().map(|i| i.original.clone()).collect();
+                Window::sync_changed(&[], &gone);
                 let Some(w) = Window::from_weak(&weak) else { return };
                 if !done.is_empty() {
                     let n = done.len();
@@ -845,6 +851,8 @@ impl Window {
             &title,
             move |obs, cancel| ops::delete(&paths, obs, cancel),
             move |report| {
+                let gone: Vec<PathBuf> = report.done.iter().map(|(p, _)| p.clone()).collect();
+                Window::sync_changed(&[], &gone);
                 let Some(w) = Window::from_weak(&weak) else { return };
                 if !report.done.is_empty() && report.errors.is_empty() {
                     w.toast(&format!("Deleted {} permanently", count(report.done.len())));
@@ -879,6 +887,7 @@ impl Window {
                 (restored, errors)
             },
             move |(restored, errors): (Vec<PathBuf>, Vec<OpError>)| {
+                Window::sync_changed(&restored, &[]);
                 let Some(w) = Window::from_weak(&weak) else { return };
                 if let [one] = restored.as_slice() {
                     w.toast(&format!("Restored “{}” to {}", name_of(one), one.parent().map(|p| tuck_core::paths::display(p, &tuck_core::paths::home())).unwrap_or_default()));
