@@ -40,6 +40,7 @@ pub mod ops;
 pub mod paths;
 pub mod perms;
 pub mod photo;
+pub mod psd;
 pub mod portal;
 pub mod preview;
 pub mod remote;

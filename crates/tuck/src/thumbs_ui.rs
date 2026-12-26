@@ -96,6 +96,14 @@ fn start() -> Service {
                         // draw page 1 ourselves with Poppler.
                         _ if mime == "application/pdf" => crate::pdf::first_page_rgba(&key.0, key.2.pixels())
                             .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok()),
+                        // Photoshop: the merged picture it saves after its layers
+                        _ if is_psd(&mime) => tuck_core::psd::thumbnail(&key.0, key.2.pixels())
+                            .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok()),
+                        // Illustrator: a .ai saved PDF-compatible (Illustrator's
+                        // default since CS) is a PDF, drawn by Poppler; an older,
+                        // PostScript one keeps its icon
+                        _ if is_ai(&mime) => crate::pdf::first_page_rgba(&key.0, key.2.pixels())
+                            .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok()),
                         // AppImages: their own icon (.DirIcon), read out
                         _ if is_appimage(&mime) => appimage_icon(&key.0, key.2.pixels())
                             .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok()),
@@ -157,12 +165,20 @@ fn appimage_icon(path: &std::path::Path, px: u32) -> Option<(u32, u32, Vec<u8>)>
     Some((w as u32, h as u32, rgba))
 }
 
+fn is_psd(mime: &str) -> bool {
+    matches!(mime, "image/vnd.adobe.photoshop" | "image/x-psd" | "image/psd" | "application/x-photoshop" | "application/photoshop")
+}
+
+fn is_ai(mime: &str) -> bool {
+    matches!(mime, "application/illustrator" | "application/vnd.adobe.illustrator" | "application/x-illustrator")
+}
+
 fn is_appimage(mime: &str) -> bool {
     matches!(mime, "application/vnd.appimage" | "application/x-appimage")
 }
 
 pub fn supported(mime: &str) -> bool {
-    if mime == "application/pdf" || is_appimage(mime) {
+    if mime == "application/pdf" || is_appimage(mime) || is_psd(mime) || is_ai(mime) {
         return true;
     }
     with(|s| {
