@@ -371,7 +371,7 @@ impl QuickLook {
             self,
             // GDK's image loaders are thread-safe, so even a 50-megapixel
             // photo decodes here, not on the UI thread.
-            move || gdk::Texture::from_filename(&path).ok(),
+            move || image_texture(&path),
             |ql, texture| match texture {
                 Some(t) => ql.0.content.set_child(Some(&picture(&t))),
                 None => {
@@ -980,7 +980,7 @@ pub fn panel_preview(item: &FileItem, ready: impl FnOnce(gtk::Widget, Option<gtk
         });
     };
     match kind {
-        Kind::Image | Kind::Svg => later(Box::new(move || gdk::Texture::from_filename(&path).ok().map(PanelLoad::Texture)), Box::new(ready)),
+        Kind::Image | Kind::Svg => later(Box::new(move || image_texture(&path).map(PanelLoad::Texture)), Box::new(ready)),
         Kind::Pdf => later(
             Box::new(move || crate::pdf::render(&path, 0, 600).map(|p| PanelLoad::Page(p.texture()))),
             Box::new(ready),
@@ -1111,6 +1111,22 @@ fn sound_sync(stream: &gtk::MediaStream) {
             glib::timeout_add_local_once(Duration::from_millis(150), move || push(&s));
         }
     });
+}
+
+/// A picture as GDK reads it, or a Photoshop document's merged picture
+/// (tuck_core::psd; GDK has no reader for them), up to 2048 px across
+fn image_texture(path: &std::path::Path) -> Option<gdk::Texture> {
+    gdk::Texture::from_filename(path).ok().or_else(|| {
+        let mut head = [0u8; 6];
+        use std::io::Read;
+        std::fs::File::open(path).ok()?.read_exact(&mut head).ok()?;
+        if !tuck_core::psd::is_psd(&head) {
+            return None;
+        }
+        let (w, h, px) = tuck_core::psd::thumbnail(path, 2048)?;
+        let bytes = glib::Bytes::from_owned(px);
+        Some(gdk::MemoryTexture::new(w as i32, h as i32, gdk::MemoryFormat::R8g8b8a8, &bytes, w as usize * 4).upcast())
+    })
 }
 
 enum PanelLoad {

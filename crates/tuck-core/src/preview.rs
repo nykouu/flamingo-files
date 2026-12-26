@@ -112,6 +112,10 @@ pub fn classify(path: &Path, mime: &str, is_dir: bool) -> Kind {
     if mime == "application/pdf" {
         return Kind::Pdf;
     }
+    // (an Illustrator file saved PDF-compatible, its default since CS, is a PDF)
+    if matches!(mime, "application/illustrator" | "application/vnd.adobe.illustrator" | "application/x-illustrator") && starts_with(path, b"%PDF-") {
+        return Kind::Pdf;
+    }
     if mime == "text/markdown" || matches!(ext.as_str(), "md" | "markdown" | "mdown" | "mkd") {
         return Kind::Markdown;
     }
@@ -123,6 +127,13 @@ pub fn classify(path: &Path, mime: &str, is_dir: bool) -> Kind {
         return Kind::Text;
     }
     Kind::Unsupported
+}
+
+/// Does the file begin with these bytes?
+fn starts_with(path: &Path, magic: &[u8]) -> bool {
+    use std::io::Read;
+    let mut head = vec![0u8; magic.len()];
+    File::open(path).and_then(|mut f| f.read_exact(&mut head)).is_ok() && head == magic
 }
 
 /// UTF-8 (or ASCII) without NUL bytes in the first 8 KiB.
