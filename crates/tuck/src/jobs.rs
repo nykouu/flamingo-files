@@ -154,6 +154,7 @@ impl Jobs {
         let fly_icons = self.0.pending.take();
         let icon: Rc<Cell<Option<u64>>> = Rc::new(Cell::new(None));
         let last = Rc::new(Cell::new(0.0f64));
+        let started = std::time::Instant::now();
         {
             let jobs = self.clone();
             let row = row.clone();
@@ -164,14 +165,12 @@ impl Jobs {
             glib::timeout_add_local_once(std::time::Duration::from_millis(400), move || {
                 if rrx.is_empty() && !rrx.is_closed() {
                     jobs.0.list.append(&row.root);
-                    // (a transfer's files fly into the button, shown from
-                    // the start, which bounces as they land; crate::flyin)
+                    // (a transfer's files fly into the button, which bounces
+                    // as they land, crate::flyin; but only for one that will
+                    // take a while: fly_when)
                     let layer = jobs.0.fly.borrow().clone();
                     if let Some(layer) = layer.filter(|_| !fly_icons.is_empty()) {
-                        jobs.0.button.set_visible(true);
-                        let b = jobs.0.button.clone();
-                        let target: gtk::Widget = b.clone().upcast();
-                        layer.fly(fly_icons, &target, move || crate::flyin::bounce(b.upcast_ref()));
+                        fly_when(jobs.clone(), layer, fly_icons, rrx.clone(), last.clone(), started);
                     }
                     jobs.0.button.set_visible(true);
                     shown.set(true);
@@ -227,6 +226,48 @@ impl Jobs {
         });
         cancel
     }
+}
+
+/// A transfer that is over in a few seconds has no fly-in: the files fly
+/// once its progress says it will run at least FLY_MIN in all (guessed from
+/// how far it has got so far, from the first FLY_GUESS of it), or when it
+/// is still running at FLY_LATEST with nothing said yet (a folder still
+/// being counted).
+const FLY_MIN: f64 = 5.0;
+const FLY_GUESS: f64 = 0.8;
+const FLY_LATEST: f64 = 2.0;
+
+fn fly_when<T: 'static>(
+    jobs: Jobs,
+    layer: crate::flyin::FlyLayer,
+    icons: Vec<gtk::gio::Icon>,
+    done: async_channel::Receiver<T>,
+    fraction: Rc<Cell<f64>>,
+    started: std::time::Instant,
+) {
+    let icons = std::cell::RefCell::new(Some(icons));
+    glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
+        if !done.is_empty() || done.is_closed() {
+            return glib::ControlFlow::Break;
+        }
+        let t = started.elapsed().as_secs_f64();
+        let f = fraction.get();
+        let long = if f > 0.0 && t >= FLY_GUESS {
+            // (if it has finished counting and goes on at this pace)
+            f < 1.0 && t / f >= FLY_MIN
+        } else {
+            t >= FLY_LATEST
+        };
+        if !long {
+            return if t > FLY_MIN { glib::ControlFlow::Break } else { glib::ControlFlow::Continue };
+        }
+        if let Some(icons) = icons.borrow_mut().take() {
+            let b = jobs.0.button.clone();
+            let target: gtk::Widget = b.clone().upcast();
+            layer.fly(icons, &target, move || crate::flyin::bounce(b.upcast_ref()));
+        }
+        glib::ControlFlow::Break
+    });
 }
 
 enum Event<T> {
