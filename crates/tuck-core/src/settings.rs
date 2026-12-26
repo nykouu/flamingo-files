@@ -185,16 +185,16 @@ impl FolderViews {
         v
     }
 
-    /// Remember `v` for this folder. Its view mode and sort order also become
-    /// the default for folders that have no settings of their own, so the
-    /// next new folder opens the way you last chose (e.g. Columns).
+    /// Remember `v` for this folder. Its view mode also becomes the default
+    /// for folders that have no settings of their own, so the next new folder
+    /// opens the way you last chose (e.g. Columns). Its sort order is the
+    /// folder's alone: one sorted by date leaves the others by name.
     pub fn set(&mut self, folder: &Path, v: ViewSettings) {
         if self.per_folder {
             self.folders.insert(folder.to_path_buf(), v);
             if self.fixed.is_none() {
                 self.default.mode = v.mode;
             }
-            self.default.sort = v.sort;
         } else {
             self.default = v;
         }
@@ -434,7 +434,9 @@ mod tests {
         f.set(Path::new("/c"), c);
         assert_eq!(f.get(a).mode, ViewMode::Details);
         assert_eq!(f.get(Path::new("/b")).mode, ViewMode::Columns);
-        assert!(f.get(Path::new("/b")).sort.descending);
+        // (a sort stays the folder's own)
+        assert!(f.get(Path::new("/c")).sort.descending);
+        assert!(!f.get(Path::new("/b")).sort.descending);
         f.set(a, v);
         f.apply_to_all(v);
         assert!(f.folders.is_empty());
