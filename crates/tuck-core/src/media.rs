@@ -1143,7 +1143,12 @@ impl AudioFormat {
         }
     }
 
-    /// Can hold cover art (copied from the original).
+    /// Ogg: its cover is a tag (ogg_cover), not a picture stream
+    fn ogg(self) -> bool {
+        matches!(self, Self::Opus | Self::Vorbis)
+    }
+
+    /// Can hold cover art (copied from the original as a picture stream).
     fn cover(self) -> bool {
         matches!(self, Self::Mp3 | Self::AacM4a | Self::AlacM4a | Self::Flac)
     }
@@ -1168,10 +1173,20 @@ pub fn is_audio(p: &Path) -> bool {
 /// FFmpeg arguments: the first audio stream, tags kept, cover art copied
 /// where the format can hold it.
 pub fn audio_args(input: &Path, output: &Path, o: &AudioOptions) -> Vec<OsString> {
+    audio_args_with(input, output, o, None)
+}
+
+/// The same, with the tags (and an Ogg cover) from FFmpeg's metadata file
+/// `meta` (ogg_cover) when there is one.
+fn audio_args_with(input: &Path, output: &Path, o: &AudioOptions, meta: Option<&Path>) -> Vec<OsString> {
     let mut a: Vec<OsString> = ["-hide_banner", "-nostdin", "-y", "-i"].map(OsString::from).to_vec();
     a.push(input.into());
+    if let Some(m) = meta {
+        a.extend(["-f", "ffmetadata", "-i"].map(OsString::from));
+        a.push(m.into());
+    }
     let mut push = |s: &[&str]| a.extend(s.iter().map(OsString::from));
-    push(&["-map", "0:a:0", "-map_metadata", "0"]);
+    push(&["-map", "0:a:0", "-map_metadata", if meta.is_some() { "1" } else { "0" }]);
     if o.format.cover() && is_audio(input) {
         // Cover art is a still "video" stream in audio files; `?` = if any.
         push(&["-map", "0:v:0?", "-c:v", "copy", "-disposition:v:0", "attached_pic"]);
@@ -1202,7 +1217,103 @@ pub fn audio_args(input: &Path, output: &Path, o: &AudioOptions) -> Vec<OsString
 
 /// Convert audio files one after another.
 pub fn convert_audio(files: &[PathBuf], o: &AudioOptions, obs: &mut dyn Observer, cancel: &Cancel) -> Outcome {
-    ffmpeg_each(files, o.format.ext(), &|i, out| audio_args(i, out, o), obs, cancel)
+    if !o.format.ogg() {
+        return ffmpeg_each(files, o.format.ext(), &|i, out| audio_args(i, out, o), obs, cancel);
+    }
+    // Opus and Vorbis keep the cover as Ogg does: a tag (ogg_cover), written
+    // into each file's tags for FFmpeg to read back (its own temporary folder,
+    // gone when the conversion ends)
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let tmp = std::env::temp_dir().join(format!("flamingo-files-cover-{}-{stamp}", std::process::id()));
+    let made = std::fs::create_dir(&tmp).is_ok();
+    let n = std::sync::atomic::AtomicUsize::new(0);
+    let out = ffmpeg_each(
+        files,
+        o.format.ext(),
+        &|i, out| {
+            let k = n.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let meta = if made && is_audio(i) { ogg_cover(i, &tmp.join(format!("{k}.txt"))) } else { None };
+            audio_args_with(i, out, o, meta.as_deref())
+        },
+        obs,
+        cancel,
+    );
+    if made {
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+    out
+}
+
+/// The original's tags with its cover as Ogg keeps one (Vorbis comments'
+/// METADATA_BLOCK_PICTURE: a FLAC picture block, in base64), in FFmpeg's
+/// metadata file at `meta`. None when it has no cover (or it can't be read).
+fn ogg_cover(input: &Path, meta: &Path) -> Option<PathBuf> {
+    use base64::Engine;
+    // (the picture as it is in the file, not drawn again)
+    let probe = Command::new("ffprobe")
+        .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0"])
+        .arg(input)
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
+    let codec = String::from_utf8_lossy(&probe.stdout).trim().to_string();
+    let (mime, args): (&str, &[&str]) = match codec.as_str() {
+        "" => return None,
+        "mjpeg" => ("image/jpeg", &["-c:v", "copy", "-f", "image2"]),
+        "png" => ("image/png", &["-c:v", "copy", "-f", "image2"]),
+        _ => ("image/png", &["-c:v", "png", "-f", "image2"]),
+    };
+    let pic = meta.with_extension(if mime == "image/jpeg" { "jpg" } else { "png" });
+    let ok = Command::new("ffmpeg")
+        .args(["-hide_banner", "-nostdin", "-v", "error", "-y", "-i"])
+        .arg(input)
+        .args(["-map", "0:v:0", "-frames:v", "1"])
+        .args(args)
+        .arg(&pic)
+        .stdin(Stdio::null())
+        .status()
+        .ok()?
+        .success();
+    let data = std::fs::read(&pic).ok().filter(|_| ok)?;
+    let _ = std::fs::remove_file(&pic);
+    let (w, h) = image::ImageReader::new(std::io::Cursor::new(&data)).with_guessed_format().ok()?.into_dimensions().ok()?;
+    // the original's tags, as FFmpeg writes them
+    let ok = Command::new("ffmpeg")
+        .args(["-hide_banner", "-nostdin", "-v", "error", "-y", "-i"])
+        .arg(input)
+        .args(["-f", "ffmetadata"])
+        .arg(meta)
+        .stdin(Stdio::null())
+        .status()
+        .ok()?
+        .success();
+    let mut text = std::fs::read_to_string(meta).ok().filter(|_| ok)?;
+    text.retain(|c| c != '\r');
+    // (only its tags, before any [CHAPTER] or [STREAM] section)
+    if let Some(at) = text.find("\n[") {
+        text.truncate(at + 1);
+    }
+    if !text.ends_with('\n') {
+        text.push('\n');
+    }
+    // FLAC's picture block: front cover (3), its type, no description,
+    // its size, 24 bits a pixel, no palette, the picture
+    let mut block = Vec::with_capacity(data.len() + 64);
+    for v in [3u32, mime.len() as u32] {
+        block.extend_from_slice(&v.to_be_bytes());
+    }
+    block.extend_from_slice(mime.as_bytes());
+    for v in [0u32, w, h, 24, 0, data.len() as u32] {
+        block.extend_from_slice(&v.to_be_bytes());
+    }
+    block.extend_from_slice(&data);
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&block);
+    // (FFmpeg's metadata file escapes = ; # \\ and line ends)
+    text.push_str("METADATA_BLOCK_PICTURE=");
+    text.push_str(&b64.replace('=', "\\="));
+    text.push('\n');
+    std::fs::write(meta, text).ok()?;
+    Some(meta.to_path_buf())
 }
 
 /// Run FFmpeg, reporting the fraction done from its `-progress` output.
@@ -1774,6 +1885,34 @@ fn codec_name(n: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    /// (needs FFmpeg: a FLAC with tags and a cover, to Opus and Vorbis)
+    #[test]
+    fn ogg_keeps_the_cover() {
+        if Command::new("ffmpeg").arg("-version").output().is_err() {
+            return;
+        }
+        let d = std::env::temp_dir().join(format!("ff-ogg-cover-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&d);
+        let src = d.join("song.flac");
+        let ff = |args: &[&str]| Command::new("ffmpeg").args(["-v", "error", "-y"]).args(args).current_dir(&d).status().unwrap().success();
+        assert!(ff(&["-f", "lavfi", "-i", "sine=d=3:sample_rate=48000", "a.flac"]));
+        assert!(ff(&["-f", "lavfi", "-i", "color=red:s=64x48", "-frames:v", "1", "c.jpg"]));
+        assert!(ff(&["-i", "a.flac", "-i", "c.jpg", "-map", "0", "-map", "1", "-c", "copy", "-disposition:v", "attached_pic", "-metadata", "title=Tést = 1", "-metadata", "artist=Someone", "song.flac"]));
+        for format in [AudioFormat::Opus, AudioFormat::Vorbis] {
+            let out = convert_audio(&[src.clone()], &AudioOptions { format, bitrate: 96 }, &mut crate::ops::Fixed(crate::ops::Resolution::Replace), &Cancel::new());
+            assert!(out.errors.is_empty(), "{:?}", out.errors.len());
+            let made = out.made[0].clone();
+            let tags = Command::new("ffprobe").args(["-v", "error", "-show_entries", "stream_tags:format_tags", "-of", "json"]).arg(&made).output().unwrap();
+            let tags = String::from_utf8_lossy(&tags.stdout).to_lowercase();
+            assert!(tags.contains("tést = 1"), "{tags}");
+            assert!(tags.contains("someone"), "{tags}");
+            // (FFmpeg shows the picture tag as a picture stream of its own)
+            let pic = Command::new("ffprobe").args(["-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0"]).arg(&made).output().unwrap();
+            assert_eq!(String::from_utf8_lossy(&pic.stdout).trim(), "64,48", "{format:?}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn media_rows() {
