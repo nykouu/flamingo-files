@@ -1369,11 +1369,6 @@ msgstr "{} canais"
 msgid "Artist"
 msgstr "Artista"
 
-#: crates/tuck-core/src/media.rs:1736 crates/tuck-core/src/media.rs:1800
-#: crates/tuck-core/src/musictags.rs:47
-msgid "Album"
-msgstr "Álbum"
-
 #: crates/tuck-core/src/media.rs:1742 crates/tuck-core/src/musictags.rs:48
 msgid "Album Artist"
 msgstr "Artista do álbum"
@@ -2116,8 +2111,8 @@ msgstr "Formatar"
 msgid "Quality"
 msgstr "Qualidade"
 
-#: crates/tuck/src/addons_ui.rs:126 crates/tuck/src/info.rs:770
-#: crates/tuck/src/info.rs:782 crates/tuck/src/info.rs:813
+#: crates/tuck/src/addons_ui.rs:126 crates/tuck/src/info.rs:792
+#: crates/tuck/src/info.rs:804 crates/tuck/src/info.rs:835
 #: crates/tuck/src/pane.rs:2654 crates/tuck/src/properties.rs:55
 msgid "Size"
 msgstr "Tamanho"
@@ -2136,11 +2131,11 @@ msgstr "{} kbit/s"
 msgid "Container"
 msgstr "Contêiner"
 
-#: crates/tuck/src/addons_ui.rs:232 crates/tuck/src/info.rs:562
+#: crates/tuck/src/addons_ui.rs:232 crates/tuck/src/info.rs:584
 msgid "Video"
 msgstr "Vídeo"
 
-#: crates/tuck/src/addons_ui.rs:233 crates/tuck/src/info.rs:278
+#: crates/tuck/src/addons_ui.rs:233 crates/tuck/src/info.rs:292
 msgid "Audio"
 msgstr "Áudio"
 
@@ -2248,6 +2243,43 @@ msgstr "Falha na conversão"
 msgid "{} needs a program that isn't installed. {}"
 msgstr "{} precisa de um programa que não está instalado. {}"
 
+#: crates/tuck/src/album_ui.rs:194
+msgid "Various Artists"
+msgstr "Vários artistas"
+
+#: crates/tuck/src/album_ui.rs:195 crates/tuck-core/src/media.rs:1736
+#: crates/tuck-core/src/media.rs:1800 crates/tuck-core/src/musictags.rs:47
+msgid "Album"
+msgstr "Álbum"
+
+#: crates/tuck/src/album_ui.rs:210 crates/tuck/src/album_ui.rs:302
+#: crates/tuck/src/album_ui.rs:401 crates/tuck/src/album_ui.rs:405
+#: crates/tuck/src/album_ui.rs:410
+msgid "Play"
+msgstr "Reproduzir"
+
+#: crates/tuck/src/album_ui.rs:215
+msgid "{} song"
+msgid_plural "{} songs"
+msgstr[0] "{} música"
+msgstr[1] "{} músicas"
+
+#: crates/tuck/src/album_ui.rs:244
+msgid "Disc {}"
+msgstr "Disco {}"
+
+#: crates/tuck/src/album_ui.rs:401 crates/tuck/src/album_ui.rs:410
+msgid "Pause"
+msgstr "Pausar"
+
+#: crates/tuck/src/album_ui.rs:49
+msgid "{} h {} min"
+msgstr "{} h {} min"
+
+#: crates/tuck/src/album_ui.rs:49
+msgid "{} min"
+msgstr "{} min"
+
 #: crates/tuck/src/appchooser.rs:152
 msgid "Open With"
 msgstr "Abrir com"
@@ -2315,7 +2347,7 @@ msgstr "Porcentagem do tamanho normal"
 msgid "Spacing"
 msgstr "Espaçamento"
 
-#: crates/tuck/src/appearance_ui.rs:54 crates/tuck/src/main.rs:89
+#: crates/tuck/src/appearance_ui.rs:54 crates/tuck/src/main.rs:90
 #: crates/tuck/src/prefs.rs:52
 msgid "Compact"
 msgstr "Compacto"
@@ -2519,7 +2551,7 @@ msgstr "Coluna {}"
 msgid "First column"
 msgstr "Primeira coluna"
 
-#: crates/tuck/src/columns_ui.rs:315 crates/tuck/src/info.rs:284
+#: crates/tuck/src/columns_ui.rs:315 crates/tuck/src/info.rs:298
 #: crates/tuck-core/src/details/office.rs:41
 #: crates/tuck-core/src/details/office.rs:129
 msgid "Document"
@@ -2529,7 +2561,7 @@ msgstr "Documento"
 msgid "Modified {}"
 msgstr "Modificado {}"
 
-#: crates/tuck/src/columns_ui.rs:77 crates/tuck/src/main.rs:91
+#: crates/tuck/src/columns_ui.rs:77 crates/tuck/src/main.rs:92
 #: crates/tuck/src/prefs.rs:52
 msgid "Columns"
 msgstr "Colunas"
@@ -2823,157 +2855,157 @@ msgstr "Estas fontes já estão instaladas"
 msgid "Installed {} fonts"
 msgstr "{} fontes instaladas"
 
-#: crates/tuck/src/info.rs:418
+#: crates/tuck/src/info.rs:101
+msgid "Drag to resize the preview"
+msgstr "Arraste para redimensionar a prévia"
+
+#: crates/tuck/src/info.rs:440
 msgid "Game"
 msgstr "Jogo"
 
-#: crates/tuck/src/info.rs:420 crates/tuck/src/install_ui.rs:101
+#: crates/tuck/src/info.rs:442 crates/tuck/src/install_ui.rs:101
 #: crates/tuck/src/install_ui.rs:106
 msgid "System"
 msgstr "Sistema"
 
-#: crates/tuck/src/info.rs:528
+#: crates/tuck/src/info.rs:550
 msgid "Music"
 msgstr "Músicas"
 
-#: crates/tuck/src/info.rs:562
+#: crates/tuck/src/info.rs:584
 msgid "Picture"
 msgstr "Foto"
 
-#: crates/tuck/src/info.rs:592 crates/tuck/src/info.rs:658
+#: crates/tuck/src/info.rs:614 crates/tuck/src/info.rs:680
 msgid "Tags"
 msgstr "Etiquetas"
 
-#: crates/tuck/src/info.rs:594
+#: crates/tuck/src/info.rs:616
 msgid "This drive can't store tags, ratings or comments."
 msgstr "Esta unidade não pode guardar etiquetas, avaliações ou comentários."
 
-#: crates/tuck/src/info.rs:611
+#: crates/tuck/src/info.rs:633
 msgid "Couldn't save: {}"
 msgstr "Não foi possível salvar: {}"
 
-#: crates/tuck/src/info.rs:621 crates/tuck/src/info.rs:626
+#: crates/tuck/src/info.rs:643 crates/tuck/src/info.rs:648
 msgid "Rating"
 msgstr "Avaliação"
 
-#: crates/tuck/src/info.rs:640
+#: crates/tuck/src/info.rs:662
 msgid "{} of 5"
 msgstr "{} de 5"
 
-#: crates/tuck/src/info.rs:641
+#: crates/tuck/src/info.rs:663
 msgid "Rate {} of 5"
 msgstr "Avaliar com {} de 5"
 
-#: crates/tuck/src/info.rs:676
+#: crates/tuck/src/info.rs:698
 msgid "Remove tag"
 msgstr "Remover etiqueta"
 
-#: crates/tuck/src/info.rs:677
+#: crates/tuck/src/info.rs:699
 msgid "Remove tag {}"
 msgstr "Remover a etiqueta {}"
 
-#: crates/tuck/src/info.rs:697
+#: crates/tuck/src/info.rs:719
 msgid "Add tags, separated by commas"
 msgstr "Adicione etiquetas, separadas por vírgulas"
 
-#: crates/tuck/src/info.rs:698
+#: crates/tuck/src/info.rs:720
 msgid "Add tags"
 msgstr "Adicionar etiquetas"
 
-#: crates/tuck/src/info.rs:718 crates/tuck/src/info.rs:720
+#: crates/tuck/src/info.rs:740 crates/tuck/src/info.rs:742
 #: crates/tuck-core/src/media.rs:1838 crates/tuck-core/src/musictags.rs:70
 #: crates/tuck-core/src/details/torrent.rs:192
 msgid "Comment"
 msgstr "Comentário"
 
-#: crates/tuck/src/info.rs:719
+#: crates/tuck/src/info.rs:741
 msgid "Add a comment"
 msgstr "Adicionar um comentário"
 
-#: crates/tuck/src/info.rs:751
+#: crates/tuck/src/info.rs:773
 msgid "Git"
 msgstr "Git"
 
-#: crates/tuck/src/info.rs:763 crates/tuck/src/properties.rs:195
+#: crates/tuck/src/info.rs:785 crates/tuck/src/properties.rs:195
 #: crates/tuck/src/properties.rs:203 crates/tuck-core/src/format.rs:57
 #: crates/tuck-core/src/format.rs:76 crates/tuck-core/src/media.rs:1893
 msgid "Unknown"
 msgstr "Desconhecido"
 
-#: crates/tuck/src/info.rs:766
+#: crates/tuck/src/info.rs:788
 msgid "Contains"
 msgstr "Contém"
 
-#: crates/tuck/src/info.rs:766
+#: crates/tuck/src/info.rs:788
 msgid "Counting…"
 msgstr "Contando…"
 
-#: crates/tuck/src/info.rs:770 crates/tuck/src/properties.rs:55
+#: crates/tuck/src/info.rs:792 crates/tuck/src/properties.rs:55
 msgid "Calculating…"
 msgstr "Calculando…"
 
-#: crates/tuck/src/info.rs:774 crates/tuck/src/info.rs:778
-#: crates/tuck/src/info.rs:782 crates/tuck/src/properties.rs:437
+#: crates/tuck/src/info.rs:796 crates/tuck/src/info.rs:800
+#: crates/tuck/src/info.rs:804 crates/tuck/src/properties.rs:437
 msgid "{} ({} bytes)"
 msgstr "{} ({} bytes)"
 
-#: crates/tuck/src/info.rs:784 crates/tuck/src/info.rs:848
+#: crates/tuck/src/info.rs:806 crates/tuck/src/info.rs:870
 #: crates/tuck/src/pdf.rs:51 crates/tuck/src/properties.rs:89
 #: crates/tuck/src/quicklook.rs:1252 crates/tuck-core/src/details/office.rs:61
 msgid "Modified"
 msgstr "Modificado"
 
-#: crates/tuck/src/info.rs:786 crates/tuck/src/pdf.rs:48
+#: crates/tuck/src/info.rs:808 crates/tuck/src/pdf.rs:48
 #: crates/tuck/src/properties.rs:92 crates/tuck-core/src/details/office.rs:61
 #: crates/tuck-core/src/details/office.rs:143
 #: crates/tuck-core/src/details/torrent.rs:198
 msgid "Created"
 msgstr "Criado"
 
-#: crates/tuck/src/info.rs:789
+#: crates/tuck/src/info.rs:811
 msgid "Link to"
 msgstr "Link para"
 
-#: crates/tuck/src/info.rs:792 crates/tuck/src/info.rs:855
+#: crates/tuck/src/info.rs:814 crates/tuck/src/info.rs:877
 #: crates/tuck/src/pane.rs:2270 crates/tuck/src/quicklook.rs:1254
 msgid "Where"
 msgstr "Local"
 
-#: crates/tuck/src/info.rs:799 crates/tuck/src/window.rs:1336
+#: crates/tuck/src/info.rs:821 crates/tuck/src/window.rs:1336
 msgid "{} items selected"
 msgstr "{} itens selecionados"
 
-#: crates/tuck/src/info.rs:803
+#: crates/tuck/src/info.rs:825
 msgid "{} files"
 msgstr "{} arquivos"
 
-#: crates/tuck/src/info.rs:804
+#: crates/tuck/src/info.rs:826
 msgid "{} folders"
 msgstr "{} pastas"
 
-#: crates/tuck/src/info.rs:805 crates/tuck/src/properties.rs:41
+#: crates/tuck/src/info.rs:827 crates/tuck/src/properties.rs:41
 msgid "{} folders, {} files"
 msgstr "{} pastas, {} arquivos"
 
-#: crates/tuck/src/info.rs:809
+#: crates/tuck/src/info.rs:831
 msgid "Folders: see Properties (Alt+Enter)"
 msgstr "Pastas: veja Propriedades (Alt+Enter)"
 
-#: crates/tuck/src/info.rs:811
+#: crates/tuck/src/info.rs:833
 msgid "{} in files, plus folders"
 msgstr "{} em arquivos, mais pastas"
 
-#: crates/tuck/src/info.rs:834
+#: crates/tuck/src/info.rs:856
 msgid "Folder"
 msgstr "Pasta"
 
-#: crates/tuck/src/info.rs:85 crates/tuck/src/info.rs:137
+#: crates/tuck/src/info.rs:89 crates/tuck/src/info.rs:144
 msgid "Information"
 msgstr "Informação"
-
-#: crates/tuck/src/info.rs:97
-msgid "Drag to resize the preview"
-msgstr "Arraste para redimensionar a prévia"
 
 #: crates/tuck/src/install_ui.rs:101 crates/tuck/src/quicklook.rs:277
 msgid "File"
@@ -3140,275 +3172,275 @@ msgstr "Operações com arquivos"
 msgid "Update"
 msgstr "Atualizar"
 
-#: crates/tuck/src/main.rs:101 crates/tuck/src/main.rs:102
-#: crates/tuck/src/main.rs:111 crates/tuck/src/main.rs:112
+#: crates/tuck/src/main.rs:100
+msgid "Show folders panel"
+msgstr "Mostrar painel de pastas"
+
+#: crates/tuck/src/main.rs:102 crates/tuck/src/main.rs:103
+#: crates/tuck/src/main.rs:112 crates/tuck/src/main.rs:113
 msgid "Selection"
 msgstr "Seleção"
 
-#: crates/tuck/src/main.rs:101
+#: crates/tuck/src/main.rs:102
 msgid "Filter items"
 msgstr "Filtrar itens"
 
-#: crates/tuck/src/main.rs:102
+#: crates/tuck/src/main.rs:103
 msgid "Selection mode"
 msgstr "Modo de seleção"
 
-#: crates/tuck/src/main.rs:103 crates/tuck/src/main.rs:104
-#: crates/tuck/src/main.rs:105 crates/tuck/src/prefs.rs:19
+#: crates/tuck/src/main.rs:104 crates/tuck/src/main.rs:105
+#: crates/tuck/src/main.rs:106 crates/tuck/src/prefs.rs:19
 #: crates/tuck/src/properties.rs:51 crates/tuck/src/properties.rs:263
 msgid "General"
 msgstr "Geral"
 
-#: crates/tuck/src/main.rs:103
+#: crates/tuck/src/main.rs:104
 msgid "Keyboard shortcuts"
 msgstr "Atalhos de teclado"
 
-#: crates/tuck/src/main.rs:104
+#: crates/tuck/src/main.rs:105
 msgid "Preferences"
 msgstr "Preferências"
 
-#: crates/tuck/src/main.rs:105
+#: crates/tuck/src/main.rs:106
 msgid "Quit"
 msgstr "Sai"
 
-#: crates/tuck/src/main.rs:111
+#: crates/tuck/src/main.rs:112
 msgid "Select all"
 msgstr "Selecionar tudo"
 
-#: crates/tuck/src/main.rs:112
+#: crates/tuck/src/main.rs:113
 msgid "Invert selection"
 msgstr "Inverter seleção"
 
-#: crates/tuck/src/main.rs:113 crates/tuck/src/main.rs:114
-#: crates/tuck/src/main.rs:115 crates/tuck/src/main.rs:116
-#: crates/tuck/src/main.rs:117 crates/tuck/src/main.rs:118
+#: crates/tuck/src/main.rs:114 crates/tuck/src/main.rs:115
+#: crates/tuck/src/main.rs:116 crates/tuck/src/main.rs:117
+#: crates/tuck/src/main.rs:118 crates/tuck/src/main.rs:119
 msgid "Files"
 msgstr "Arquivos"
 
-#: crates/tuck/src/main.rs:113
+#: crates/tuck/src/main.rs:114
 msgid "Copy"
 msgstr "Copia"
 
-#: crates/tuck/src/main.rs:114 crates/tuck/src/ops_ui.rs:569
+#: crates/tuck/src/main.rs:115 crates/tuck/src/ops_ui.rs:569
 msgid "Cut"
 msgstr "Recortado"
 
-#: crates/tuck/src/main.rs:115
+#: crates/tuck/src/main.rs:116
 msgid "Paste"
 msgstr "Colar"
 
-#: crates/tuck/src/main.rs:116 crates/tuck/src/ops_ui.rs:965
+#: crates/tuck/src/main.rs:117 crates/tuck/src/ops_ui.rs:965
 #: crates/tuck/src/sidebar.rs:252 crates/tuck/src/sidebar.rs:367
 msgid "Rename"
 msgstr "Renomeia"
 
-#: crates/tuck/src/main.rs:117
+#: crates/tuck/src/main.rs:118
 msgid "Duplicate"
 msgstr "Duplicar"
 
-#: crates/tuck/src/main.rs:118
+#: crates/tuck/src/main.rs:119
 msgid "Delete"
 msgstr "Excluir"
 
-#: crates/tuck/src/main.rs:118 crates/tuck/src/window.rs:282
+#: crates/tuck/src/main.rs:119 crates/tuck/src/window.rs:282
 msgid "Move to Trash"
 msgstr "Move para a lixeira"
 
-#: crates/tuck/src/main.rs:119
+#: crates/tuck/src/main.rs:120
 msgid "Delete permanently"
 msgstr "Excluir permanentemente"
 
-#: crates/tuck/src/main.rs:120
+#: crates/tuck/src/main.rs:121
 msgid "New folder"
 msgstr "Nova pasta"
 
-#: crates/tuck/src/main.rs:121 crates/tuck/src/properties.rs:24
+#: crates/tuck/src/main.rs:122 crates/tuck/src/properties.rs:24
 #: crates/tuck/src/sidebar.rs:295
 msgid "Properties"
 msgstr "Propriedades"
 
-#: crates/tuck/src/main.rs:122
+#: crates/tuck/src/main.rs:123
 msgid "Copy path"
 msgstr "Copiar caminho"
 
-#: crates/tuck/src/main.rs:123
+#: crates/tuck/src/main.rs:124
 msgid "Open terminal here"
 msgstr "Abrir terminal aqui"
 
-#: crates/tuck/src/main.rs:124
+#: crates/tuck/src/main.rs:125
 msgid "Undo"
 msgstr "Desfazer"
 
-#: crates/tuck/src/main.rs:125
+#: crates/tuck/src/main.rs:126
 msgid "Redo"
 msgstr "Refazer"
 
-#: crates/tuck/src/main.rs:126
+#: crates/tuck/src/main.rs:127
 msgid "Quick Look (also Space)"
 msgstr "Olhada rápida (também Espaço)"
 
-#: crates/tuck/src/main.rs:170
+#: crates/tuck/src/main.rs:171
 msgid "Open a new window"
 msgstr "Abrir uma nova janela"
 
-#: crates/tuck/src/main.rs:171
+#: crates/tuck/src/main.rs:172
 msgid "Serve other apps' file dialogs (started by D-Bus)"
 msgstr ""
 "Atender às caixas de arquivos de outros aplicativos (iniciado pelo D-Bus)"
 
-#: crates/tuck/src/main.rs:172
+#: crates/tuck/src/main.rs:173
 msgid "Answer other apps' “Show in folder” (started by D-Bus)"
 msgstr ""
 "Responder ao “Mostrar na pasta” de outros aplicativos (iniciado pelo D-Bus)"
 
-#: crates/tuck/src/main.rs:173
+#: crates/tuck/src/main.rs:174
 msgid "Show the version and exit"
 msgstr "Mostrar a versão e sair"
 
-#: crates/tuck/src/main.rs:404
+#: crates/tuck/src/main.rs:405
 msgid "In the File View"
 msgstr "Na visualização de arquivos"
 
-#: crates/tuck/src/main.rs:406
+#: crates/tuck/src/main.rs:407
 msgid "Return"
 msgstr "Enter"
 
-#: crates/tuck/src/main.rs:406 crates/tuck/src/notify.rs:72
+#: crates/tuck/src/main.rs:407 crates/tuck/src/notify.rs:72
 #: crates/tuck/src/properties.rs:273 crates/tuck/src/properties.rs:277
 #: crates/tuck/src/quicklook.rs:74 crates/tuck/src/quicklook.rs:289
 msgid "Open"
 msgstr "Abrir"
 
-#: crates/tuck/src/main.rs:407
+#: crates/tuck/src/main.rs:408
 msgid "Open folder in new tab"
 msgstr "Abrir pasta em nova aba"
 
-#: crates/tuck/src/main.rs:409
+#: crates/tuck/src/main.rs:410
 msgid "Next tab"
 msgstr "Próxima aba"
 
-#: crates/tuck/src/main.rs:417
+#: crates/tuck/src/main.rs:418
 msgid "Type a name to jump to it"
 msgstr "Digite um nome para ir até ele"
 
-#: crates/tuck/src/main.rs:417
+#: crates/tuck/src/main.rs:418
 msgid "Type-ahead selection"
 msgstr "Seleção ao digitar"
 
-#: crates/tuck/src/main.rs:425 crates/tuck/src/window.rs:1944
+#: crates/tuck/src/main.rs:426 crates/tuck/src/window.rs:1944
 msgid "Keyboard Shortcuts"
 msgstr "Atalhos de teclado"
 
-#: crates/tuck/src/main.rs:75 crates/tuck/src/main.rs:76
-#: crates/tuck/src/main.rs:77 crates/tuck/src/main.rs:78
-#: crates/tuck/src/main.rs:79 crates/tuck/src/main.rs:80
+#: crates/tuck/src/main.rs:76 crates/tuck/src/main.rs:77
+#: crates/tuck/src/main.rs:78 crates/tuck/src/main.rs:79
+#: crates/tuck/src/main.rs:80 crates/tuck/src/main.rs:81
 msgid "Navigation"
 msgstr "Navegação"
 
-#: crates/tuck/src/main.rs:75 crates/tuck/src/main.rs:408
+#: crates/tuck/src/main.rs:76 crates/tuck/src/main.rs:409
 msgid "Back"
 msgstr "Voltar"
 
-#: crates/tuck/src/main.rs:76
+#: crates/tuck/src/main.rs:77
 msgid "Forward"
 msgstr "Avançar"
 
-#: crates/tuck/src/main.rs:77
+#: crates/tuck/src/main.rs:78
 msgid "Enclosing folder"
 msgstr "Pasta superior"
 
-#: crates/tuck/src/main.rs:78
+#: crates/tuck/src/main.rs:79
 msgid "Home folder"
 msgstr "Pasta pessoal"
 
-#: crates/tuck/src/main.rs:79
+#: crates/tuck/src/main.rs:80
 msgid "Edit location"
 msgstr "Editar local"
 
-#: crates/tuck/src/main.rs:80 crates/tuck/src/searchbar.rs:43
+#: crates/tuck/src/main.rs:81 crates/tuck/src/searchbar.rs:43
 #: crates/tuck/src/window.rs:260
 msgid "Search"
 msgstr "Pesquisa"
 
-#: crates/tuck/src/main.rs:81
+#: crates/tuck/src/main.rs:82
 msgid "Reload"
 msgstr "Recarregar"
 
-#: crates/tuck/src/main.rs:82 crates/tuck/src/main.rs:83
-#: crates/tuck/src/main.rs:84 crates/tuck/src/main.rs:85
-#: crates/tuck/src/main.rs:86 crates/tuck/src/main.rs:87
+#: crates/tuck/src/main.rs:83 crates/tuck/src/main.rs:84
+#: crates/tuck/src/main.rs:85 crates/tuck/src/main.rs:86
+#: crates/tuck/src/main.rs:87 crates/tuck/src/main.rs:88
 msgid "Tabs and Panes"
 msgstr "Abas e painéis"
 
-#: crates/tuck/src/main.rs:82
+#: crates/tuck/src/main.rs:83
 msgid "New tab"
 msgstr "Nova aba"
 
-#: crates/tuck/src/main.rs:83
+#: crates/tuck/src/main.rs:84
 msgid "Close tab"
 msgstr "Fechar aba"
 
-#: crates/tuck/src/main.rs:84
+#: crates/tuck/src/main.rs:85
 msgid "Reopen closed tab"
 msgstr "Reabrir aba fechada"
 
-#: crates/tuck/src/main.rs:85
+#: crates/tuck/src/main.rs:86
 msgid "Split view"
 msgstr "Visualização dividida"
 
-#: crates/tuck/src/main.rs:86
+#: crates/tuck/src/main.rs:87
 msgid "Switch to other pane"
 msgstr "Alternar para o outro painel"
 
-#: crates/tuck/src/main.rs:87
+#: crates/tuck/src/main.rs:88
 msgid "New window"
 msgstr "Nova janela"
 
-#: crates/tuck/src/main.rs:88 crates/tuck/src/main.rs:89
-#: crates/tuck/src/main.rs:90 crates/tuck/src/main.rs:91
-#: crates/tuck/src/main.rs:92 crates/tuck/src/main.rs:93
+#: crates/tuck/src/main.rs:89 crates/tuck/src/main.rs:90
+#: crates/tuck/src/main.rs:91 crates/tuck/src/main.rs:92
+#: crates/tuck/src/main.rs:93 crates/tuck/src/main.rs:94
 msgid "View"
 msgstr "Visualização"
 
-#: crates/tuck/src/main.rs:88 crates/tuck/src/prefs.rs:52
+#: crates/tuck/src/main.rs:89 crates/tuck/src/prefs.rs:52
 msgid "Icons"
 msgstr "Ícones"
 
-#: crates/tuck/src/main.rs:90 crates/tuck/src/prefs.rs:52
+#: crates/tuck/src/main.rs:91 crates/tuck/src/prefs.rs:52
 msgid "Details"
 msgstr "Detalhes"
 
-#: crates/tuck/src/main.rs:92
+#: crates/tuck/src/main.rs:93
 msgid "Zoom in"
 msgstr "Ampliar"
 
-#: crates/tuck/src/main.rs:93
+#: crates/tuck/src/main.rs:94
 msgid "Zoom out"
 msgstr "Reduzir"
 
-#: crates/tuck/src/main.rs:94
+#: crates/tuck/src/main.rs:95
 msgid "Reset zoom"
 msgstr "Redefinir zoom"
 
-#: crates/tuck/src/main.rs:95
+#: crates/tuck/src/main.rs:96
 msgid "Show hidden files"
 msgstr "Mostrar arquivos ocultos"
 
-#: crates/tuck/src/main.rs:96
+#: crates/tuck/src/main.rs:97
 msgid "Show sidebar"
 msgstr "Mostrar barra lateral"
 
-#: crates/tuck/src/main.rs:97
+#: crates/tuck/src/main.rs:98
 msgid "Show information panel"
 msgstr "Mostrar painel de informações"
 
-#: crates/tuck/src/main.rs:98
+#: crates/tuck/src/main.rs:99
 msgid "Show terminal panel"
 msgstr "Mostrar painel do terminal"
-
-#: crates/tuck/src/main.rs:99
-msgid "Show folders panel"
-msgstr "Mostrar painel de pastas"
 
 #: crates/tuck/src/menus.rs:106
 msgid "E_xtract Here"

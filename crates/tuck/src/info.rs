@@ -22,7 +22,11 @@ const PREVIEW_MIN: i32 = 120;
 const PREVIEW_MAX: i32 = 800;
 
 pub struct Inner {
+    /// The panel, over the album's blurred cover when it shows one
+    outer: gtk::Overlay,
     root: gtk::ScrolledWindow,
+    /// A folder of an album: its cover, tracks and backdrop (album_ui)
+    album: Rc<crate::album_ui::AlbumView>,
     image: gtk::Image,
     /// The icon with a folder's symbol over it (Properties › Customization)
     icon_box: gtk::Overlay,
@@ -100,11 +104,14 @@ impl InfoPanel {
         let icon_box = crate::foldericons_ui::icon_overlay(&image, 128);
         let symbol = icon_box.last_child().and_downcast::<gtk::Image>().expect("symbol");
         icon_box.set_halign(gtk::Align::Center);
+        let album = crate::album_ui::AlbumView::new(&name, &kind, &icon_box);
         b.append(&icon_box);
+        b.append(&album.cover);
         b.append(&preview);
         b.append(&handle);
         b.append(&name);
         b.append(&kind);
+        b.append(&album.list);
         b.append(&gtk::Separator::builder().margin_top(16).margin_bottom(12).build());
         b.append(&heading);
         b.append(&grid);
@@ -135,8 +142,15 @@ impl InfoPanel {
             .width_request(260)
             .build();
         root.update_property(&[gtk::accessible::Property::Label(t("Information"))]);
+        // (the backdrop under the panel, sized by the panel)
+        let outer = gtk::Overlay::builder().child(&album.backdrop).build();
+        outer.add_overlay(&root);
+        outer.set_measure_overlay(&root, true);
+        outer.set_clip_overlay(&root, true);
         let panel = InfoPanel(Rc::new(Inner {
+            outer,
             root,
+            album,
             image,
             icon_box,
             symbol,
@@ -175,7 +189,7 @@ impl InfoPanel {
     }
 
     pub fn widget(&self) -> gtk::Widget {
-        self.0.root.clone().upcast()
+        self.0.outer.clone().upcast()
     }
 
     fn clear_rows(&self) {
@@ -282,6 +296,14 @@ impl InfoPanel {
         crate::musictags_ui::show(&self.0.tags_box, &self.0.tags_task, if all_music { music } else { Vec::new() });
         Self::show_details(&self.0.details_box, &self.0.details_task, one.clone().filter(|p| tuck_core::details::is_candidate(p)));
         Self::show_section(&self.0.doc_box, &self.0.doc_task, one.filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))), t("Document"), crate::pdf::info);
+        // (a folder of an album: the album, to play; after the folder's own
+        // name and icon, which it takes the place of)
+        let album_dir = match selection {
+            [] => folder.path(),
+            [one] if one.is_dir() => one.path(),
+            _ => None,
+        };
+        self.0.album.show(album_dir, folder.path().as_deref());
         if let Some(p) = single {
             self.show_meta(p.clone());
             self.show_git(p);

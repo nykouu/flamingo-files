@@ -639,3 +639,14 @@ dropdown.flat-dropdown > button:checked.keyboard-activating { background: color-
 entry.tag-entry {
     margin: 0 -6px;
 }
+
+/* A folder of an album (album_ui): its cover, blurred, behind the panel;
+   the cover itself in place of the icon; its tracks */
+picture.album-backdrop { opacity: 0.7; }
+.info-panel.over-album { background: none; }
+picture.album-cover { border-radius: 12px; box-shadow: 0 6px 24px alpha(black, 0.35); margin-bottom: 6px; }
+button.album-track { padding: 6px 8px; border-radius: 8px; font-weight: normal; }
+button.album-track.playing .album-track-title { color: var(--accent-color); font-weight: bold; }
+button.album-track.playing .album-track-num image { color: var(--accent-color); }
+.album-track-num { min-width: 22px; }
+button.album-play { min-width: 40px; min-height: 40px; }

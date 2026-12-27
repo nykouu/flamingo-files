@@ -5,6 +5,7 @@
 //! data and gets plain data back, which keeps all of this unit-testable.
 
 pub mod addons;
+pub mod album;
 pub mod archive;
 pub mod blend;
 pub mod filefilter;

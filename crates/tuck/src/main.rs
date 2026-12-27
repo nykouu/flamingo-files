@@ -7,6 +7,7 @@ mod searchprov;
 mod midirender;
 mod musictags_ui;
 mod addons_ui;
+mod album_ui;
 mod appearance_ui;
 mod archives_ui;
 mod breadcrumb;
