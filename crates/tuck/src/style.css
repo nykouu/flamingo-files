@@ -642,8 +642,15 @@ entry.tag-entry {
 
 /* A folder of an album (album_ui): its cover, blurred, behind the panel;
    the cover itself in place of the icon; its tracks */
-picture.album-backdrop { opacity: 0.7; }
-.info-panel.over-album { background: none; }
+picture.album-backdrop { opacity: 1; }
+/* (the panel's own colour over it, most of the way: text stays readable
+   over any cover, light or dark, in either style) */
+.info-panel.over-album { background: color-mix(in srgb, var(--sidebar-bg-color) 78%, transparent); }
+.info-panel.over-album .info-kind { color: inherit; opacity: 0.8; }
+.album-dim, .album-time { opacity: 0.8; }
+scale.album-scrub { padding: 0; min-height: 16px; }
+scale.album-scrub trough { min-height: 4px; }
+scale.album-scrub slider { min-width: 12px; min-height: 12px; margin: -5px; }
 picture.album-cover { border-radius: 12px; box-shadow: 0 6px 24px alpha(black, 0.35); margin-bottom: 6px; }
 button.album-track { padding: 6px 8px; border-radius: 8px; font-weight: normal; }
 button.album-track.playing .album-track-title { color: var(--accent-color); font-weight: bold; }

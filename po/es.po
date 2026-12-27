@@ -14,9 +14,8 @@ msgstr "Conversor de imágenes"
 
 #: crates/tuck-core/src/addons.rs:32
 msgid ""
-"Convert and compress images, or every image in a folder, to WebP, AVIF, JPEG"
-" XL, HEIC, JPEG, PNG, TIFF, GIF, BMP or an icon. Right-click → Convert "
-"Images…"
+"Convert and compress images, or every image in a folder, to WebP, AVIF, JPEG "
+"XL, HEIC, JPEG, PNG, TIFF, GIF, BMP or an icon. Right-click → Convert Images…"
 msgstr ""
 "Convierte y comprime imágenes, o todas las imágenes de una carpeta, a WebP, "
 "AVIF, JPEG XL, HEIC, JPEG, PNG, TIFF, GIF, BMP o un icono. Clic derecho → "
@@ -32,12 +31,12 @@ msgstr "Conversor de vídeo"
 
 #: crates/tuck-core/src/addons.rs:41
 msgid ""
-"Convert videos to MP4, MKV, WebM, MOV, AVI, MPEG-TS, Ogg, GIF, animated WebP"
-" or animated PNG, editing codecs included, and shrink them with simple "
+"Convert videos to MP4, MKV, WebM, MOV, AVI, MPEG-TS, Ogg, GIF, animated WebP "
+"or animated PNG, editing codecs included, and shrink them with simple "
 "presets. Right-click → Convert Video…"
 msgstr ""
-"Convierte vídeos a MP4, MKV, WebM, MOV, AVI, MPEG-TS, Ogg, GIF, WebP animado"
-" o PNG animado, incluidos códecs de edición, y redúcelos con ajustes "
+"Convierte vídeos a MP4, MKV, WebM, MOV, AVI, MPEG-TS, Ogg, GIF, WebP animado "
+"o PNG animado, incluidos códecs de edición, y redúcelos con ajustes "
 "sencillos. Clic derecho → Convertir vídeo…"
 
 #: crates/tuck-core/src/addons.rs:43 crates/tuck-core/src/addons.rs:51
@@ -135,8 +134,7 @@ msgstr "Es señal de un archivo malicioso, así que no se extrajo nada. ({})"
 
 #: crates/tuck-core/src/archive/mod.rs:197
 msgid "It may be an “archive bomb”, so nothing was extracted. ({})"
-msgstr ""
-"Podría ser una «bomba de compresión», así que no se extrajo nada. ({})"
+msgstr "Podría ser una «bomba de compresión», así que no se extrajo nada. ({})"
 
 #: crates/tuck-core/src/archive/mod.rs:198
 msgid "Free up some space, then try again. ({})"
@@ -410,8 +408,8 @@ msgstr "Cachés de sombreadores gráficos"
 
 #: crates/tuck-core/src/cleaner.rs:70
 msgid ""
-"Made again by your graphics driver; games and apps may start a little slower"
-" once."
+"Made again by your graphics driver; games and apps may start a little slower "
+"once."
 msgstr ""
 "Los vuelve a crear el controlador gráfico; juegos y aplicaciones pueden "
 "tardar un poco más en arrancar una vez."
@@ -1117,8 +1115,7 @@ msgstr "Hoy, {}"
 msgid "Yesterday, {}"
 msgstr "Ayer, {}"
 
-#: crates/tuck-core/src/format.rs:67
-#: crates/tuck-core/src/details/layers.rs:224
+#: crates/tuck-core/src/format.rs:67 crates/tuck-core/src/details/layers.rs:224
 msgid "{}, {}"
 msgstr "{}, {}"
 
@@ -1226,8 +1223,8 @@ msgid ""
 "It can't be installed on Linux. Check the developer's site for a Linux "
 "version, or try Wine."
 msgstr ""
-"No se puede instalar en Linux. Busque una versión para Linux en el sitio del"
-" desarrollador o pruebe Wine."
+"No se puede instalar en Linux. Busque una versión para Linux en el sitio del "
+"desarrollador o pruebe Wine."
 
 #: crates/tuck-core/src/install/mod.rs:270
 msgid "This is a macOS app"
@@ -1238,16 +1235,15 @@ msgid ""
 "It can't be installed on Linux. Check the developer's site for a Linux "
 "version."
 msgstr ""
-"No se puede instalar en Linux. Busque una versión para Linux en el sitio del"
-" desarrollador."
+"No se puede instalar en Linux. Busque una versión para Linux en el sitio del "
+"desarrollador."
 
 #: crates/tuck-core/src/install/mod.rs:271
 msgid "Unsupported file type"
 msgstr "Tipo de archivo no compatible"
 
 #: crates/tuck-core/src/install/mod.rs:271
-msgid ""
-"Flamingo Files can install .deb, .rpm, .AppImage and .flatpakref files."
+msgid "Flamingo Files can install .deb, .rpm, .AppImage and .flatpakref files."
 msgstr ""
 "Flamingo Files puede instalar archivos .deb, .rpm, .AppImage y .flatpakref."
 
@@ -1454,8 +1450,7 @@ msgstr "{} kHz"
 msgid "Encoder"
 msgstr "Codificador"
 
-#: crates/tuck-core/src/media.rs:1844
-#: crates/tuck-core/src/details/layers.rs:30
+#: crates/tuck-core/src/media.rs:1844 crates/tuck-core/src/details/layers.rs:30
 msgid "{} × {}"
 msgstr "{} × {}"
 
@@ -1790,8 +1785,8 @@ msgid ""
 "try again."
 msgstr ""
 "Aquí los nombres pueden tener 255 bytes: unos 85 caracteres chinos, "
-"japoneses o coreanos, o 255 letras inglesas. Este tiene {} bytes. Acórtelo y"
-" vuelva a intentarlo."
+"japoneses o coreanos, o 255 letras inglesas. Este tiene {} bytes. Acórtelo y "
+"vuelva a intentarlo."
 
 #: crates/tuck-core/src/ops.rs:150
 msgid "You don't have permission to {} “{}”."
@@ -2092,8 +2087,7 @@ msgid "The download ended early. Please try again."
 msgstr "La descarga terminó antes de tiempo. Vuelva a intentarlo."
 
 #: crates/tuck-core/src/update.rs:274
-msgid ""
-"The download doesn't match its published checksum, so it was discarded."
+msgid "The download doesn't match its published checksum, so it was discarded."
 msgstr ""
 "La descarga no coincide con su suma de comprobación publicada, así que se "
 "descartó."
@@ -2249,42 +2243,46 @@ msgstr "Falló la conversión"
 msgid "{} needs a program that isn't installed. {}"
 msgstr "{} necesita un programa que no está instalado. {}"
 
-#: crates/tuck/src/album_ui.rs:194
+#: crates/tuck/src/album_ui.rs:114
+msgid "{} h {} min"
+msgstr "{} h {} min"
+
+#: crates/tuck/src/album_ui.rs:114
+msgid "{} min"
+msgstr "{} min"
+
+#: crates/tuck/src/album_ui.rs:316
 msgid "Various Artists"
 msgstr "Varios artistas"
 
-#: crates/tuck/src/album_ui.rs:195 crates/tuck-core/src/media.rs:1736
+#: crates/tuck/src/album_ui.rs:317 crates/tuck-core/src/media.rs:1736
 #: crates/tuck-core/src/media.rs:1800 crates/tuck-core/src/musictags.rs:47
 msgid "Album"
 msgstr "Álbum"
 
-#: crates/tuck/src/album_ui.rs:210 crates/tuck/src/album_ui.rs:302
-#: crates/tuck/src/album_ui.rs:401 crates/tuck/src/album_ui.rs:405
-#: crates/tuck/src/album_ui.rs:410
+#: crates/tuck/src/album_ui.rs:332 crates/tuck/src/album_ui.rs:429
+#: crates/tuck/src/album_ui.rs:638 crates/tuck/src/album_ui.rs:644
+#: crates/tuck/src/album_ui.rs:649
 msgid "Play"
 msgstr "Reproducir"
 
-#: crates/tuck/src/album_ui.rs:215
+#: crates/tuck/src/album_ui.rs:337
 msgid "{} song"
 msgid_plural "{} songs"
 msgstr[0] "{} canción"
 msgstr[1] "{} canciones"
 
-#: crates/tuck/src/album_ui.rs:244
+#: crates/tuck/src/album_ui.rs:366
 msgid "Disc {}"
 msgstr "Disco {}"
 
-#: crates/tuck/src/album_ui.rs:401 crates/tuck/src/album_ui.rs:410
+#: crates/tuck/src/album_ui.rs:439
+msgid "Position in “{}”"
+msgstr "Posición en «{}»"
+
+#: crates/tuck/src/album_ui.rs:638 crates/tuck/src/album_ui.rs:649
 msgid "Pause"
 msgstr "Pausar"
-
-#: crates/tuck/src/album_ui.rs:49
-msgid "{} h {} min"
-msgstr "{} h {} min"
-
-#: crates/tuck/src/album_ui.rs:49
-msgid "{} min"
-msgstr "{} min"
 
 #: crates/tuck/src/appchooser.rs:152
 msgid "Open With"
@@ -2317,8 +2315,8 @@ msgstr "No hay aplicaciones disponibles"
 #: crates/tuck/src/appchooser.rs:197
 msgid "No apps installed that can open “{}”. You can find more apps in Store"
 msgstr ""
-"No hay aplicaciones instaladas que puedan abrir «{}». Puede encontrar más en"
-" la tienda"
+"No hay aplicaciones instaladas que puedan abrir «{}». Puede encontrar más en "
+"la tienda"
 
 #: crates/tuck/src/appchooser.rs:198
 msgid "No suitable app installed. You can find more apps in Store."
@@ -2392,8 +2390,8 @@ msgid ""
 "Changes can't be saved into “{}”: this kind of archive opens read-only. "
 "Extract it to change it."
 msgstr ""
-"Los cambios no se pueden guardar en «{}»: este tipo de archivo comprimido se"
-" abre en solo lectura. Extráigalo para cambiarlo."
+"Los cambios no se pueden guardar en «{}»: este tipo de archivo comprimido se "
+"abre en solo lectura. Extráigalo para cambiarlo."
 
 #: crates/tuck/src/archives_ui.rs:184
 msgid "Saving “{}”"
@@ -2542,8 +2540,8 @@ msgid ""
 "{} will be freed. Files in the Trash are deleted for good; this can't be "
 "undone."
 msgstr ""
-"Se liberarán {}. Los archivos de la papelera se eliminan para siempre; no se"
-" puede deshacer."
+"Se liberarán {}. Los archivos de la papelera se eliminan para siempre; no se "
+"puede deshacer."
 
 #: crates/tuck/src/cleaner_ui.rs:98
 msgid "{} will be freed. Apps make their caches again when they need them."
@@ -2622,8 +2620,7 @@ msgstr ""
 "aplicaciones lo encuentren"
 
 #: crates/tuck/src/defaults_ui.rs:73
-msgid ""
-"Flamingo Files opens folders from other apps, the desktop and downloads"
+msgid "Flamingo Files opens folders from other apps, the desktop and downloads"
 msgstr ""
 "Flamingo Files abre las carpetas de otras aplicaciones, el escritorio y las "
 "descargas"
@@ -2774,12 +2771,12 @@ msgstr "¿Reemplazar «{}»?"
 
 #: crates/tuck/src/dialogs.rs:47
 msgid ""
-"A folder with this name already exists in “{}”. Merging puts the contents of"
-" both into one folder; you'll be asked about any files with the same name."
+"A folder with this name already exists in “{}”. Merging puts the contents of "
+"both into one folder; you'll be asked about any files with the same name."
 msgstr ""
 "Ya existe una carpeta con este nombre en «{}». Al combinarlas, el contenido "
-"de ambas queda en una sola carpeta; se le preguntará por los archivos con el"
-" mismo nombre."
+"de ambas queda en una sola carpeta; se le preguntará por los archivos con el "
+"mismo nombre."
 
 #: crates/tuck/src/dialogs.rs:49
 msgid "An item with this name already exists in “{}”."
@@ -3072,8 +3069,8 @@ msgid ""
 "menu entry, with Flamingo Store. To open it as it is, install Bottles or "
 "Wine."
 msgstr ""
-"Una aplicación de Windows. Instalar le da su propio contenedor de Wine y una"
-" entrada en el menú, con Flamingo Store. Para abrirla tal cual, instale "
+"Una aplicación de Windows. Instalar le da su propio contenedor de Wine y una "
+"entrada en el menú, con Flamingo Store. Para abrirla tal cual, instale "
 "Bottles o Wine."
 
 #: crates/tuck/src/install_ui.rs:152
@@ -3783,11 +3780,13 @@ msgstr "¿Lanzar «{}»?"
 
 #: crates/tuck/src/ops_ui.rs:433
 msgid ""
-"This launcher is not trusted yet. Only launch it if you know where it came from. It runs:\n"
+"This launcher is not trusted yet. Only launch it if you know where it came "
+"from. It runs:\n"
 "\n"
 "{}"
 msgstr ""
-"Este lanzador aún no es de confianza. Láncelo solo si sabe de dónde viene. Ejecuta:\n"
+"Este lanzador aún no es de confianza. Láncelo solo si sabe de dónde viene. "
+"Ejecuta:\n"
 "\n"
 "{}"
 
@@ -4017,8 +4016,8 @@ msgstr "{} {} de {}"
 msgid ""
 "This book is locked to a store’s reader (DRM), so its text can’t be shown."
 msgstr ""
-"Este libro está bloqueado al lector de una tienda (DRM), así que su texto no"
-" se puede mostrar."
+"Este libro está bloqueado al lector de una tienda (DRM), así que su texto no "
+"se puede mostrar."
 
 #: crates/tuck/src/pages.rs:374
 msgid "This book’s text can’t be read."
@@ -4101,8 +4100,7 @@ msgstr "Esta carpeta ya no existe"
 
 #: crates/tuck/src/pane.rs:2735
 msgid ""
-"It may have been moved, renamed or deleted. Go back or choose another "
-"folder."
+"It may have been moved, renamed or deleted. Go back or choose another folder."
 msgstr ""
 "Puede que se haya movido, renombrado o eliminado. Vuelva atrás o elija otra "
 "carpeta."
@@ -4836,13 +4834,12 @@ msgstr ""
 
 #: crates/tuck/src/quicklook.rs:444 crates/tuck/src/quicklook.rs:491
 msgid ""
-"This can't be played here. MIDI needs a SoundFont: installing one "
-"(soundfont-fluid, or fluid-soundfont-gm) and GStreamer's “bad” plugins "
-"usually fixes it."
+"This can't be played here. MIDI needs a SoundFont: installing one (soundfont-"
+"fluid, or fluid-soundfont-gm) and GStreamer's “bad” plugins usually fixes it."
 msgstr ""
 "Esto no se puede reproducir aquí. MIDI necesita un SoundFont: instalar uno "
-"(soundfont-fluid o fluid-soundfont-gm) y los complementos «bad» de GStreamer"
-" suele arreglarlo."
+"(soundfont-fluid o fluid-soundfont-gm) y los complementos «bad» de GStreamer "
+"suele arreglarlo."
 
 #: crates/tuck/src/quicklook.rs:446
 msgid "This music couldn't be played."
@@ -4850,9 +4847,9 @@ msgstr "No se pudo reproducir esta música."
 
 #: crates/tuck/src/quicklook.rs:493
 msgid ""
-"This can't be played here. Installing GStreamer's “bad” plugins (gst-"
-"plugins-bad, or gstreamer1.0-plugins-bad), which play SNES, NES and other "
-"game music, usually fixes it."
+"This can't be played here. Installing GStreamer's “bad” plugins (gst-plugins-"
+"bad, or gstreamer1.0-plugins-bad), which play SNES, NES and other game "
+"music, usually fixes it."
 msgstr ""
 "Esto no se puede reproducir aquí. Instalar los complementos «bad» de "
 "GStreamer (gst-plugins-bad o gstreamer1.0-plugins-bad), que reproducen "
@@ -5017,13 +5014,17 @@ msgstr "¿Abrir «{}» en solo lectura?"
 
 #: crates/tuck/src/sidebar.rs:1103
 msgid ""
-"This Windows drive can't be opened for changes. Most often Windows didn't shut down fully, or the drive needs to be checked for errors.\n"
+"This Windows drive can't be opened for changes. Most often Windows didn't "
+"shut down fully, or the drive needs to be checked for errors.\n"
 "\n"
-"You can still open and copy its files. To make changes again, check the drive in Windows, then shut Windows down with Shift held."
+"You can still open and copy its files. To make changes again, check the "
+"drive in Windows, then shut Windows down with Shift held."
 msgstr ""
-"Esta unidad de Windows no se puede abrir para hacer cambios. Casi siempre Windows no se apagó del todo o hay que comprobar errores en la unidad.\n"
+"Esta unidad de Windows no se puede abrir para hacer cambios. Casi siempre "
+"Windows no se apagó del todo o hay que comprobar errores en la unidad.\n"
 "\n"
-"Aún puede abrir y copiar sus archivos. Para volver a hacer cambios, compruebe la unidad en Windows y apague Windows manteniendo Mayús pulsada."
+"Aún puede abrir y copiar sus archivos. Para volver a hacer cambios, "
+"compruebe la unidad en Windows y apague Windows manteniendo Mayús pulsada."
 
 #: crates/tuck/src/sidebar.rs:1107
 msgid "_Open Read-Only"
@@ -5314,8 +5315,8 @@ msgstr "¿Detener las operaciones de archivos?"
 
 #: crates/tuck/src/window.rs:1699
 msgid ""
-"Some operations are still running. Closing the window cancels them; anything"
-" half-finished is cleaned up."
+"Some operations are still running. Closing the window cancels them; anything "
+"half-finished is cleaned up."
 msgstr ""
 "Aún hay operaciones en curso. Cerrar la ventana las cancela; lo que esté a "
 "medias se limpia."

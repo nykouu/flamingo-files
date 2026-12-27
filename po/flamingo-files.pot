@@ -2074,38 +2074,42 @@ msgstr ""
 msgid "{} needs a program that isn't installed. {}"
 msgstr ""
 
-#: crates/tuck/src/album_ui.rs:194
+#: crates/tuck/src/album_ui.rs:114
+msgid "{} h {} min"
+msgstr ""
+
+#: crates/tuck/src/album_ui.rs:114
+msgid "{} min"
+msgstr ""
+
+#: crates/tuck/src/album_ui.rs:316
 msgid "Various Artists"
 msgstr ""
 
-#: crates/tuck/src/album_ui.rs:195 crates/tuck-core/src/media.rs:1736 crates/tuck-core/src/media.rs:1800 crates/tuck-core/src/musictags.rs:47
+#: crates/tuck/src/album_ui.rs:317 crates/tuck-core/src/media.rs:1736 crates/tuck-core/src/media.rs:1800 crates/tuck-core/src/musictags.rs:47
 msgid "Album"
 msgstr ""
 
-#: crates/tuck/src/album_ui.rs:210 crates/tuck/src/album_ui.rs:302 crates/tuck/src/album_ui.rs:401 crates/tuck/src/album_ui.rs:405 crates/tuck/src/album_ui.rs:410
+#: crates/tuck/src/album_ui.rs:332 crates/tuck/src/album_ui.rs:429 crates/tuck/src/album_ui.rs:638 crates/tuck/src/album_ui.rs:644 crates/tuck/src/album_ui.rs:649
 msgid "Play"
 msgstr ""
 
-#: crates/tuck/src/album_ui.rs:215
+#: crates/tuck/src/album_ui.rs:337
 msgid "{} song"
 msgid_plural "{} songs"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/tuck/src/album_ui.rs:244
+#: crates/tuck/src/album_ui.rs:366
 msgid "Disc {}"
 msgstr ""
 
-#: crates/tuck/src/album_ui.rs:401 crates/tuck/src/album_ui.rs:410
+#: crates/tuck/src/album_ui.rs:439
+msgid "Position in “{}”"
+msgstr ""
+
+#: crates/tuck/src/album_ui.rs:638 crates/tuck/src/album_ui.rs:649
 msgid "Pause"
-msgstr ""
-
-#: crates/tuck/src/album_ui.rs:49
-msgid "{} h {} min"
-msgstr ""
-
-#: crates/tuck/src/album_ui.rs:49
-msgid "{} min"
 msgstr ""
 
 #: crates/tuck/src/appchooser.rs:152

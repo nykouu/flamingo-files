@@ -229,8 +229,73 @@ pub fn read(dir: &Path) -> Option<Album> {
 pub fn backdrop(cover: &[u8], size: u32) -> Option<(u32, u32, Vec<u8>)> {
     let img = image::load_from_memory(cover).ok()?;
     let small = img.resize_to_fill(size, size, image::imageops::FilterType::Triangle).to_rgba8();
-    let blurred = image::imageops::blur(&small, size as f32 / 12.0);
+    let mut blurred = image::imageops::blur(&small, size as f32 / 12.0);
+    // (its colours kept, its light and dark brought toward their mean, so
+    // text over it reads the same all down the panel; a little more
+    // colourful, as it is mostly hidden under the panel's own colour)
+    let n = (size * size) as f32;
+    let mean: [f32; 3] = {
+        let mut m = [0.0f32; 3];
+        for p in blurred.pixels() {
+            for c in 0..3 {
+                m[c] += p[c] as f32;
+            }
+        }
+        m.map(|v| v / n)
+    };
+    let grey = (mean[0] + mean[1] + mean[2]) / 3.0;
+    // (a bright cover darkened to a middle grey's light at most)
+    let dim = if grey > 120.0 { 120.0 / grey } else { 1.0 };
+    for p in blurred.pixels_mut() {
+        for c in 0..3 {
+            let v = mean[c] + (p[c] as f32 - mean[c]) * 0.45;
+            let v = (grey + (v - grey) * 1.35) * dim;
+            p[c] = v.clamp(0.0, 255.0) as u8;
+        }
+    }
     Some((size, size, blurred.into_raw()))
+}
+
+/// The cover's own colour, to tint what is drawn over it: the most
+/// colourful hue it has much of (by hue, weighted by saturation), its
+/// pixels' mean; a grey cover gives its mean grey
+pub fn tint(cover: &[u8]) -> Option<[u8; 3]> {
+    let img = image::load_from_memory(cover).ok()?.thumbnail(48, 48).to_rgb8();
+    const BINS: usize = 24;
+    let mut weight = [0f32; BINS];
+    let mut sum = [[0f32; 3]; BINS];
+    let mut all = [0f32; 3];
+    for p in img.pixels() {
+        let [r, g, b] = p.0.map(|c| c as f32 / 255.0);
+        let (max, min) = (r.max(g).max(b), r.min(g).min(b));
+        let l = (max + min) / 2.0;
+        let d = max - min;
+        for (a, c) in all.iter_mut().zip([r, g, b]) {
+            *a += c;
+        }
+        // (near black, white or grey: no hue to speak of)
+        if d < 0.08 || l < 0.08 || l > 0.95 {
+            continue;
+        }
+        let s = d / (1.0 - (2.0 * l - 1.0).abs()).max(1e-3);
+        let h = if max == r {
+            ((g - b) / d).rem_euclid(6.0)
+        } else if max == g {
+            (b - r) / d + 2.0
+        } else {
+            (r - g) / d + 4.0
+        } / 6.0;
+        let bin = ((h * BINS as f32) as usize).min(BINS - 1);
+        weight[bin] += s * s;
+        for (a, c) in sum[bin].iter_mut().zip([r, g, b]) {
+            *a += c * s * s;
+        }
+    }
+    let n = (img.width() * img.height()) as f32;
+    let (best, w) = weight.iter().enumerate().fold((0, 0f32), |b, (i, w)| if *w > b.1 { (i, *w) } else { b });
+    // (colour enough: a twentieth of the picture, fully saturated)
+    let rgb = if w > n * 0.05 { sum[best].map(|c| c / w) } else { all.map(|c| c / n) };
+    Some(rgb.map(|c| (c * 255.0).round().clamp(0.0, 255.0) as u8))
 }
 
 /// The cover as RGBA, no bigger than `max` on its longer side
@@ -275,6 +340,8 @@ mod tests {
         assert!(a.tracks[0].duration.as_millis() > 500);
         assert!(a.cover.is_some());
         assert!(backdrop(a.cover.as_ref().unwrap(), 48).is_some());
+        let [r, g, b] = tint(a.cover.as_ref().unwrap()).unwrap();
+        assert!(r > 200 && g < 60 && b < 60, "{r} {g} {b}");
         // (not mostly music: no album)
         for i in 0..5 {
             std::fs::write(d.join(format!("doc{i}.odt")), "").unwrap();
