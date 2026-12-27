@@ -626,3 +626,16 @@ dropdown.flat-dropdown > button:checked.keyboard-activating { background: color-
 .cut label {
   opacity: 0.5;
 }
+
+/* The information panel's music tags: a field changed by clicking it */
+.tag-field {
+    padding: 4px 6px;
+    margin: 0 -6px;
+    border-radius: 6px;
+}
+.tag-field:hover {
+    background-color: alpha(currentColor, 0.07);
+}
+entry.tag-entry {
+    margin: 0 -6px;
+}

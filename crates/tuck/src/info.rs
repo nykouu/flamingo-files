@@ -39,6 +39,9 @@ pub struct Inner {
     vgm_task: RefCell<Option<glib::JoinHandle<()>>>,
     audio_box: gtk::Box,
     audio_task: RefCell<Option<glib::JoinHandle<()>>>,
+    /// A music file's tags, to change (for several at once too: musictags_ui)
+    tags_box: gtk::Box,
+    tags_task: RefCell<Option<glib::JoinHandle<()>>>,
     doc_box: gtk::Box,
     doc_task: RefCell<Option<glib::JoinHandle<()>>>,
     /// A torrent's, a layered picture's, subtitles', an office file's or
@@ -113,6 +116,8 @@ impl InfoPanel {
         b.append(&vgm_box);
         let audio_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).visible(false).build();
         b.append(&audio_box);
+        let tags_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).visible(false).build();
+        b.append(&tags_box);
         let doc_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).visible(false).build();
         b.append(&doc_box);
         let details_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).visible(false).build();
@@ -146,6 +151,8 @@ impl InfoPanel {
             vgm_task: RefCell::new(None),
             audio_box,
             audio_task: RefCell::new(None),
+            tags_box,
+            tags_task: RefCell::new(None),
             doc_box,
             doc_task: RefCell::new(None),
             details_box,
@@ -268,7 +275,11 @@ impl InfoPanel {
             _ => None,
         };
         // (a sound file's tags and format; a PDF's properties)
-        Self::show_section(&self.0.audio_box, &self.0.audio_task, one.clone().filter(|p| tuck_core::media::is_audio(p)), t("Audio"), tuck_core::media::audio_info);
+        Self::show_section(&self.0.audio_box, &self.0.audio_task, one.clone().filter(|p| tuck_core::media::is_audio(p)), t("Audio"), tuck_core::media::audio_info_beside_tags);
+        // (the tags of the music file, or of the music files selected)
+        let music: Vec<PathBuf> = selection.iter().filter(|i| !i.is_dir()).filter_map(|i| i.path()).filter(|p| tuck_core::media::is_audio(p)).collect();
+        let all_music = !music.is_empty() && music.len() == selection.len();
+        crate::musictags_ui::show(&self.0.tags_box, &self.0.tags_task, if all_music { music } else { Vec::new() });
         Self::show_details(&self.0.details_box, &self.0.details_task, one.clone().filter(|p| tuck_core::details::is_candidate(p)));
         Self::show_section(&self.0.doc_box, &self.0.doc_task, one.filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))), t("Document"), crate::pdf::info);
         if let Some(p) = single {

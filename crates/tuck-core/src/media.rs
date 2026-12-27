@@ -1701,6 +1701,18 @@ pub fn audio_info(p: &Path) -> Option<Vec<(&'static str, String)>> {
     parse_audio(&String::from_utf8_lossy(&out.stdout))
 }
 
+/// The same, for the information panel beside a file's own tags
+/// (crate::musictags shows them): how long it is and its format, for a file
+/// whose tags are shown there; everything for the others.
+pub fn audio_info_beside_tags(p: &Path) -> Option<Vec<(&'static str, String)>> {
+    let rows = audio_info(p)?;
+    if !crate::musictags::editable(p) {
+        return Some(rows);
+    }
+    let keep = [t("Length"), t("Format")];
+    Some(rows.into_iter().filter(|(k, _)| keep.contains(k)).collect())
+}
+
 fn parse_audio(json: &str) -> Option<Vec<(&'static str, String)>> {
     let v: serde_json::Value = serde_json::from_str(json).ok()?;
     let streams = v.get("streams")?.as_array()?;

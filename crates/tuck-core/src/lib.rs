@@ -35,6 +35,7 @@ pub mod fonts;
 pub mod media;
 pub mod meta;
 pub mod model3d;
+pub mod musictags;
 pub mod names;
 pub mod ops;
 pub mod paths;
