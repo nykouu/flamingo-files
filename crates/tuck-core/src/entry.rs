@@ -45,7 +45,14 @@ impl EntryMeta {
 }
 
 pub fn is_hidden_name(name: &str) -> bool {
-    name.starts_with('.') || name.ends_with('~')
+    name.starts_with('.') || name.ends_with('~') || is_folder_settings(name)
+}
+
+/// The files Windows (Desktop.ini) and macOS (.DS_Store) leave in folders
+/// for their own settings: hidden as dot files are, whatever their case
+/// (the dot-less Desktop.ini included)
+pub fn is_folder_settings(name: &str) -> bool {
+    name.eq_ignore_ascii_case("desktop.ini") || name.eq_ignore_ascii_case(".ds_store")
 }
 
 pub fn extension_of(name: &str) -> String {
@@ -65,6 +72,10 @@ mod tests {
         assert!(is_hidden_name(".bashrc"));
         assert!(is_hidden_name("notes.txt~"));
         assert!(!is_hidden_name("notes.txt"));
+        assert!(is_hidden_name("Desktop.ini"));
+        assert!(is_hidden_name("desktop.INI"));
+        assert!(is_hidden_name(".DS_Store"));
+        assert!(!is_hidden_name("desktop.ini.bak"));
     }
 
     #[test]

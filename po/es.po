@@ -1630,15 +1630,15 @@ msgstr "Falta el archivo de datos «{}» del modelo."
 msgid "Release Country"
 msgstr "País de publicación"
 
-#: crates/tuck-core/src/musictags.rs:183
+#: crates/tuck-core/src/musictags.rs:189
 msgid "This kind of file can't hold that field."
 msgstr "Este tipo de archivo no admite ese campo."
 
-#: crates/tuck-core/src/musictags.rs:190
+#: crates/tuck-core/src/musictags.rs:196
 msgid "This file's tags can't be read."
 msgstr "No se pueden leer las etiquetas de este archivo."
 
-#: crates/tuck-core/src/musictags.rs:226
+#: crates/tuck-core/src/musictags.rs:232
 msgid "This kind of file's tags can't be changed here."
 msgstr "Las etiquetas de este tipo de archivo no se pueden cambiar aquí."
 
@@ -2903,8 +2903,8 @@ msgstr "Añadir un comentario"
 msgid "Git"
 msgstr "Git"
 
-#: crates/tuck/src/info.rs:763 crates/tuck/src/properties.rs:192
-#: crates/tuck/src/properties.rs:200 crates/tuck-core/src/format.rs:57
+#: crates/tuck/src/info.rs:763 crates/tuck/src/properties.rs:195
+#: crates/tuck/src/properties.rs:203 crates/tuck-core/src/format.rs:57
 #: crates/tuck-core/src/format.rs:76 crates/tuck-core/src/media.rs:1893
 msgid "Unknown"
 msgstr "Desconocido"
@@ -2922,7 +2922,7 @@ msgid "Calculating…"
 msgstr "Calculando…"
 
 #: crates/tuck/src/info.rs:774 crates/tuck/src/info.rs:778
-#: crates/tuck/src/info.rs:782 crates/tuck/src/properties.rs:434
+#: crates/tuck/src/info.rs:782 crates/tuck/src/properties.rs:437
 msgid "{} ({} bytes)"
 msgstr "{} ({} bytes)"
 
@@ -2993,7 +2993,7 @@ msgid "Detected"
 msgstr "Detectado"
 
 #: crates/tuck/src/install_ui.rs:106 crates/tuck/src/install_ui.rs:154
-#: crates/tuck/src/ops_ui.rs:400 crates/tuck/src/properties.rs:289
+#: crates/tuck/src/ops_ui.rs:400 crates/tuck/src/properties.rs:292
 #: crates/tuck/src/sidebar.rs:1347 crates/tuck-core/src/servicemenu.rs:83
 msgid "Type"
 msgstr "Tipo"
@@ -3163,7 +3163,7 @@ msgstr "Modo de selección"
 
 #: crates/tuck/src/main.rs:103 crates/tuck/src/main.rs:104
 #: crates/tuck/src/main.rs:105 crates/tuck/src/prefs.rs:19
-#: crates/tuck/src/properties.rs:51 crates/tuck/src/properties.rs:260
+#: crates/tuck/src/properties.rs:51 crates/tuck/src/properties.rs:263
 msgid "General"
 msgstr "General"
 
@@ -3282,7 +3282,7 @@ msgid "Return"
 msgstr "Intro"
 
 #: crates/tuck/src/main.rs:406 crates/tuck/src/notify.rs:72
-#: crates/tuck/src/properties.rs:270 crates/tuck/src/properties.rs:274
+#: crates/tuck/src/properties.rs:273 crates/tuck/src/properties.rs:277
 #: crates/tuck/src/quicklook.rs:74 crates/tuck/src/quicklook.rs:289
 msgid "Open"
 msgstr "Abrir"
@@ -3523,23 +3523,23 @@ msgstr "sin bus"
 msgid "it took too long"
 msgstr "tardó demasiado"
 
-#: crates/tuck/src/musictags_ui.rs:115
+#: crates/tuck/src/musictags_ui.rs:125
 msgid "Click to change"
 msgstr "Pulse para cambiar"
 
-#: crates/tuck/src/musictags_ui.rs:122
+#: crates/tuck/src/musictags_ui.rs:132
 msgid "Add…"
 msgstr "Añadir…"
 
-#: crates/tuck/src/musictags_ui.rs:130 crates/tuck/src/musictags_ui.rs:139
+#: crates/tuck/src/musictags_ui.rs:140 crates/tuck/src/musictags_ui.rs:149
 msgid "Mixed values"
 msgstr "Valores distintos"
 
-#: crates/tuck/src/musictags_ui.rs:189
+#: crates/tuck/src/musictags_ui.rs:199
 msgid "Couldn't save the tags of “{}”: {}"
 msgstr "No se pudieron guardar las etiquetas de «{}»: {}"
 
-#: crates/tuck/src/musictags_ui.rs:189
+#: crates/tuck/src/musictags_ui.rs:199
 msgid "Couldn't save the tags of {} files: {}"
 msgstr "No se pudieron guardar las etiquetas de {} archivos: {}"
 
@@ -4016,7 +4016,7 @@ msgstr "Tipo"
 msgid "Date Created"
 msgstr "Fecha de creación"
 
-#: crates/tuck/src/pane.rs:2277 crates/tuck/src/properties.rs:451
+#: crates/tuck/src/pane.rs:2277 crates/tuck/src/properties.rs:454
 msgid "Permissions"
 msgstr "Permisos"
 
@@ -4565,45 +4565,50 @@ msgstr ""
 "Abre las carpetas que estaban abiertas al cerrar Flamingo Files. Si está "
 "desactivado, se abre en su carpeta personal"
 
-#: crates/tuck/src/properties.rs:103 crates/tuck-core/src/servicemenu.rs:86
+#: crates/tuck/src/properties.rs:104 crates/tuck-core/src/servicemenu.rs:86
 msgid "Hidden"
 msgstr "Oculto"
 
-#: crates/tuck/src/properties.rs:105
+#: crates/tuck/src/properties.rs:106
 msgid "Its name starts with a dot, which hides it everywhere"
 msgstr "Su nombre empieza por un punto, lo que lo oculta en todas partes"
 
-#: crates/tuck/src/properties.rs:107
+#: crates/tuck/src/properties.rs:108
+msgid "Windows keeps a folder’s settings in it, so it is always hidden"
+msgstr ""
+"Windows guarda en él los ajustes de una carpeta, así que siempre está oculto"
+
+#: crates/tuck/src/properties.rs:110
 msgid ""
 "Hide it in Flamingo Files, without renaming it. Other apps still show it"
 msgstr ""
 "Ocultarlo en Flamingo Files sin renombrarlo. Otras aplicaciones lo siguen "
 "mostrando"
 
-#: crates/tuck/src/properties.rs:136
+#: crates/tuck/src/properties.rs:139
 msgid "Names in it match whatever their case, as on Windows"
 msgstr "Los nombres coinciden sin importar mayúsculas, como en Windows"
 
-#: crates/tuck/src/properties.rs:138
+#: crates/tuck/src/properties.rs:141
 msgid ""
 "Names in it match whatever their case. Only an empty folder can change this"
 msgstr ""
 "Los nombres coinciden sin importar mayúsculas. Solo una carpeta vacía puede "
 "cambiarlo"
 
-#: crates/tuck/src/properties.rs:162 crates/tuck/src/properties.rs:250
+#: crates/tuck/src/properties.rs:165 crates/tuck/src/properties.rs:253
 msgid "Drive"
 msgstr "Unidad"
 
-#: crates/tuck/src/properties.rs:163 crates/tuck/src/properties.rs:303
+#: crates/tuck/src/properties.rs:166 crates/tuck/src/properties.rs:306
 msgid "Free Space"
 msgstr "Espacio libre"
 
-#: crates/tuck/src/properties.rs:198
+#: crates/tuck/src/properties.rs:201
 msgid " · {}"
 msgstr " · {}"
 
-#: crates/tuck/src/properties.rs:202
+#: crates/tuck/src/properties.rs:205
 msgid "{} free of {}{}"
 msgstr "{} libres de {}{}"
 
@@ -4611,82 +4616,82 @@ msgstr "{} libres de {}{}"
 msgid "Properties of {} Items"
 msgstr "Propiedades de {} elementos"
 
-#: crates/tuck/src/properties.rs:248
+#: crates/tuck/src/properties.rs:251
 msgid "Drive, not mounted"
 msgstr "Unidad, sin montar"
 
-#: crates/tuck/src/properties.rs:249
+#: crates/tuck/src/properties.rs:252
 msgid "Network share"
 msgstr "Recurso de red"
 
-#: crates/tuck/src/properties.rs:251
+#: crates/tuck/src/properties.rs:254
 msgid "Mounted folder"
 msgstr "Carpeta montada"
 
-#: crates/tuck/src/properties.rs:264
+#: crates/tuck/src/properties.rs:267
 msgid "Mounted At"
 msgstr "Montado en"
 
-#: crates/tuck/src/properties.rs:265
+#: crates/tuck/src/properties.rs:268
 msgid "Address"
 msgstr "Dirección"
 
-#: crates/tuck/src/properties.rs:286
+#: crates/tuck/src/properties.rs:289
 msgid "Model"
 msgstr "Modelo"
 
-#: crates/tuck/src/properties.rs:293
+#: crates/tuck/src/properties.rs:296
 msgid "Device"
 msgstr "Dispositivo"
 
-#: crates/tuck/src/properties.rs:300
+#: crates/tuck/src/properties.rs:303
 msgid "File System"
 msgstr "Sistema de archivos"
 
-#: crates/tuck/src/properties.rs:301
+#: crates/tuck/src/properties.rs:304
 msgid "Space"
 msgstr "Espacio"
 
-#: crates/tuck/src/properties.rs:307
+#: crates/tuck/src/properties.rs:310
 msgid "Status"
 msgstr "Estado"
 
-#: crates/tuck/src/properties.rs:307 crates/tuck/src/sidebar.rs:926
+#: crates/tuck/src/properties.rs:310 crates/tuck/src/sidebar.rs:926
 msgid "Not mounted"
 msgstr "Sin montar"
 
-#: crates/tuck/src/properties.rs:321 crates/tuck/src/properties.rs:548
+#: crates/tuck/src/properties.rs:324 crates/tuck/src/properties.rs:551
 msgid "Customization"
 msgstr "Personalización"
 
-#: crates/tuck/src/properties.rs:322
+#: crates/tuck/src/properties.rs:325
 msgid "Shown for this drive in the sidebar"
 msgstr "Se muestra para esta unidad en la barra lateral"
 
-#: crates/tuck/src/properties.rs:324 crates/tuck/src/properties.rs:565
-#: crates/tuck/src/properties.rs:567
+#: crates/tuck/src/properties.rs:327 crates/tuck/src/properties.rs:568
+#: crates/tuck/src/properties.rs:570
 msgid "Symbol"
 msgstr "Símbolo"
 
-#: crates/tuck/src/properties.rs:324
+#: crates/tuck/src/properties.rs:327
 msgid "An icon in place of the drive's own"
 msgstr "Un icono en lugar del de la unidad"
 
-#: crates/tuck/src/properties.rs:325 crates/tuck/src/properties.rs:566
-#: crates/tuck/src/properties.rs:568 crates/tuck-core/src/blend.rs:382
+#: crates/tuck/src/properties.rs:328 crates/tuck/src/properties.rs:569
+#: crates/tuck/src/properties.rs:571 crates/tuck-core/src/blend.rs:382
 #: crates/tuck-core/src/blend.rs:383 crates/tuck-core/src/blend.rs:395
 msgid "Image"
 msgstr "Imagen"
 
-#: crates/tuck/src/properties.rs:325
+#: crates/tuck/src/properties.rs:328
 msgid "A picture in place of the drive's icon"
 msgstr "Una imagen en lugar del icono de la unidad"
 
-#: crates/tuck/src/properties.rs:351
+#: crates/tuck/src/properties.rs:354
 msgid "Couldn't change the drive's look: {}"
 msgstr "No se pudo cambiar el aspecto de la unidad: {}"
 
-#: crates/tuck/src/properties.rs:368 crates/tuck/src/properties.rs:625
+#: crates/tuck/src/properties.rs:371 crates/tuck/src/properties.rs:628
 msgid "Images"
 msgstr "Imágenes"
 
@@ -4694,58 +4699,58 @@ msgstr "Imágenes"
 msgid "Unknown kind"
 msgstr "Tipo desconocido"
 
-#: crates/tuck/src/properties.rs:397 crates/tuck/src/properties.rs:401
-#: crates/tuck/src/properties.rs:555 crates/tuck/src/properties.rs:559
+#: crates/tuck/src/properties.rs:400 crates/tuck/src/properties.rs:404
+#: crates/tuck/src/properties.rs:558 crates/tuck/src/properties.rs:562
 msgid "Remove {}"
 msgstr "Eliminar {}"
 
-#: crates/tuck/src/properties.rs:453 crates/tuck/src/properties.rs:469
+#: crates/tuck/src/properties.rs:456 crates/tuck/src/properties.rs:472
 #: crates/tuck-core/src/details/mod.rs:140
 msgid "{} ({})"
 msgstr "{} ({})"
 
-#: crates/tuck/src/properties.rs:455
+#: crates/tuck/src/properties.rs:458
 msgid "{} ({}) — only {} can change these."
 msgstr "{} ({}): solo {} puede cambiarlos."
 
-#: crates/tuck/src/properties.rs:473
+#: crates/tuck/src/properties.rs:476
 msgid "change the permissions of"
 msgstr "cambiar los permisos de"
 
-#: crates/tuck/src/properties.rs:482
+#: crates/tuck/src/properties.rs:485
 msgid "Owner · {}"
 msgstr "Propietario · {}"
 
-#: crates/tuck/src/properties.rs:482
+#: crates/tuck/src/properties.rs:485
 msgid "Group · {}"
 msgstr "Grupo · {}"
 
-#: crates/tuck/src/properties.rs:482
+#: crates/tuck/src/properties.rs:485
 msgid "Everyone Else"
 msgstr "Todos los demás"
 
-#: crates/tuck/src/properties.rs:513
+#: crates/tuck/src/properties.rs:516
 msgid "Allow Running as a Program"
 msgstr "Permitir ejecutar como programa"
 
-#: crates/tuck/src/properties.rs:514
+#: crates/tuck/src/properties.rs:517
 msgid "Needed for scripts and AppImages"
 msgstr "Necesario para scripts y AppImages"
 
-#: crates/tuck/src/properties.rs:549
+#: crates/tuck/src/properties.rs:552
 msgid "Also shown in the sidebar when the folder is bookmarked"
 msgstr ""
 "También se muestra en la barra lateral si la carpeta está en marcadores"
 
-#: crates/tuck/src/properties.rs:565
+#: crates/tuck/src/properties.rs:568
 msgid "An icon drawn on the folder"
 msgstr "Un icono dibujado sobre la carpeta"
 
-#: crates/tuck/src/properties.rs:566
+#: crates/tuck/src/properties.rs:569
 msgid "A picture in place of the folder icon"
 msgstr "Una imagen en lugar del icono de carpeta"
 
-#: crates/tuck/src/properties.rs:606
+#: crates/tuck/src/properties.rs:609
 msgid "Couldn't change the folder's look: {}"
 msgstr "No se pudo cambiar el aspecto de la carpeta: {}"
 
