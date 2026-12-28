@@ -90,6 +90,7 @@ fn tint_css(class: &str, tint: [u8; 3], dark: bool) -> String {
 .{class} button.album-track.playing .album-track-num image {{ color: {accent}; }}
 .{class} scale.album-scrub highlight {{ background-color: {accent}; }}
 .{class} scale.album-scrub slider {{ background-color: {accent}; }}
+.{class} scale.album-volume-scale highlight {{ background-color: {accent}; }}
 .{class} .album-disc {{ color: {accent}; }}"
     )
 }
@@ -146,6 +147,9 @@ struct Player {
     pending: Cell<Option<i64>>,
     /// The desktop's media controls, while something plays (or is paused)
     mpris: RefCell<Option<mpris::Mpris>>,
+    /// How loud, 0 to 1 (its square is the stream's: the slider moves as
+    /// the ear hears), None at first: full
+    volume: Cell<Option<f64>>,
 }
 
 pub struct AlbumView {
@@ -321,12 +325,94 @@ impl AlbumView {
         self.kind.set_label(&kind.join(" · "));
     }
 
+    /// The volume, at the row's end: a speaker that opens a vertical
+    /// slider while the pointer is over it (or the slider), closed a
+    /// moment after it leaves both; a click opens it too, scrolling over the
+    /// speaker turns it up or down
+    fn volume_button(player: &Rc<Player>) -> gtk::Widget {
+        let icon = |v: f64| match v {
+            v if v <= 0.0 => "audio-volume-muted-symbolic",
+            v if v < 0.34 => "audio-volume-low-symbolic",
+            v if v < 0.67 => "audio-volume-medium-symbolic",
+            _ => "audio-volume-high-symbolic",
+        };
+        let button = gtk::MenuButton::builder()
+            .icon_name(icon(player.volume()))
+            .valign(gtk::Align::Center)
+            .css_classes(["circular", "flat", "album-volume"])
+            .build();
+        let scale = gtk::Scale::with_range(gtk::Orientation::Vertical, 0.0, 1.0, 0.05);
+        scale.set_inverted(true);
+        scale.set_draw_value(false);
+        scale.set_value(player.volume());
+        scale.set_size_request(-1, 120);
+        scale.add_css_class("album-volume-scale");
+        let pct = gtk::Label::builder().label(format!("{:.0} %", player.volume() * 100.0)).css_classes(["caption", "numeric"]).build();
+        let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
+        col.append(&scale);
+        col.append(&pct);
+        let pop = gtk::Popover::builder().child(&col).position(gtk::PositionType::Top).autohide(false).build();
+        pop.add_css_class("album-volume-pop");
+        button.set_popover(Some(&pop));
+        // (no tooltip: the slider opens where it would be)
+        button.update_property(&[gtk::accessible::Property::Label(t("Volume"))]);
+        {
+            let player = player.clone();
+            let button = button.clone();
+            scale.connect_value_changed(move |s| {
+                player.set_volume(s.value());
+                button.set_icon_name(icon(s.value()));
+                pct.set_label(&format!("{:.0} %", s.value() * 100.0));
+            });
+        }
+        // (open while the pointer is over the speaker or the slider; closed
+        // 300 ms after it has left both)
+        let over = Rc::new(Cell::new(0u8));
+        let close_later = {
+            let over = over.clone();
+            let pop = pop.clone();
+            move || {
+                let over = over.clone();
+                let pop = pop.clone();
+                glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || {
+                    if over.get() == 0 {
+                        pop.popdown();
+                    }
+                });
+            }
+        };
+        for (w, bit) in [(button.clone().upcast::<gtk::Widget>(), 1u8), (pop.clone().upcast::<gtk::Widget>(), 2u8)] {
+            let m = gtk::EventControllerMotion::new();
+            let (o, p) = (over.clone(), pop.clone());
+            m.connect_enter(move |_, _, _| {
+                o.set(o.get() | bit);
+                p.popup();
+            });
+            let (o, close) = (over.clone(), close_later.clone());
+            m.connect_leave(move |_| {
+                o.set(o.get() & !bit);
+                close();
+            });
+            w.add_controller(m);
+        }
+        let sc = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+        {
+            let scale = scale.clone();
+            sc.connect_scroll(move |_, _, dy| {
+                scale.set_value(scale.value() - dy * 0.05);
+                glib::Propagation::Stop
+            });
+        }
+        button.add_controller(sc);
+        button.upcast()
+    }
+
     /// The play button, the album's length and its tracks
     fn fill(self: &Rc<Self>, album: &Rc<Album>) {
         while let Some(c) = self.list.first_child() {
             self.list.remove(&c);
         }
-        let head = gtk::Box::builder().spacing(12).margin_bottom(8).build();
+        let head = gtk::Box::builder().spacing(12).margin_bottom(14).build();
         let play = gtk::Button::builder()
             .icon_name("media-playback-start-symbolic")
             .tooltip_text(t("Play"))
@@ -349,6 +435,7 @@ impl AlbumView {
             .build();
         head.append(&play);
         head.append(&about);
+        head.append(&Self::volume_button(&self.player));
         self.list.append(&head);
 
         let player = self.player.clone();
@@ -367,7 +454,7 @@ impl AlbumView {
                 let d = gtk::Label::builder()
                     .label(tr!("Disc {}", track.disc.unwrap_or(1)))
                     .xalign(0.0)
-                    .margin_top(if i == 0 { 0 } else { 10 })
+                    .margin_top(if i == 0 { 4 } else { 12 })
                     .margin_bottom(2)
                     .css_classes(["heading", "album-disc"])
                     .build();
@@ -541,6 +628,7 @@ impl Player {
                 player.mark();
             }
         });
+        stream.set_volume(self.volume().powi(2));
         stream.play();
         *self.stream.borrow_mut() = Some(stream);
         if self.mpris.borrow().is_none() {
@@ -548,6 +636,19 @@ impl Player {
             *self.mpris.borrow_mut() = Some(m);
         }
         self.mark();
+    }
+
+    /// How loud it plays (the slider's 0 to 1)
+    fn volume(&self) -> f64 {
+        self.volume.get().unwrap_or(1.0)
+    }
+
+    fn set_volume(&self, v: f64) {
+        let v = v.clamp(0.0, 1.0);
+        self.volume.set(Some(v));
+        if let Some(s) = self.stream.borrow().as_ref() {
+            s.set_volume(v.powi(2));
+        }
     }
 
     /// The track `by` after (or before) the one playing; the first when

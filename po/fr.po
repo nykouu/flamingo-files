@@ -518,83 +518,83 @@ msgstr "Stocké sans compression"
 msgid "Saves {} %"
 msgstr "Économise {} %"
 
-#: crates/tuck-core/src/details/code.rs:138
+#: crates/tuck-core/src/details/code.rs:142
 msgid "UTF-8 with byte order mark"
 msgstr "UTF-8 avec indicateur d’ordre des octets"
 
-#: crates/tuck-core/src/details/code.rs:141
+#: crates/tuck-core/src/details/code.rs:145
 msgid "Not UTF-8 (Latin-1 or Windows-1252)"
 msgstr "Pas en UTF-8 (Latin-1 ou Windows-1252)"
 
-#: crates/tuck-core/src/details/code.rs:144
+#: crates/tuck-core/src/details/code.rs:148
 msgid "Code"
 msgstr "Code"
 
-#: crates/tuck-core/src/details/code.rs:186
+#: crates/tuck-core/src/details/code.rs:190
 #: crates/tuck-core/src/details/subtitles.rs:76
 msgid "Lines"
 msgstr "Lignes"
 
-#: crates/tuck-core/src/details/code.rs:189
+#: crates/tuck-core/src/details/code.rs:193
 msgid "Code lines"
 msgstr "Lignes de code"
 
-#: crates/tuck-core/src/details/code.rs:191
+#: crates/tuck-core/src/details/code.rs:195
 msgid "Comment lines"
 msgstr "Lignes de commentaire"
 
-#: crates/tuck-core/src/details/code.rs:193
+#: crates/tuck-core/src/details/code.rs:197
 msgid "Blank lines"
 msgstr "Lignes vides"
 
-#: crates/tuck-core/src/details/code.rs:195
+#: crates/tuck-core/src/details/code.rs:199
 #: crates/tuck-core/src/details/subtitles.rs:87
 msgid "Encoding"
 msgstr "Codage"
 
-#: crates/tuck-core/src/details/code.rs:200
+#: crates/tuck-core/src/details/code.rs:204
 msgid "Line endings"
 msgstr "Fins de ligne"
 
-#: crates/tuck-core/src/details/code.rs:202
+#: crates/tuck-core/src/details/code.rs:206
 msgid "Windows (CRLF)"
 msgstr "Windows (CRLF)"
 
-#: crates/tuck-core/src/details/code.rs:204
+#: crates/tuck-core/src/details/code.rs:208
 msgid "Unix (LF)"
 msgstr "Unix (LF)"
 
-#: crates/tuck-core/src/details/code.rs:206
+#: crates/tuck-core/src/details/code.rs:210
 msgid "Mixed (LF and CRLF)"
 msgstr "Mixtes (LF et CRLF)"
 
-#: crates/tuck-core/src/details/code.rs:215
+#: crates/tuck-core/src/details/code.rs:219
 msgid "Tabs, and {}"
 msgstr "Tabulations et {}"
 
-#: crates/tuck-core/src/details/code.rs:215
-#: crates/tuck-core/src/details/code.rs:217
+#: crates/tuck-core/src/details/code.rs:219
+#: crates/tuck-core/src/details/code.rs:221
 msgid "space"
 msgstr "espace"
 
-#: crates/tuck-core/src/details/code.rs:215
-#: crates/tuck-core/src/details/code.rs:217
+#: crates/tuck-core/src/details/code.rs:219
+#: crates/tuck-core/src/details/code.rs:221
 msgid "spaces"
 msgstr "espaces"
 
-#: crates/tuck-core/src/details/code.rs:215
+#: crates/tuck-core/src/details/code.rs:219
 msgid "Tabs"
 msgstr "Tabulations"
 
-#: crates/tuck-core/src/details/code.rs:218
+#: crates/tuck-core/src/details/code.rs:222
 msgid "{}, and tabs"
 msgstr "{} et tabulations"
 
-#: crates/tuck-core/src/details/code.rs:223
+#: crates/tuck-core/src/details/code.rs:227
 msgid "Indentation"
 msgstr "Indentation"
 
-#: crates/tuck-core/src/details/code.rs:232
+#: crates/tuck-core/src/details/code.rs:236
 msgid "Runs with"
 msgstr "S’exécute avec"
 
@@ -686,8 +686,8 @@ msgstr "{} no {}"
 #: crates/tuck-core/src/details/installer.rs:101
 #: crates/tuck-core/src/details/installer.rs:220
 #: crates/tuck-core/src/details/installer.rs:266
-#: crates/tuck-core/src/details/installer.rs:310
-#: crates/tuck-core/src/details/installer.rs:362
+#: crates/tuck-core/src/details/installer.rs:312
+#: crates/tuck-core/src/details/installer.rs:366
 msgid "Architecture"
 msgstr "Architecture"
 
@@ -701,17 +701,17 @@ msgstr "Section"
 
 #: crates/tuck-core/src/details/installer.rs:108
 #: crates/tuck-core/src/details/installer.rs:226
-#: crates/tuck-core/src/details/installer.rs:271
+#: crates/tuck-core/src/details/installer.rs:272
 msgid "Installed size"
 msgstr "Taille installée"
 
 #: crates/tuck-core/src/details/installer.rs:223
-#: crates/tuck-core/src/details/installer.rs:268
+#: crates/tuck-core/src/details/installer.rs:269
 msgid "Packager"
 msgstr "Empaqueteur"
 
 #: crates/tuck-core/src/details/installer.rs:229
-#: crates/tuck-core/src/details/installer.rs:274
+#: crates/tuck-core/src/details/installer.rs:275
 msgid "Built"
 msgstr "Compilé"
 
@@ -723,39 +723,39 @@ msgstr "Paquet Arch Linux"
 msgid "Installer"
 msgstr "Installateur"
 
-#: crates/tuck-core/src/details/installer.rs:307
+#: crates/tuck-core/src/details/installer.rs:309
 msgid "Categories"
 msgstr "Catégories"
 
-#: crates/tuck-core/src/details/installer.rs:337
+#: crates/tuck-core/src/details/installer.rs:339
 msgid "App ID"
 msgstr "ID de l’application"
 
-#: crates/tuck-core/src/details/installer.rs:338
+#: crates/tuck-core/src/details/installer.rs:340
 msgid "Branch"
 msgstr "Branche"
 
-#: crates/tuck-core/src/details/installer.rs:341
+#: crates/tuck-core/src/details/installer.rs:343
 msgid "Runtime"
 msgstr "Environnement d’exécution"
 
-#: crates/tuck-core/src/details/installer.rs:343
+#: crates/tuck-core/src/details/installer.rs:345
 msgid "Repository"
 msgstr "Dépôt"
 
-#: crates/tuck-core/src/details/installer.rs:366
+#: crates/tuck-core/src/details/installer.rs:370
 msgid "Made with"
 msgstr "Créé avec"
 
-#: crates/tuck-core/src/details/installer.rs:411
+#: crates/tuck-core/src/details/installer.rs:415
 msgid ".NET program"
 msgstr "Programme .NET"
 
-#: crates/tuck-core/src/details/installer.rs:412
+#: crates/tuck-core/src/details/installer.rs:416
 msgid "Windows program"
 msgstr "Programme Windows"
 
-#: crates/tuck-core/src/details/installer.rs:413
+#: crates/tuck-core/src/details/installer.rs:417
 msgid "Command-line program"
 msgstr "Programme en ligne de commande"
 
@@ -764,7 +764,7 @@ msgstr "Programme en ligne de commande"
 msgid "Homepage"
 msgstr "Site web"
 
-#: crates/tuck-core/src/details/installer.rs:550
+#: crates/tuck-core/src/details/installer.rs:554
 msgid "Any"
 msgstr "Toutes"
 
@@ -1619,7 +1619,7 @@ msgid "Catalog No."
 msgstr "N° de catalogue"
 
 #: crates/tuck-core/src/media.rs:1778 crates/tuck-core/src/musictags.rs:77
-#: crates/tuck-core/src/details/installer.rs:361
+#: crates/tuck-core/src/details/installer.rs:365
 msgid "Copyright"
 msgstr "Copyright"
 
@@ -1903,8 +1903,8 @@ msgstr "Éditeur"
 #: crates/tuck-core/src/details/installer.rs:103
 #: crates/tuck-core/src/details/installer.rs:221
 #: crates/tuck-core/src/details/installer.rs:267
-#: crates/tuck-core/src/details/installer.rs:305
-#: crates/tuck-core/src/details/installer.rs:339
+#: crates/tuck-core/src/details/installer.rs:306
+#: crates/tuck-core/src/details/installer.rs:341
 msgid "Description"
 msgstr "Description"
 
@@ -1913,7 +1913,7 @@ msgid "Mood"
 msgstr "Ambiance"
 
 #: crates/tuck-core/src/musictags.rs:76
-#: crates/tuck-core/src/details/code.rs:145
+#: crates/tuck-core/src/details/code.rs:149
 #: crates/tuck-core/src/details/ebook.rs:133
 #: crates/tuck-core/src/details/ebook.rs:229
 #: crates/tuck-core/src/details/ebook.rs:290
@@ -1923,7 +1923,7 @@ msgstr "Langue"
 
 #: crates/tuck-core/src/musictags.rs:78
 #: crates/tuck-core/src/details/installer.rs:224
-#: crates/tuck-core/src/details/installer.rs:269
+#: crates/tuck-core/src/details/installer.rs:270
 msgid "License"
 msgstr "Licence"
 
@@ -2468,36 +2468,40 @@ msgstr "{} h {} min"
 msgid "{} min"
 msgstr "{} min"
 
-#: crates/tuck/src/album_ui.rs:316
+#: crates/tuck/src/album_ui.rs:319
 msgid "Various Artists"
 msgstr "Artistes divers"
 
-#: crates/tuck/src/album_ui.rs:317 crates/tuck-core/src/media.rs:1736
+#: crates/tuck/src/album_ui.rs:320 crates/tuck-core/src/media.rs:1736
 #: crates/tuck-core/src/media.rs:1800 crates/tuck-core/src/musictags.rs:47
 msgid "Album"
 msgstr "Album"
 
-#: crates/tuck/src/album_ui.rs:332 crates/tuck/src/album_ui.rs:431
-#: crates/tuck/src/album_ui.rs:640 crates/tuck/src/album_ui.rs:646
-#: crates/tuck/src/album_ui.rs:651
+#: crates/tuck/src/album_ui.rs:340
+msgid "Volume"
+msgstr "Volume"
+
+#: crates/tuck/src/album_ui.rs:416 crates/tuck/src/album_ui.rs:516
+#: crates/tuck/src/album_ui.rs:739 crates/tuck/src/album_ui.rs:745
+#: crates/tuck/src/album_ui.rs:750
 msgid "Play"
 msgstr "Lire"
 
-#: crates/tuck/src/album_ui.rs:337
+#: crates/tuck/src/album_ui.rs:421
 msgid "{} song"
 msgid_plural "{} songs"
 msgstr[0] "{} titre"
 msgstr[1] "{} titres"
 
-#: crates/tuck/src/album_ui.rs:368
+#: crates/tuck/src/album_ui.rs:453
 msgid "Disc {}"
 msgstr "Disque {}"
 
-#: crates/tuck/src/album_ui.rs:441
+#: crates/tuck/src/album_ui.rs:526
 msgid "Position in “{}”"
 msgstr "Position dans « {} »"
 
-#: crates/tuck/src/album_ui.rs:640 crates/tuck/src/album_ui.rs:651
+#: crates/tuck/src/album_ui.rs:739 crates/tuck/src/album_ui.rs:750
 msgid "Pause"
 msgstr "Pause"
 
@@ -4265,8 +4269,8 @@ msgid "Date Modified"
 msgstr "Date de modification"
 
 #: crates/tuck/src/pane.rs:2269 crates/tuck/src/searchbar.rs:54
-#: crates/tuck-core/src/details/installer.rs:341
-#: crates/tuck-core/src/details/installer.rs:363
+#: crates/tuck-core/src/details/installer.rs:343
+#: crates/tuck-core/src/details/installer.rs:367
 msgid "Kind"
 msgstr "Type"
 
@@ -4525,8 +4529,8 @@ msgstr "Producteur PDF"
 #: crates/tuck/src/pdf.rs:63 crates/tuck-core/src/details/installer.rs:100
 #: crates/tuck-core/src/details/installer.rs:219
 #: crates/tuck-core/src/details/installer.rs:265
-#: crates/tuck-core/src/details/installer.rs:304
-#: crates/tuck-core/src/details/installer.rs:359
+#: crates/tuck-core/src/details/installer.rs:305
+#: crates/tuck-core/src/details/installer.rs:363
 msgid "Version"
 msgstr "Version"
 

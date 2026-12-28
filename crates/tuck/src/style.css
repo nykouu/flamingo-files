@@ -651,9 +651,11 @@ picture.album-backdrop { opacity: 1; }
 scale.album-scrub { padding: 0; min-height: 16px; }
 scale.album-scrub trough { min-height: 4px; }
 scale.album-scrub slider { min-width: 12px; min-height: 12px; margin: -5px; }
-picture.album-cover { border-radius: 12px; box-shadow: 0 6px 24px alpha(black, 0.35); margin-bottom: 6px; }
+picture.album-cover { border-radius: 12px; box-shadow: 0 6px 24px alpha(black, 0.35); margin-bottom: 16px; }
 button.album-track { padding: 6px 8px; border-radius: 8px; font-weight: normal; }
 button.album-track.playing .album-track-title { color: var(--accent-color); font-weight: bold; }
 button.album-track.playing .album-track-num image { color: var(--accent-color); }
 .album-track-num { min-width: 22px; }
 button.album-play { min-width: 40px; min-height: 40px; }
+scale.album-volume-scale { min-height: 120px; }
+popover.album-volume-pop > contents { padding: 10px 6px; }
