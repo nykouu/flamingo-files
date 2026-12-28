@@ -85,7 +85,13 @@ impl InfoPanel {
             .selectable(true)
             .css_classes(["info-name"])
             .build();
-        let kind = gtk::Label::builder().css_classes(["info-kind"]).build();
+        // (an album's artist can be long: wrapped, not widening the panel)
+        let kind = gtk::Label::builder()
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .justify(gtk::Justification::Center)
+            .css_classes(["info-kind"])
+            .build();
         let heading = gtk::Label::builder().label(t("Information")).xalign(0.0).css_classes(["info-heading"]).build();
         let grid = gtk::Grid::builder().row_spacing(10).column_spacing(16).css_classes(["info-grid"]).build();
         let b = gtk::Box::builder()

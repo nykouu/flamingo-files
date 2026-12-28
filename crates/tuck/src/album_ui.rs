@@ -335,14 +335,16 @@ impl AlbumView {
             .build();
         let n = album.tracks.len() as u64;
         let mut about = vec![tn("{} song", "{} songs", n), length(album.duration())];
+        // (the first three genres: a long list of them pushed the songs down)
         if let Some(g) = &album.genre {
-            about.push(g.clone());
+            about.push(g.split(", ").take(3).collect::<Vec<_>>().join(", "));
         }
         let about = gtk::Label::builder()
             .label(about.join(", "))
             .xalign(0.0)
             .hexpand(true)
             .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
             .css_classes(["album-dim", "caption"])
             .build();
         head.append(&play);

@@ -84,6 +84,19 @@ fn text(tag: Option<&Tag>, key: ItemKey) -> Option<String> {
     tag?.get_string(key).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned)
 }
 
+/// Several genres in one tag (`Vaporwave;Electronic`, `Rock / Pop`, `Rock, Pop` or
+/// NUL-separated as ID3v2.4 keeps them) as `Vaporwave, Electronic`: one
+/// unbroken word of them could not wrap, and widened the panel
+fn genres(g: &str) -> Option<String> {
+    let mut out: Vec<&str> = Vec::new();
+    for p in g.split([';', '\0', ',', '|']).flat_map(|p| p.split(" / ")).map(str::trim).filter(|p| !p.is_empty()) {
+        if !out.iter().any(|o| o.eq_ignore_ascii_case(p)) {
+            out.push(p);
+        }
+    }
+    (!out.is_empty()).then(|| out.join(", "))
+}
+
 fn read_one(path: &Path) -> Option<Read> {
     let file = Probe::open(path).ok()?.options(ParseOptions::new().read_cover_art(false)).read().ok()?;
     let tag = file.primary_tag().or_else(|| file.first_tag());
@@ -101,7 +114,7 @@ fn read_one(path: &Path) -> Option<Read> {
         number: tag.and_then(|t| t.track()),
         disc: tag.and_then(|t| t.disk()),
         year,
-        genre: text(tag, ItemKey::Genre),
+        genre: text(tag, ItemKey::Genre).and_then(|g| genres(&g)),
         duration: file.properties().duration(),
     })
 }
@@ -314,6 +327,13 @@ pub fn shown_artist<'a>(album: &Album, track: &'a Track) -> Option<&'a str> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn genres_split() {
+        assert_eq!(super::genres("Vaporwave;Electronic;vaporwave").as_deref(), Some("Vaporwave, Electronic"));
+        assert_eq!(super::genres("Rock / Pop").as_deref(), Some("Rock, Pop"));
+        assert_eq!(super::genres(" ; ").as_deref(), None);
+    }
+
     use super::*;
     use std::process::Command;
 
