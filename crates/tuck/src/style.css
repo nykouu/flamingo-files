@@ -657,5 +657,13 @@ button.album-track.playing .album-track-title { color: var(--accent-color); font
 button.album-track.playing .album-track-num image { color: var(--accent-color); }
 .album-track-num { min-width: 22px; }
 button.album-play { min-width: 40px; min-height: 40px; }
-scale.album-volume-scale { min-height: 120px; }
-popover.album-volume-pop > contents { padding: 10px 6px; }
+scale.media-volume-scale { min-height: 120px; }
+popover.media-volume-pop > contents { padding: 10px 6px; }
+/* The previews' controls (media_ui): play, the time gone, the bar, the
+   time left, the volume; over a video, a rounded OSD bar */
+.media-controls { padding: 2px 4px; }
+.media-controls-osd { border-radius: 999px; padding: 4px 6px; }
+.media-time { min-width: 34px; opacity: 0.8; }
+scale.media-scrub { padding: 0; min-height: 16px; }
+scale.media-scrub trough { min-height: 4px; }
+scale.media-scrub slider { min-width: 12px; min-height: 12px; margin: -5px; }

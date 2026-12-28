@@ -45,6 +45,7 @@ mod info;
 mod font_ui;
 mod install_ui;
 mod item;
+mod media_ui;
 mod pane;
 mod sidebar;
 mod window;

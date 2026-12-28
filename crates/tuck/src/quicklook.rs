@@ -467,7 +467,7 @@ impl QuickLook {
             let b = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).valign(gtk::Align::Center).halign(gtk::Align::Center).width_request(420).build();
             b.append(&music_picture(item, 160, 280));
             b.append(&gtk::Label::builder().label(item.name()).css_classes(["title-2"]).wrap(true).build());
-            b.append(&gtk::MediaControls::new(Some(&stream)));
+            b.append(&crate::media_ui::controls(&stream, false));
             stream.play();
             b.upcast()
         };
@@ -1015,8 +1015,10 @@ pub fn panel_preview(item: &FileItem, ready: impl FnOnce(gtk::Widget, Option<gtk
                 .content_fit(gtk::ContentFit::Contain)
                 .css_classes(["info-video"])
                 .build();
-            let controls = gtk::MediaControls::new(Some(&stream));
-            controls.add_css_class("osd");
+            let controls = crate::media_ui::controls(&stream, true);
+            controls.set_margin_start(8);
+            controls.set_margin_end(8);
+            controls.set_margin_bottom(8);
             let reveal = gtk::Revealer::builder()
                 .transition_type(gtk::RevealerTransitionType::Crossfade)
                 .valign(gtk::Align::End)
@@ -1058,7 +1060,7 @@ pub fn panel_preview(item: &FileItem, ready: impl FnOnce(gtk::Widget, Option<gtk
             let pic = music_picture(item, 128, 200);
             pic.add_css_class("info-icon");
             b.append(&pic);
-            b.append(&gtk::MediaControls::new(Some(&stream)));
+            b.append(&crate::media_ui::controls(&stream, false));
             ready(b.upcast(), Some(stream));
         }
         Kind::Rendered => {
@@ -1074,7 +1076,7 @@ pub fn panel_preview(item: &FileItem, ready: impl FnOnce(gtk::Widget, Option<gtk
                 sound_sync(&stream);
                 let b = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).build();
                 b.append(&gtk::Image::builder().gicon(&icon).pixel_size(128).css_classes(["info-icon"]).build());
-                b.append(&gtk::MediaControls::new(Some(&stream)));
+                b.append(&crate::media_ui::controls(&stream, false));
                 ready(b.upcast(), Some(stream));
             });
         }
