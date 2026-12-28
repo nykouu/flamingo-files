@@ -205,10 +205,19 @@ fn art_url(p: &Player) -> Option<String> {
     let bytes = album.cover.as_ref()?;
     let hash = glib::compute_checksum_for_data(glib::ChecksumType::Md5, bytes)?;
     let dir = tuck_core::paths::cache_home().join("flamingo-files").join("covers");
-    let file = dir.join(format!("{hash}.img"));
+    // (a square PNG: the controls draw the art in a square and stretched a
+    // cover that is not one, and some read the .img the file was before as
+    // nothing they know)
+    let file = dir.join(format!("{hash}.png"));
     if !file.exists() {
         std::fs::create_dir_all(&dir).ok()?;
-        std::fs::write(&file, bytes).ok()?;
+        let img = image::load_from_memory(bytes).ok()?;
+        let side = img.width().min(img.height());
+        let sq = img.crop_imm((img.width() - side) / 2, (img.height() - side) / 2, side, side);
+        let sq = if side > 512 { sq.resize_exact(512, 512, image::imageops::FilterType::Lanczos3) } else { sq };
+        let tmp = file.with_extension(format!("png.{}", std::process::id()));
+        sq.save_with_format(&tmp, image::ImageFormat::Png).ok()?;
+        std::fs::rename(&tmp, &file).ok()?;
     }
     Some(gio::File::for_path(&file).uri().to_string())
 }

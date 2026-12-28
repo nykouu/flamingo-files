@@ -405,3 +405,26 @@ fn rar_extracts_through_libarchive() {
     assert_eq!(all, ["tree/branch1", "tree/branch1/leaf", "tree/branch2", "tree/branch2/leaf"]);
     no_leftovers(d.path());
 }
+
+#[test]
+fn levels_and_a_folder_round_trip() {
+    let d = tempfile::tempdir().unwrap();
+    fs::write(d.path().join("a.txt"), "alpha").unwrap();
+    fs::write(d.path().join("b.bin"), vec![7u8; 200_000]).unwrap();
+    let srcs = [d.path().join("a.txt"), d.path().join("b.bin")];
+    for f in CompressFormat::ALL {
+        for level in Level::ALL {
+            let out_dir = d.path().join(format!("out-{f:?}-{level:?}"));
+            fs::create_dir(&out_dir).unwrap();
+            let o = CompressOptions { level, folder: Some("Pack".into()), ..Default::default() };
+            let a = compress_with(&srcs, &out_dir, &format!("Pack{}", f.extension()), f, &o, &mut obs(), &Cancel::new()).unwrap();
+            if level == Level::Store && matches!(f, CompressFormat::Zip | CompressFormat::SevenZ) {
+                assert!(fs::metadata(&a).unwrap().len() > 200_000, "{f:?} stored");
+            }
+            let r = run(&a).unwrap();
+            assert_eq!(r.path, out_dir.join("Pack"), "{f:?} {level:?}");
+            assert_eq!(fs::read(r.path.join("a.txt")).unwrap(), b"alpha", "{f:?} {level:?}");
+            assert_eq!(fs::read(r.path.join("b.bin")).unwrap().len(), 200_000, "{f:?} {level:?}");
+        }
+    }
+}

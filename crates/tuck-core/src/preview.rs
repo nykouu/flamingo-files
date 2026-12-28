@@ -82,6 +82,11 @@ pub fn classify(path: &Path, mime: &str, is_dir: bool) -> Kind {
     {
         return Kind::Package;
     }
+    // (VectorCraft's documents are JSON, with the artwork's picture in
+    // them: shown as that picture, not as code)
+    if crate::vectorcraft::is_vectorcraft(path, mime) {
+        return Kind::Image;
+    }
     if crate::reader::is_book(path) {
         return Kind::Book;
     }

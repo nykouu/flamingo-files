@@ -1094,9 +1094,14 @@ fn sound_sync(stream: &gtk::MediaStream) {
     });
 }
 
-/// A picture as GDK reads it, or a Photoshop document's merged picture
-/// (tuck_core::psd; GDK has no reader for them), up to 2048 px across
+/// A picture as GDK reads it, a VectorCraft document's picture of its
+/// artwork, or a Photoshop document's merged picture (tuck_core::psd; GDK
+/// has no reader for them), up to 2048 px across
 fn image_texture(path: &std::path::Path) -> Option<gdk::Texture> {
+    if tuck_core::vectorcraft::is_vectorcraft(path, "") {
+        let png = tuck_core::vectorcraft::preview_png(path)?;
+        return gdk::Texture::from_bytes(&glib::Bytes::from_owned(png)).ok();
+    }
     gdk::Texture::from_filename(path).ok().or_else(|| {
         let mut head = [0u8; 6];
         use std::io::Read;

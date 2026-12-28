@@ -263,17 +263,21 @@ msgstr ""
 msgid "unrar exit code {}"
 msgstr "código de saída do unrar {}"
 
-#: crates/tuck-core/src/archive/write.rs:155
+#: crates/tuck-core/src/archive/write.rs:202
+msgid "Choose a different folder name."
+msgstr "Escolha outro nome de pasta."
+
+#: crates/tuck-core/src/archive/write.rs:234
 msgid "create an archive in"
 msgstr "criar um arquivo compactado em"
 
-#: crates/tuck-core/src/archive/write.rs:184
+#: crates/tuck-core/src/archive/write.rs:263
 msgid "Couldn't find a free name."
 msgstr "Não foi possível encontrar um nome livre."
 
-#: crates/tuck-core/src/archive/write.rs:201
-#: crates/tuck-core/src/archive/write.rs:251
-#: crates/tuck-core/src/archive/write.rs:298
+#: crates/tuck-core/src/archive/write.rs:280
+#: crates/tuck-core/src/archive/write.rs:331
+#: crates/tuck-core/src/archive/write.rs:380
 msgid "Couldn't write the archive."
 msgstr "Não foi possível gravar o arquivo compactado."
 
@@ -296,6 +300,22 @@ msgstr "Tar + Zstandard (.tar.zst) — rápido"
 #: crates/tuck-core/src/archive/write.rs:44
 msgid "7-Zip (.7z) — small, needs 7-Zip on Windows"
 msgstr "7-Zip (.7z) — pequeno, precisa do 7-Zip no Windows"
+
+#: crates/tuck-core/src/archive/write.rs:69
+msgid "Store (no compression)"
+msgstr "Armazenar (sem compressão)"
+
+#: crates/tuck-core/src/archive/write.rs:70
+msgid "Fast"
+msgstr "Rápida"
+
+#: crates/tuck-core/src/archive/write.rs:71
+msgid "Normal"
+msgstr "Normal"
+
+#: crates/tuck-core/src/archive/write.rs:72
+msgid "Maximum (slowest)"
+msgstr "Máxima (a mais lenta)"
 
 #: crates/tuck-core/src/blend.rs:106 crates/tuck-core/src/blend.rs:111
 msgid "Couldn't decompress the file: {}"
@@ -467,11 +487,6 @@ msgstr ""
 #: crates/tuck-core/src/details/archive.rs:74
 msgid "Unpacked size"
 msgstr "Tamanho descompactado"
-
-#: crates/tuck-core/src/details/archive.rs:39
-#: crates/tuck-core/src/details/archive.rs:76
-msgid "Compression"
-msgstr "Compressão"
 
 #: crates/tuck-core/src/details/archive.rs:58
 msgid "at least {}"
@@ -2303,7 +2318,7 @@ msgid "Replace Originals"
 msgstr "Substituir originais"
 
 #: crates/tuck/src/addons_ui.rs:123 crates/tuck/src/addons_ui.rs:181
-#: crates/tuck/src/dialogs.rs:347 crates/tuck/src/sidebar.rs:1338
+#: crates/tuck/src/dialogs.rs:352 crates/tuck/src/sidebar.rs:1338
 #: crates/tuck/src/sidebar.rs:1394 crates/tuck-core/src/media.rs:1712
 msgid "Format"
 msgstr "Formatar"
@@ -2946,19 +2961,33 @@ msgstr "Senha"
 msgid "Unavailable"
 msgstr "Não disponível"
 
-#: crates/tuck/src/dialogs.rs:344
+#: crates/tuck/src/dialogs.rs:349
 msgid "Archive name"
 msgstr "Nome do arquivo compactado"
 
-#: crates/tuck/src/dialogs.rs:348
+#: crates/tuck/src/dialogs.rs:356 crates/tuck/src/dialogs.rs:358
+#: crates/tuck-core/src/details/archive.rs:39
+#: crates/tuck-core/src/details/archive.rs:76
+msgid "Compression"
+msgstr "Compressão"
+
+#: crates/tuck/src/dialogs.rs:360
+msgid "Put the items in a folder inside the archive"
+msgstr "Colocar os itens em uma pasta dentro do arquivo"
+
+#: crates/tuck/src/dialogs.rs:361
+msgid "Move the originals to the Trash afterwards"
+msgstr "Mover os originais para a lixeira depois"
+
+#: crates/tuck/src/dialogs.rs:362
 msgid "Password (optional)"
 msgstr "Senha (opcional)"
 
-#: crates/tuck/src/dialogs.rs:349
+#: crates/tuck/src/dialogs.rs:363
 msgid "Password, optional"
 msgstr "Senha, opcional"
 
-#: crates/tuck/src/dialogs.rs:374
+#: crates/tuck/src/dialogs.rs:388
 msgid "An item with this name exists; the new archive will get a number."
 msgstr ""
 "Já existe um item com esse nome; o novo arquivo compactado ganhará um "
@@ -3004,7 +3033,7 @@ msgstr "_Manter ambos"
 msgid "• {}\n"
 msgstr "• {}\n"
 
-#: crates/tuck/src/foldericons_ui.rs:344
+#: crates/tuck/src/foldericons_ui.rs:347
 msgid "Search icons"
 msgstr "Pesquisar ícones"
 
@@ -3164,7 +3193,7 @@ msgstr "{} ({} bytes)"
 
 #: crates/tuck/src/info.rs:812 crates/tuck/src/info.rs:876
 #: crates/tuck/src/pdf.rs:51 crates/tuck/src/properties.rs:89
-#: crates/tuck/src/quicklook.rs:1254 crates/tuck-core/src/details/office.rs:61
+#: crates/tuck/src/quicklook.rs:1238 crates/tuck-core/src/details/office.rs:61
 msgid "Modified"
 msgstr "Modificado"
 
@@ -3180,7 +3209,7 @@ msgid "Link to"
 msgstr "Link para"
 
 #: crates/tuck/src/info.rs:820 crates/tuck/src/info.rs:883
-#: crates/tuck/src/pane.rs:2326 crates/tuck/src/quicklook.rs:1256
+#: crates/tuck/src/pane.rs:2326 crates/tuck/src/quicklook.rs:1240
 msgid "Where"
 msgstr "Local"
 
@@ -3858,71 +3887,79 @@ msgstr "Não foi possível extrair"
 msgid "Adding {} to an archive"
 msgstr "Adicionando {} a um arquivo compactado"
 
-#: crates/tuck/src/ops_ui.rs:1168
+#: crates/tuck/src/ops_ui.rs:1196
 msgid "Created “{}”"
 msgstr "“{}” criado"
 
-#: crates/tuck/src/ops_ui.rs:1171
+#: crates/tuck/src/ops_ui.rs:1199
+msgid "Created “{}” and moved the originals to the Trash"
+msgstr "“{}” criado e originais movidos para a lixeira"
+
+#: crates/tuck/src/ops_ui.rs:1202
+msgid "Some Originals Couldn't Be Moved to the Trash"
+msgstr "Alguns originais não puderam ser movidos para a lixeira"
+
+#: crates/tuck/src/ops_ui.rs:1205
 msgid "Archive cancelled. Nothing was left behind."
 msgstr "Compactação cancelada. Nada ficou para trás."
 
-#: crates/tuck/src/ops_ui.rs:1174
+#: crates/tuck/src/ops_ui.rs:1208
 msgid "Couldn't Create the Archive"
 msgstr "Não foi possível criar o arquivo compactado"
 
-#: crates/tuck/src/ops_ui.rs:1186 crates/tuck/src/window.rs:1291
+#: crates/tuck/src/ops_ui.rs:1220 crates/tuck/src/window.rs:1291
 msgid "Items can't be dropped here."
 msgstr "Itens não podem ser soltos aqui."
 
-#: crates/tuck/src/ops_ui.rs:1201
+#: crates/tuck/src/ops_ui.rs:1235
 msgid "Some dropped items aren't local files and were skipped."
 msgstr "Alguns itens soltos não são arquivos locais e foram ignorados."
 
-#: crates/tuck/src/ops_ui.rs:1220
+#: crates/tuck/src/ops_ui.rs:1254
 msgid "Couldn't Create Links"
 msgstr "Não foi possível criar os links"
 
-#: crates/tuck/src/ops_ui.rs:1231
+#: crates/tuck/src/ops_ui.rs:1265
 msgid "There's nothing to undo."
 msgstr "Não há nada para desfazer."
 
-#: crates/tuck/src/ops_ui.rs:1238
+#: crates/tuck/src/ops_ui.rs:1272
 msgid "Undoing {}"
 msgstr "Desfazendo {}"
 
-#: crates/tuck/src/ops_ui.rs:1248
+#: crates/tuck/src/ops_ui.rs:1282
 msgid "Undid {}"
 msgstr "{} desfeito"
 
-#: crates/tuck/src/ops_ui.rs:1250
+#: crates/tuck/src/ops_ui.rs:1284
 msgid "Couldn't Fully Undo {}"
 msgstr "Não foi possível desfazer totalmente {}"
 
-#: crates/tuck/src/ops_ui.rs:1260
+#: crates/tuck/src/ops_ui.rs:1294
 msgid "There's nothing to redo."
 msgstr "Não há nada para refazer."
 
-#: crates/tuck/src/ops_ui.rs:1266
+#: crates/tuck/src/ops_ui.rs:1300
 msgid "Redoing"
 msgstr "Refazendo"
 
-#: crates/tuck/src/ops_ui.rs:1275
+#: crates/tuck/src/ops_ui.rs:1309
 msgid "Redid {}"
 msgstr "{} refeito"
 
-#: crates/tuck/src/ops_ui.rs:1279
+#: crates/tuck/src/ops_ui.rs:1313
 msgid "Couldn't Fully Redo"
 msgstr "Não foi possível refazer totalmente"
 
-#: crates/tuck/src/ops_ui.rs:1435
+#: crates/tuck/src/ops_ui.rs:1469
 msgid "it failed"
 msgstr "falhou"
 
-#: crates/tuck/src/ops_ui.rs:1487
+#: crates/tuck/src/ops_ui.rs:1521
 msgid "UDisks said: {}"
 msgstr "O UDisks disse: {}"
 
-#: crates/tuck/src/ops_ui.rs:1533
+#: crates/tuck/src/ops_ui.rs:1567
 msgid "it has no file system UDisks can mount"
 msgstr "não tem um sistema de arquivos que o UDisks consiga montar"
 
@@ -4596,20 +4633,20 @@ msgstr "{} itens selecionados ({})"
 msgid "{} folders selected"
 msgstr "{} pastas selecionadas"
 
-#: crates/tuck/src/picker.rs:450
+#: crates/tuck/src/picker.rs:464
 msgid "Replace When Saving?"
 msgstr "Substituir ao salvar?"
 
-#: crates/tuck/src/picker.rs:450
+#: crates/tuck/src/picker.rs:464
 msgid ""
 "“{}” already exists in “{}”. Saving will replace or overwrite its contents."
 msgstr "“{}” já existe em “{}”. Salvar irá repor ou rescrever seu conteúdo."
 
-#: crates/tuck/src/picker.rs:452
+#: crates/tuck/src/picker.rs:466
 msgid "Replace {} Files?"
 msgstr "Substituir {} arquivos?"
 
-#: crates/tuck/src/picker.rs:452
+#: crates/tuck/src/picker.rs:466
 msgid "These already exist: {}."
 msgstr "Estes já existem: {}."
 
@@ -4935,7 +4972,7 @@ msgstr "Não foi possível alterar a aparência da unidade: {}"
 msgid "Images"
 msgstr "Imagens"
 
-#: crates/tuck/src/properties.rs:38 crates/tuck/src/quicklook.rs:1248
+#: crates/tuck/src/properties.rs:38 crates/tuck/src/quicklook.rs:1232
 msgid "Unknown kind"
 msgstr "Tipo desconhecido"
 
@@ -5014,7 +5051,7 @@ msgstr "Excluído"
 msgid "Accessed"
 msgstr "Acessado"
 
-#: crates/tuck/src/quicklook.rs:1402
+#: crates/tuck/src/quicklook.rs:1386
 msgid "Document preview"
 msgstr "Prévia do documento"
 
@@ -5030,7 +5067,7 @@ msgstr "Abrir com {}"
 msgid "Install"
 msgstr "Instalar"
 
-#: crates/tuck/src/quicklook.rs:311 crates/tuck/src/quicklook.rs:507
+#: crates/tuck/src/quicklook.rs:311 crates/tuck/src/quicklook.rs:508
 msgid "Page"
 msgstr "Página"
 
@@ -5042,7 +5079,7 @@ msgstr ""
 "Não foi possível decodificar esta imagem. Ela pode estar danificada ou em um"
 " formato que este sistema não lê."
 
-#: crates/tuck/src/quicklook.rs:444 crates/tuck/src/quicklook.rs:491
+#: crates/tuck/src/quicklook.rs:444 crates/tuck/src/quicklook.rs:492
 msgid ""
 "This can't be played here. MIDI needs a SoundFont: installing one "
 "(soundfont-fluid, or fluid-soundfont-gm) and GStreamer's “bad” plugins "
@@ -5056,7 +5093,7 @@ msgstr ""
 msgid "This music couldn't be played."
 msgstr "Não foi possível reproduzir esta música."
 
-#: crates/tuck/src/quicklook.rs:493
+#: crates/tuck/src/quicklook.rs:494
 msgid ""
 "This can't be played here. Installing GStreamer's “bad” plugins (gst-"
 "plugins-bad, or gstreamer1.0-plugins-bad), which play SNES, NES and other "
@@ -5066,7 +5103,7 @@ msgstr ""
 "(gst-plugins-bad ou gstreamer1.0-plugins-bad), que tocam música de SNES, NES"
 " e outros jogos, costuma resolver."
 
-#: crates/tuck/src/quicklook.rs:495
+#: crates/tuck/src/quicklook.rs:496
 msgid ""
 "This can't be played here. Installing the GStreamer plugins for this format "
 "(for example gstreamer1.0-libav) usually fixes it."
@@ -5074,19 +5111,19 @@ msgstr ""
 "Isto não pode ser reproduzido aqui. Instalar os plugins do GStreamer para "
 "este formato (por exemplo, gstreamer1.0-libav) costuma resolver."
 
-#: crates/tuck/src/quicklook.rs:566
+#: crates/tuck/src/quicklook.rs:567
 msgid "Showing the first 1 MB. Open the file to see all of it."
 msgstr "Mostrando o primeiro 1 MB. Abra o arquivo para ver tudo."
 
-#: crates/tuck/src/quicklook.rs:596
+#: crates/tuck/src/quicklook.rs:597
 msgid "{} · {}{} · {} when extracted"
 msgstr "{} · {}{} · {} quando extraído"
 
-#: crates/tuck/src/quicklook.rs:598
+#: crates/tuck/src/quicklook.rs:599
 msgid " · password-protected"
 msgstr " · protegido por senha"
 
-#: crates/tuck/src/quicklook.rs:602
+#: crates/tuck/src/quicklook.rs:603
 msgid ""
 "The file names are encrypted too. Extract it with the password to see the "
 "contents."
@@ -5094,19 +5131,19 @@ msgstr ""
 "Os nomes dos arquivos também estão criptografados. Extraia com a senha para "
 "ver o conteúdo."
 
-#: crates/tuck/src/quicklook.rs:605
+#: crates/tuck/src/quicklook.rs:606
 msgid "Archive contents"
 msgstr "Conteúdo do arquivo compactado"
 
-#: crates/tuck/src/quicklook.rs:617
+#: crates/tuck/src/quicklook.rs:618
 msgid "Only part of the contents is listed."
 msgstr "Só parte do conteúdo é listada."
 
-#: crates/tuck/src/quicklook.rs:621
+#: crates/tuck/src/quicklook.rs:622
 msgid "This archive"
 msgstr "Este arquivo compactado"
 
-#: crates/tuck/src/quicklook.rs:658
+#: crates/tuck/src/quicklook.rs:659
 msgid "…and {} more"
 msgstr "…e mais {}"
 
@@ -5118,7 +5155,7 @@ msgstr "Olhada rápida"
 msgid "Open With…"
 msgstr "Abrir com…"
 
-#: crates/tuck/src/quicklook.rs:754
+#: crates/tuck/src/quicklook.rs:755
 msgid "3D model preview. Drag to turn it."
 msgstr "Prévia do modelo 3D. Arraste para girá-lo."
 
@@ -5130,19 +5167,19 @@ msgstr "Extrair"
 msgid "Install…"
 msgstr "Instalar…"
 
-#: crates/tuck/src/quicklook.rs:921
+#: crates/tuck/src/quicklook.rs:922
 msgid "1 triangle"
 msgstr "1 triângulo"
 
-#: crates/tuck/src/quicklook.rs:921
+#: crates/tuck/src/quicklook.rs:922
 msgid "{} triangles"
 msgstr "{} triângulos"
 
-#: crates/tuck/src/quicklook.rs:922
+#: crates/tuck/src/quicklook.rs:923
 msgid "Drag to turn · double-click to reset · {}"
 msgstr "Arraste para girar · clique duplo para redefinir · {}"
 
-#: crates/tuck/src/quicklook.rs:956
+#: crates/tuck/src/quicklook.rs:957
 msgid "Contents of {}"
 msgstr "Conteúdo de {}"
 

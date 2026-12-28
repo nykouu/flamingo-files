@@ -99,6 +99,9 @@ fn start() -> Service {
                         // Photoshop: the merged picture it saves after its layers
                         _ if is_psd(&mime) => tuck_core::psd::thumbnail(&key.0, key.2.pixels())
                             .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok()),
+                        // VectorCraft: the picture of the artwork it saves first
+                        _ if tuck_core::vectorcraft::is_vectorcraft(&key.0, &mime) => tuck_core::vectorcraft::thumbnail(&key.0, key.2.pixels())
+                            .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok()),
                         // Illustrator: a .ai saved PDF-compatible (Illustrator's
                         // default since CS) is a PDF, drawn by Poppler; an older,
                         // PostScript one keeps its icon

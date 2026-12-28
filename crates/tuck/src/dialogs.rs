@@ -334,6 +334,11 @@ pub struct CompressChoice {
     pub name: String,
     pub format: tuck_core::archive::CompressFormat,
     pub password: Option<String>,
+    pub level: tuck_core::archive::Level,
+    /// The items in a folder named after the archive, inside it
+    pub in_folder: bool,
+    /// The originals to the Trash once the archive is made
+    pub trash_originals: bool,
 }
 
 /// Name, format and optional password for a new archive.
@@ -345,11 +350,20 @@ pub async fn ask_compress(parent: &gtk::Widget, base: &str, dir: std::path::Path
     let labels: Vec<&str> = CompressFormat::ALL.iter().map(|f| f.label()).collect();
     let fmt = gtk::DropDown::from_strings(&labels);
     fmt.update_property(&[gtk::accessible::Property::Label(t("Format"))]);
+    let level_labels: Vec<&str> = tuck_core::archive::Level::ALL.iter().map(|l| l.label()).collect();
+    let level = gtk::DropDown::from_strings(&level_labels);
+    level.set_selected(tuck_core::archive::Level::ALL.iter().position(|l| *l == tuck_core::archive::Level::default()).unwrap_or(0) as u32);
+    level.update_property(&[gtk::accessible::Property::Label(t("Compression"))]);
+    let level_row = gtk::Box::builder().spacing(12).build();
+    level_row.append(&gtk::Label::builder().label(t("Compression")).xalign(0.0).hexpand(true).build());
+    level_row.append(&level);
+    let in_folder = gtk::CheckButton::builder().label(t("Put the items in a folder inside the archive")).build();
+    let trash = gtk::CheckButton::builder().label(t("Move the originals to the Trash afterwards")).build();
     let pw = gtk::PasswordEntry::builder().show_peek_icon(true).placeholder_text(t("Password (optional)")).build();
     pw.update_property(&[gtk::accessible::Property::Label(t("Password, optional"))]);
     let note = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["caption"]).build();
     let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).build();
-    for w in [name.upcast_ref::<gtk::Widget>(), fmt.upcast_ref(), pw.upcast_ref(), note.upcast_ref()] {
+    for w in [name.upcast_ref::<gtk::Widget>(), fmt.upcast_ref(), level_row.upcast_ref(), pw.upcast_ref(), in_folder.upcast_ref(), trash.upcast_ref(), note.upcast_ref()] {
         col.append(w);
     }
     d.set_extra_child(Some(&col));
@@ -409,5 +423,6 @@ pub async fn ask_compress(parent: &gtk::Widget, base: &str, dir: std::path::Path
     }
     let format = CompressFormat::ALL[fmt.selected() as usize];
     let password = Some(pw.text().to_string()).filter(|p| !p.is_empty() && format.supports_password());
-    Some(CompressChoice { name: name.text().to_string(), format, password })
+    let level = tuck_core::archive::Level::ALL[level.selected() as usize];
+    Some(CompressChoice { name: name.text().to_string(), format, password, level, in_folder: in_folder.is_active(), trash_originals: trash.is_active() })
 }

@@ -29,7 +29,7 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Component, Path, PathBuf};
 
 pub use list::{ListEntry, Listing, list};
-pub use write::{CompressFormat, compress};
+pub use write::{CompressFormat, CompressOptions, Level, compress, compress_with};
 
 use crate::names;
 use crate::ops::{self, Cancel, Observer, OpError, Progress};

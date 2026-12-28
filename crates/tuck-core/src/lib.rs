@@ -43,6 +43,7 @@ pub mod paths;
 pub mod perms;
 pub mod photo;
 pub mod psd;
+pub mod vectorcraft;
 pub mod portal;
 pub mod preview;
 pub mod remote;

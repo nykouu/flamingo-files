@@ -228,15 +228,19 @@ msgstr ""
 msgid "unrar exit code {}"
 msgstr ""
 
-#: crates/tuck-core/src/archive/write.rs:155
+#: crates/tuck-core/src/archive/write.rs:202
+msgid "Choose a different folder name."
+msgstr ""
+
+#: crates/tuck-core/src/archive/write.rs:234
 msgid "create an archive in"
 msgstr ""
 
-#: crates/tuck-core/src/archive/write.rs:184
+#: crates/tuck-core/src/archive/write.rs:263
 msgid "Couldn't find a free name."
 msgstr ""
 
-#: crates/tuck-core/src/archive/write.rs:201 crates/tuck-core/src/archive/write.rs:251 crates/tuck-core/src/archive/write.rs:298
+#: crates/tuck-core/src/archive/write.rs:280 crates/tuck-core/src/archive/write.rs:331 crates/tuck-core/src/archive/write.rs:380
 msgid "Couldn't write the archive."
 msgstr ""
 
@@ -258,6 +262,22 @@ msgstr ""
 
 #: crates/tuck-core/src/archive/write.rs:44
 msgid "7-Zip (.7z) — small, needs 7-Zip on Windows"
+msgstr ""
+
+#: crates/tuck-core/src/archive/write.rs:69
+msgid "Store (no compression)"
+msgstr ""
+
+#: crates/tuck-core/src/archive/write.rs:70
+msgid "Fast"
+msgstr ""
+
+#: crates/tuck-core/src/archive/write.rs:71
+msgid "Normal"
+msgstr ""
+
+#: crates/tuck-core/src/archive/write.rs:72
+msgid "Maximum (slowest)"
 msgstr ""
 
 #: crates/tuck-core/src/blend.rs:106 crates/tuck-core/src/blend.rs:111
@@ -402,10 +422,6 @@ msgstr ""
 
 #: crates/tuck-core/src/details/archive.rs:38 crates/tuck-core/src/details/archive.rs:74
 msgid "Unpacked size"
-msgstr ""
-
-#: crates/tuck-core/src/details/archive.rs:39 crates/tuck-core/src/details/archive.rs:76
-msgid "Compression"
 msgstr ""
 
 #: crates/tuck-core/src/details/archive.rs:58
@@ -2124,7 +2140,7 @@ msgstr ""
 msgid "Replace Originals"
 msgstr ""
 
-#: crates/tuck/src/addons_ui.rs:123 crates/tuck/src/addons_ui.rs:181 crates/tuck/src/dialogs.rs:347 crates/tuck/src/sidebar.rs:1338 crates/tuck/src/sidebar.rs:1394 crates/tuck-core/src/media.rs:1712
+#: crates/tuck/src/addons_ui.rs:123 crates/tuck/src/addons_ui.rs:181 crates/tuck/src/dialogs.rs:352 crates/tuck/src/sidebar.rs:1338 crates/tuck/src/sidebar.rs:1394 crates/tuck-core/src/media.rs:1712
 msgid "Format"
 msgstr ""
 
@@ -2696,19 +2712,31 @@ msgstr ""
 msgid "Unavailable"
 msgstr ""
 
-#: crates/tuck/src/dialogs.rs:344
+#: crates/tuck/src/dialogs.rs:349
 msgid "Archive name"
 msgstr ""
 
-#: crates/tuck/src/dialogs.rs:348
+#: crates/tuck/src/dialogs.rs:356 crates/tuck/src/dialogs.rs:358 crates/tuck-core/src/details/archive.rs:39 crates/tuck-core/src/details/archive.rs:76
+msgid "Compression"
+msgstr ""
+
+#: crates/tuck/src/dialogs.rs:360
+msgid "Put the items in a folder inside the archive"
+msgstr ""
+
+#: crates/tuck/src/dialogs.rs:361
+msgid "Move the originals to the Trash afterwards"
+msgstr ""
+
+#: crates/tuck/src/dialogs.rs:362
 msgid "Password (optional)"
 msgstr ""
 
-#: crates/tuck/src/dialogs.rs:349
+#: crates/tuck/src/dialogs.rs:363
 msgid "Password, optional"
 msgstr ""
 
-#: crates/tuck/src/dialogs.rs:374
+#: crates/tuck/src/dialogs.rs:388
 msgid "An item with this name exists; the new archive will get a number."
 msgstr ""
 
@@ -2748,7 +2776,7 @@ msgstr ""
 msgid "• {}\n"
 msgstr ""
 
-#: crates/tuck/src/foldericons_ui.rs:344
+#: crates/tuck/src/foldericons_ui.rs:347
 msgid "Search icons"
 msgstr ""
 
@@ -2896,7 +2924,7 @@ msgstr ""
 msgid "{} ({} bytes)"
 msgstr ""
 
-#: crates/tuck/src/info.rs:812 crates/tuck/src/info.rs:876 crates/tuck/src/pdf.rs:51 crates/tuck/src/properties.rs:89 crates/tuck/src/quicklook.rs:1254 crates/tuck-core/src/details/office.rs:61
+#: crates/tuck/src/info.rs:812 crates/tuck/src/info.rs:876 crates/tuck/src/pdf.rs:51 crates/tuck/src/properties.rs:89 crates/tuck/src/quicklook.rs:1238 crates/tuck-core/src/details/office.rs:61
 msgid "Modified"
 msgstr ""
 
@@ -2908,7 +2936,7 @@ msgstr ""
 msgid "Link to"
 msgstr ""
 
-#: crates/tuck/src/info.rs:820 crates/tuck/src/info.rs:883 crates/tuck/src/pane.rs:2326 crates/tuck/src/quicklook.rs:1256
+#: crates/tuck/src/info.rs:820 crates/tuck/src/info.rs:883 crates/tuck/src/pane.rs:2326 crates/tuck/src/quicklook.rs:1240
 msgid "Where"
 msgstr ""
 
@@ -3546,71 +3574,79 @@ msgstr ""
 msgid "Adding {} to an archive"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1168
+#: crates/tuck/src/ops_ui.rs:1196
 msgid "Created “{}”"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1171
+#: crates/tuck/src/ops_ui.rs:1199
+msgid "Created “{}” and moved the originals to the Trash"
+msgstr ""
+
+#: crates/tuck/src/ops_ui.rs:1202
+msgid "Some Originals Couldn't Be Moved to the Trash"
+msgstr ""
+
+#: crates/tuck/src/ops_ui.rs:1205
 msgid "Archive cancelled. Nothing was left behind."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1174
+#: crates/tuck/src/ops_ui.rs:1208
 msgid "Couldn't Create the Archive"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1186 crates/tuck/src/window.rs:1291
+#: crates/tuck/src/ops_ui.rs:1220 crates/tuck/src/window.rs:1291
 msgid "Items can't be dropped here."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1201
+#: crates/tuck/src/ops_ui.rs:1235
 msgid "Some dropped items aren't local files and were skipped."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1220
+#: crates/tuck/src/ops_ui.rs:1254
 msgid "Couldn't Create Links"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1231
+#: crates/tuck/src/ops_ui.rs:1265
 msgid "There's nothing to undo."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1238
+#: crates/tuck/src/ops_ui.rs:1272
 msgid "Undoing {}"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1248
+#: crates/tuck/src/ops_ui.rs:1282
 msgid "Undid {}"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1250
+#: crates/tuck/src/ops_ui.rs:1284
 msgid "Couldn't Fully Undo {}"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1260
+#: crates/tuck/src/ops_ui.rs:1294
 msgid "There's nothing to redo."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1266
+#: crates/tuck/src/ops_ui.rs:1300
 msgid "Redoing"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1275
+#: crates/tuck/src/ops_ui.rs:1309
 msgid "Redid {}"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1279
+#: crates/tuck/src/ops_ui.rs:1313
 msgid "Couldn't Fully Redo"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1435
+#: crates/tuck/src/ops_ui.rs:1469
 msgid "it failed"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1487
+#: crates/tuck/src/ops_ui.rs:1521
 msgid "UDisks said: {}"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1533
+#: crates/tuck/src/ops_ui.rs:1567
 msgid "it has no file system UDisks can mount"
 msgstr ""
 
@@ -4222,19 +4258,19 @@ msgstr ""
 msgid "{} folders selected"
 msgstr ""
 
-#: crates/tuck/src/picker.rs:450
+#: crates/tuck/src/picker.rs:464
 msgid "Replace When Saving?"
 msgstr ""
 
-#: crates/tuck/src/picker.rs:450
+#: crates/tuck/src/picker.rs:464
 msgid "“{}” already exists in “{}”. Saving will replace or overwrite its contents."
 msgstr ""
 
-#: crates/tuck/src/picker.rs:452
+#: crates/tuck/src/picker.rs:466
 msgid "Replace {} Files?"
 msgstr ""
 
-#: crates/tuck/src/picker.rs:452
+#: crates/tuck/src/picker.rs:466
 msgid "These already exist: {}."
 msgstr ""
 
@@ -4506,7 +4542,7 @@ msgstr ""
 msgid "Images"
 msgstr ""
 
-#: crates/tuck/src/properties.rs:38 crates/tuck/src/quicklook.rs:1248
+#: crates/tuck/src/properties.rs:38 crates/tuck/src/quicklook.rs:1232
 msgid "Unknown kind"
 msgstr ""
 
@@ -4582,7 +4618,7 @@ msgstr ""
 msgid "Accessed"
 msgstr ""
 
-#: crates/tuck/src/quicklook.rs:1402
+#: crates/tuck/src/quicklook.rs:1386
 msgid "Document preview"
 msgstr ""
 
@@ -4598,7 +4634,7 @@ msgstr ""
 msgid "Install"
 msgstr ""
 
-#: crates/tuck/src/quicklook.rs:311 crates/tuck/src/quicklook.rs:507
+#: crates/tuck/src/quicklook.rs:311 crates/tuck/src/quicklook.rs:508
 msgid "Page"
 msgstr ""
 
@@ -4606,7 +4642,7 @@ msgstr ""
 msgid "This image couldn't be decoded. It may be damaged, or in a format this system can't read."
 msgstr ""
 
-#: crates/tuck/src/quicklook.rs:444 crates/tuck/src/quicklook.rs:491
+#: crates/tuck/src/quicklook.rs:444 crates/tuck/src/quicklook.rs:492
 msgid "This can't be played here. MIDI needs a SoundFont: installing one (soundfont-fluid, or fluid-soundfont-gm) and GStreamer's “bad” plugins usually fixes it."
 msgstr ""
 
@@ -4614,43 +4650,43 @@ msgstr ""
 msgid "This music couldn't be played."
 msgstr ""
 
-#: crates/tuck/src/quicklook.rs:493
+#: crates/tuck/src/quicklook.rs:494
 msgid "This can't be played here. Installing GStreamer's “bad” plugins (gst-plugins-bad, or gstreamer1.0-plugins-bad), which play SNES, NES and other game music, usually fixes it."
 msgstr ""
 
-#: crates/tuck/src/quicklook.rs:495
+#: crates/tuck/src/quicklook.rs:496
 msgid "This can't be played here. Installing the GStreamer plugins for this format (for example gstreamer1.0-libav) usually fixes it."
 msgstr ""
 
-#: crates/tuck/src/quicklook.rs:566
+#: crates/tuck/src/quicklook.rs:567
 msgid "Showing the first 1 MB. Open the file to see all of it."
 msgstr ""
 
-#: crates/tuck/src/quicklook.rs:596
+#: crates/tuck/src/quicklook.rs:597
 msgid "{} · {}{} · {} when extracted"
 msgstr ""
 
-#: crates/tuck/src/quicklook.rs:598
+#: crates/tuck/src/quicklook.rs:599
 msgid " · password-protected"
 msgstr ""
 
-#: crates/tuck/src/quicklook.rs:602
+#: crates/tuck/src/quicklook.rs:603
 msgid "The file names are encrypted too. Extract it with the password to see the contents."
 msgstr ""
 
-#: crates/tuck/src/quicklook.rs:605
+#: crates/tuck/src/quicklook.rs:606
 msgid "Archive contents"
 msgstr ""
 
-#: crates/tuck/src/quicklook.rs:617
+#: crates/tuck/src/quicklook.rs:618
 msgid "Only part of the contents is listed."
 msgstr ""
 
-#: crates/tuck/src/quicklook.rs:621
+#: crates/tuck/src/quicklook.rs:622
 msgid "This archive"
 msgstr ""
 
-#: crates/tuck/src/quicklook.rs:658
+#: crates/tuck/src/quicklook.rs:659
 msgid "…and {} more"
 msgstr ""
 
@@ -4662,7 +4698,7 @@ msgstr ""
 msgid "Open With…"
 msgstr ""
 
-#: crates/tuck/src/quicklook.rs:754
+#: crates/tuck/src/quicklook.rs:755
 msgid "3D model preview. Drag to turn it."
 msgstr ""
 
@@ -4674,19 +4710,19 @@ msgstr ""
 msgid "Install…"
 msgstr ""
 
-#: crates/tuck/src/quicklook.rs:921
+#: crates/tuck/src/quicklook.rs:922
 msgid "1 triangle"
 msgstr ""
 
-#: crates/tuck/src/quicklook.rs:921
+#: crates/tuck/src/quicklook.rs:922
 msgid "{} triangles"
 msgstr ""
 
-#: crates/tuck/src/quicklook.rs:922
+#: crates/tuck/src/quicklook.rs:923
 msgid "Drag to turn · double-click to reset · {}"
 msgstr ""
 
-#: crates/tuck/src/quicklook.rs:956
+#: crates/tuck/src/quicklook.rs:957
 msgid "Contents of {}"
 msgstr ""
 

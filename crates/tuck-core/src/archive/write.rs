@@ -50,6 +50,57 @@ impl CompressFormat {
     }
 }
 
+/// How hard to compress: Store keeps the files as they are (ZIP and 7z;
+/// the tar formats, which always compress, take their fastest level)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Level {
+    Store,
+    Fast,
+    #[default]
+    Normal,
+    Maximum,
+}
+
+impl Level {
+    pub const ALL: [Level; 4] = [Level::Store, Level::Fast, Level::Normal, Level::Maximum];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Level::Store => t("Store (no compression)"),
+            Level::Fast => t("Fast"),
+            Level::Normal => t("Normal"),
+            Level::Maximum => t("Maximum (slowest)"),
+        }
+    }
+
+    /// gzip's, xz's and 7z's LZMA2's scale, 0 to 9
+    fn nine(self) -> u32 {
+        match self {
+            Level::Store => 0,
+            Level::Fast => 1,
+            Level::Normal => 6,
+            Level::Maximum => 9,
+        }
+    }
+
+    fn zstd(self) -> i32 {
+        match self {
+            Level::Store | Level::Fast => 1,
+            Level::Normal => 3,
+            Level::Maximum => 19,
+        }
+    }
+}
+
+/// What goes with a new archive, besides its name and format
+#[derive(Debug, Clone, Default)]
+pub struct CompressOptions {
+    pub password: Option<String>,
+    pub level: Level,
+    /// The items in a folder of this name inside the archive
+    pub folder: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Dir,
@@ -129,10 +180,38 @@ pub fn compress(
     obs: &mut dyn Observer,
     cancel: &Cancel,
 ) -> Result<PathBuf, ArchiveError> {
+    let o = CompressOptions { password: password.map(String::from), ..Default::default() };
+    compress_with(sources, dest_dir, name, format, &o, obs, cancel)
+}
+
+/// [`compress`], with a level and a folder to put the items in
+pub fn compress_with(
+    sources: &[PathBuf],
+    dest_dir: &Path,
+    name: &str,
+    format: CompressFormat,
+    o: &CompressOptions,
+    obs: &mut dyn Observer,
+    cancel: &Cancel,
+) -> Result<PathBuf, ArchiveError> {
     names::validate(name).map_err(|m| ArchiveError::Io(OpError::new(dest_dir, m, t("Choose a different name."))))?;
+    let password = o.password.as_deref();
+    let level = o.level;
+    let folder = o.folder.as_deref().map(|f| f.trim_matches('/')).filter(|f| !f.is_empty());
+    if let Some(f) = folder {
+        names::validate(f).map_err(|m| ArchiveError::Io(OpError::new(dest_dir, m, t("Choose a different folder name."))))?;
+    }
     let mut items = Vec::new();
+    if let Some(f) = folder {
+        let meta = fs::metadata(dest_dir).map_err(|e| ArchiveError::Io(OpError::io(&e, dest_dir, "read")))?;
+        items.push(Item { abs: dest_dir.to_path_buf(), rel: f.to_string(), kind: Kind::Dir, meta });
+    }
     for s in sources {
         let top = s.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "item".into());
+        let top = match folder {
+            Some(f) => format!("{f}/{top}"),
+            None => top,
+        };
         collect(s, top, &mut items, cancel)?;
     }
     let mut progress = Progress {
@@ -155,20 +234,20 @@ pub fn compress(
             .map_err(|e| ArchiveError::Io(OpError::io(&e, dest_dir, t("create an archive in"))))?;
         let w = BufWriter::new(file);
         match format {
-            CompressFormat::Zip => write_zip(w, &items, password, &mut progress, obs, cancel)?,
+            CompressFormat::Zip => write_zip(w, &items, password, level, &mut progress, obs, cancel)?,
             CompressFormat::TarGz => {
-                let enc = flate2::write::GzEncoder::new(w, flate2::Compression::default());
+                let enc = flate2::write::GzEncoder::new(w, flate2::Compression::new(level.nine()));
                 write_tar(enc, &items, &mut progress, obs, cancel)?.finish().map_err(io_err)?;
             }
             CompressFormat::TarXz => {
-                let enc = liblzma::write::XzEncoder::new(w, 6);
+                let enc = liblzma::write::XzEncoder::new(w, level.nine());
                 write_tar(enc, &items, &mut progress, obs, cancel)?.finish().map_err(io_err)?;
             }
             CompressFormat::TarZst => {
-                let enc = zstd::stream::write::Encoder::new(w, 3).map_err(io_err)?;
+                let enc = zstd::stream::write::Encoder::new(w, level.zstd()).map_err(io_err)?;
                 write_tar(enc, &items, &mut progress, obs, cancel)?.finish().map_err(io_err)?;
             }
-            CompressFormat::SevenZ => write_7z(w, &items, password, &mut progress, obs, cancel)?,
+            CompressFormat::SevenZ => write_7z(w, &items, password, level, &mut progress, obs, cancel)?,
         }
         if cancel.is_cancelled() {
             return Err(ArchiveError::Cancelled);
@@ -241,6 +320,7 @@ fn write_zip<W: Write + io::Seek>(
     w: W,
     items: &[Item],
     password: Option<&str>,
+    level: Level,
     progress: &mut Progress,
     obs: &mut dyn Observer,
     cancel: &Cancel,
@@ -257,7 +337,8 @@ fn write_zip<W: Write + io::Seek>(
         }
         progress.current = it.rel.clone();
         let mut opts = SimpleFileOptions::default()
-            .compression_method(zip::CompressionMethod::Deflated)
+            .compression_method(if level == Level::Store { zip::CompressionMethod::Stored } else { zip::CompressionMethod::Deflated })
+            .compression_level((level != Level::Store).then_some(level.nine() as i64))
             .unix_permissions(it.meta.mode() & 0o777)
             .large_file(it.meta.len() >= 0xFFFF_FFFF);
         if let Some(t) = zip_time(it.meta.mtime()) {
@@ -288,6 +369,7 @@ fn write_7z<W: Write + io::Seek>(
     w: W,
     items: &[Item],
     password: Option<&str>,
+    level: Level,
     progress: &mut Progress,
     obs: &mut dyn Observer,
     cancel: &Cancel,
@@ -298,12 +380,15 @@ fn write_7z<W: Write + io::Seek>(
         other => ArchiveError::Io(OpError { path: PathBuf::new(), message: t("Couldn't write the archive.").into(), hint: other.to_string() }),
     };
     let mut z = ArchiveWriter::new(w).map_err(serr)?;
+    let method: sevenz_rust2::EncoderConfiguration = match level {
+        Level::Store => sevenz_rust2::EncoderMethod::COPY.into(),
+        l => sevenz_rust2::encoder_options::Lzma2Options::from_level(l.nine()).into(),
+    };
     if let Some(p) = password.filter(|p| !p.is_empty()) {
-        z.set_content_methods(vec![
-            sevenz_rust2::encoder_options::AesEncoderOptions::new(Password::new(p)).into(),
-            sevenz_rust2::EncoderMethod::LZMA2.into(),
-        ]);
+        z.set_content_methods(vec![sevenz_rust2::encoder_options::AesEncoderOptions::new(Password::new(p)).into(), method]);
         z.set_encrypt_header(true);
+    } else {
+        z.set_content_methods(vec![method]);
     }
     for it in items {
         if cancel.is_cancelled() {

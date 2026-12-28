@@ -1158,15 +1158,49 @@ impl Window {
                 &w.parent_widget(),
                 &title,
                 move |obs, cancel| {
-                    tuck_core::archive::compress(&paths, &dir, &choice.name, choice.format, choice.password.as_deref(), obs, cancel)
+                    // (the folder inside: the archive's name without its extension)
+                    let folder = choice.in_folder.then(|| {
+                        let n = &choice.name;
+                        n.strip_suffix(choice.format.extension()).filter(|s| !s.is_empty()).unwrap_or(n).to_string()
+                    });
+                    let o = tuck_core::archive::CompressOptions { password: choice.password.clone(), level: choice.level, folder };
+                    let made = tuck_core::archive::compress_with(&paths, &dir, &choice.name, choice.format, &o, obs, cancel)?;
+                    // (the originals to the Trash only once the archive is whole)
+                    let mut trashed = Vec::new();
+                    let mut failed = Vec::new();
+                    if choice.trash_originals {
+                        let t = trash();
+                        for p in &paths {
+                            match t.trash(p) {
+                                Ok(i) => trashed.push(i),
+                                Err(e) => failed.push(e),
+                            }
+                        }
+                    }
+                    Ok((made, trashed, failed))
                 },
                 move |result| {
                     let Some(w) = Window::from_weak(&weak) else { return };
                     match result {
-                        Ok(p) => {
+                        Ok((p, trashed, failed)) => {
+                            if !trashed.is_empty() {
+                                let gone: Vec<PathBuf> = trashed.iter().map(|i| i.original.clone()).collect();
+                                Window::sync_changed(&[], &gone);
+                            }
                             w.select_results(std::slice::from_ref(&p));
-                            w.toast_undo(&tr!("Created “{}”", name_of(&p)));
+                            // (Undo puts the originals back first, then a second
+                            // Undo removes the archive)
+                            let made = name_of(&p);
                             record(Action::Created(vec![p]));
+                            if trashed.is_empty() {
+                                w.toast_undo(&tr!("Created “{}”", made));
+                            } else {
+                                record(Action::Trashed(trashed));
+                                w.toast_undo(&tr!("Created “{}” and moved the originals to the Trash", made));
+                            }
+                            if !failed.is_empty() {
+                                crate::dialogs::show_errors(&w.parent_widget(), t("Some Originals Couldn't Be Moved to the Trash"), &failed);
+                            }
                         }
                         Err(tuck_core::archive::ArchiveError::Cancelled) => w.toast(t("Archive cancelled. Nothing was left behind.")),
                         Err(e) => {
