@@ -141,20 +141,6 @@ fn page_size(w: f64, h: f64) -> Option<String> {
     Some(side(w_out, h_out, false))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn page_sizes() {
-        assert_eq!(page_size(595.276, 841.89).unwrap(), "A4, 210 × 297 mm");
-        assert_eq!(page_size(612.0, 792.0).unwrap(), "Letter, 8.5 × 11 in");
-        assert_eq!(page_size(842.0, 595.0).unwrap(), "A4, landscape, 297 × 210 mm");
-        assert_eq!(page_size(1920.0, 1080.0).unwrap(), "677 × 381 mm");
-        assert_eq!(join_and(&["printing", "copying", "changes"]), "printing, copying and changes");
-    }
-}
-
 /// Render page `index` so its longer side is `max_px`.
 pub fn render(path: &Path, index: i32, max_px: u32) -> Option<Page> {
     let uri = tuck_core::thumbs::uri_for(path);
@@ -222,3 +208,17 @@ impl Page {
 }
 
 use gtk::prelude::Cast;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn page_sizes() {
+        assert_eq!(page_size(595.276, 841.89).unwrap(), "A4, 210 × 297 mm");
+        assert_eq!(page_size(612.0, 792.0).unwrap(), "Letter, 8.5 × 11 in");
+        assert_eq!(page_size(842.0, 595.0).unwrap(), "A4, landscape, 297 × 210 mm");
+        assert_eq!(page_size(1920.0, 1080.0).unwrap(), "677 × 381 mm");
+        assert_eq!(join_and(&["printing", "copying", "changes"]), "printing, copying and changes");
+    }
+}

@@ -1466,7 +1466,7 @@ fn parse_media(json: &str, still: bool) -> Option<MediaInfo> {
         let s = video.get(k)?.as_str()?;
         let (a, b) = s.split_once('/')?;
         let (a, b) = (a.parse::<f64>().ok()?, b.parse::<f64>().ok()?);
-        (a > 0.0 && b > 0.0).then(|| a / b)
+        (a > 0.0 && b > 0.0).then_some(a / b)
     };
     if let Some(fps) = rate("avg_frame_rate").or_else(|| rate("r_frame_rate")).filter(|f| *f < 1000.0) {
         rows.push((t("Frame Rate"), frame_rate(fps)));
@@ -1912,7 +1912,7 @@ mod tests {
         assert!(ff(&["-f", "lavfi", "-i", "color=red:s=64x48", "-frames:v", "1", "c.jpg"]));
         assert!(ff(&["-i", "a.flac", "-i", "c.jpg", "-map", "0", "-map", "1", "-c", "copy", "-disposition:v", "attached_pic", "-metadata", "title=Tést = 1", "-metadata", "artist=Someone", "song.flac"]));
         for format in [AudioFormat::Opus, AudioFormat::Vorbis] {
-            let out = convert_audio(&[src.clone()], &AudioOptions { format, bitrate: 96 }, &mut crate::ops::Fixed(crate::ops::Resolution::Replace), &Cancel::new());
+            let out = convert_audio(std::slice::from_ref(&src), &AudioOptions { format, bitrate: 96 }, &mut crate::ops::Fixed(crate::ops::Resolution::Replace), &Cancel::new());
             assert!(out.errors.is_empty(), "{:?}", out.errors.len());
             let made = out.made[0].clone();
             let tags = Command::new("ffprobe").args(["-v", "error", "-show_entries", "stream_tags:format_tags", "-of", "json"]).arg(&made).output().unwrap();

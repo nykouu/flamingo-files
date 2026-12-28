@@ -215,7 +215,7 @@ fn preview(data: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
             let (w, h) = img.dimensions();
             let mut px = img.into_raw();
             if id == 1033 {
-                for p in px.chunks_exact_mut(4) {
+                for p in px.as_chunks_mut::<4>().0 {
                     p.swap(0, 2);
                 }
             }

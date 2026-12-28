@@ -59,10 +59,13 @@ fn local(path: &Path) -> bool {
     LOCAL.with(|c| *c.borrow_mut().entry(dir).or_insert_with(|| tuck_core::dirsize::place(path) == tuck_core::dirsize::Place::Local))
 }
 
+type Stamp = Option<std::time::SystemTime>;
+type Seen<T> = RefCell<std::collections::HashMap<std::path::PathBuf, (Stamp, T)>>;
+
 thread_local! {
     /// What each folder showed, by when it last changed: its picture named
     /// folder (found with a few looks, so not again for every redraw)
-    static PICTURES: RefCell<std::collections::HashMap<std::path::PathBuf, (Option<std::time::SystemTime>, Option<(std::path::PathBuf, std::time::SystemTime)>)>> =
+    static PICTURES: Seen<Option<(std::path::PathBuf, std::time::SystemTime)>> =
         RefCell::new(std::collections::HashMap::new());
 }
 
@@ -98,7 +101,7 @@ fn ico(path: &Path) -> Option<std::path::PathBuf> {
 thread_local! {
     /// Album folders' covers, by when the folder last changed: known, or
     /// being read (None)
-    static ALBUMS: RefCell<std::collections::HashMap<std::path::PathBuf, (Option<std::time::SystemTime>, Option<Option<std::path::PathBuf>>)>> =
+    static ALBUMS: Seen<Option<Option<std::path::PathBuf>>> =
         RefCell::new(std::collections::HashMap::new());
     static ALBUM_QUEUE: RefCell<Option<std::sync::mpsc::Sender<std::path::PathBuf>>> = const { RefCell::new(None) };
     static ALBUM_REFRESH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };

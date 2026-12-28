@@ -52,17 +52,20 @@ const XML: &str = r#"<node>
 </interface>
 </node>"#;
 
+/// The bus connection and the objects registered on it, once the name is owned
+type Conn = Rc<RefCell<Option<(gio::DBusConnection, Vec<gio::RegistrationId>)>>>;
+
 /// The name owned, and what was last told (sent again only when changed)
 pub(super) struct Mpris {
     owner: gio::OwnerId,
-    conn: Rc<RefCell<Option<(gio::DBusConnection, Vec<gio::RegistrationId>)>>>,
+    conn: Conn,
     told: RefCell<Option<(String, String)>>,
 }
 
 impl Mpris {
     pub(super) fn new(player: &Rc<Player>) -> Mpris {
         let name = format!("org.mpris.MediaPlayer2.FlamingoFiles.instance{}", std::process::id());
-        let conn: Rc<RefCell<Option<(gio::DBusConnection, Vec<gio::RegistrationId>)>>> = Rc::default();
+        let conn: Conn = Rc::default();
         let weak = Rc::downgrade(player);
         let slot = conn.clone();
         let owner = gio::bus_own_name(

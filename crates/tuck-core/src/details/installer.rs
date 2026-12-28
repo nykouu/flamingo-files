@@ -637,11 +637,11 @@ mod tests {
             for u in key.encode_utf16().chain([0]) {
                 b.extend(u.to_le_bytes());
             }
-            while b.len() % 4 != 0 {
+            while !b.len().is_multiple_of(4) {
                 b.push(0);
             }
             b.extend(value);
-            while b.len() % 4 != 0 {
+            while !b.len().is_multiple_of(4) {
                 b.push(0);
             }
             b.extend(children);

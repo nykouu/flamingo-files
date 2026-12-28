@@ -80,7 +80,11 @@ double-click archive extraction, built-in app installation, tags and
 service menus shared with Dolphin, git status and a built-in terminal.
 
 %prep
-%autosetup -n %{name}-%{version} -a 1 -a 2
+%autosetup -n %{name}-%{version}
+# (the vendored crates and the VGM sources by hand: with `-a 1 -a 2` the
+# rpm the builds use unpacked only the last, and the crates never arrived)
+tar -xJf %{SOURCE1}
+tar -xJf %{SOURCE2}
 mkdir -p .cargo
 cat > .cargo/config.toml <<'CFG'
 [source.crates-io]
@@ -120,7 +124,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.nykouu.Flam
 
 %changelog
 * Mon Dec 28 2026 nykouu <nykouu@users.noreply.github.com> - 0.2.17-1
-- Album folders with their cover, songs and a player; music tags to edit in the info panel; folder icons from folder or cover pictures; info for archives, code and installers; new video and sound controls; bookmarks open in a new tab or window; Back keeps the scroll position; per-folder sort; translations
+- Album folders with their cover, songs and a player; music tags to edit in the info panel; folder icons from folder or cover pictures; info for archives, code and installers; new video and sound controls; bookmarks open in a new tab or window; Back keeps the scroll position; files picked on a network share reach the app that asked; per-folder sort; translations
 
 * Wed Dec 23 2026 nykouu <nykouu@users.noreply.github.com> - 0.2.16-1
 - Quick Look shows every page of PDFs and comics and e-books' text; the Information panel reads torrents, layered pictures, subtitles, office files, books, photos, music and video; game music and MIDI play; many more conversion formats

@@ -97,12 +97,12 @@ pub fn format_with(template: &str, args: &[&dyn Display]) -> String {
     while let Some(i) = rest.find(['{', '}']) {
         out.push_str(&rest[..i]);
         let tail = &rest[i..];
-        if tail.starts_with("{{") {
+        if let Some(t) = tail.strip_prefix("{{") {
             out.push('{');
-            rest = &tail[2..];
-        } else if tail.starts_with("}}") {
+            rest = t;
+        } else if let Some(t) = tail.strip_prefix("}}") {
             out.push('}');
-            rest = &tail[2..];
+            rest = t;
         } else if let Some(end) = tail.strip_prefix('{').and_then(|t| t.find('}')) {
             let inside = &tail[1..1 + end];
             let k = if inside.is_empty() {

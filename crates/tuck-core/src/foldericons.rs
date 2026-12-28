@@ -118,22 +118,6 @@ pub fn folder_picture(folder: &Path) -> Option<(PathBuf, std::time::SystemTime)>
     None
 }
 
-#[cfg(test)]
-mod picture_tests {
-    use super::folder_picture;
-
-    #[test]
-    fn folder_before_cover() {
-        let d = std::env::temp_dir().join(format!("tuck-fp-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
-        std::fs::write(d.join("Cover.jpg"), b"x").unwrap();
-        assert_eq!(folder_picture(&d).unwrap().0, d.join("Cover.jpg"));
-        std::fs::write(d.join("folder.png"), b"x").unwrap();
-        assert_eq!(folder_picture(&d).unwrap().0, d.join("folder.png"));
-        std::fs::remove_dir_all(&d).unwrap();
-    }
-}
-
 /// The biggest a folder's picture is kept (the largest folder icons are
 /// drawn at 256 px, twice that on a doubled screen)
 const PICTURE_MAX: u32 = 512;
@@ -259,4 +243,20 @@ pub fn tabler_unpack(pack: &[u8]) -> std::io::Result<Vec<TablerIcon>> {
             Some(TablerIcon { name: f.next()?.to_string(), category: f.next()?.to_string(), tags: f.next()?.to_string() })
         })
         .collect())
+}
+
+#[cfg(test)]
+mod picture_tests {
+    use super::folder_picture;
+
+    #[test]
+    fn folder_before_cover() {
+        let d = std::env::temp_dir().join(format!("tuck-fp-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("Cover.jpg"), b"x").unwrap();
+        assert_eq!(folder_picture(&d).unwrap().0, d.join("Cover.jpg"));
+        std::fs::write(d.join("folder.png"), b"x").unwrap();
+        assert_eq!(folder_picture(&d).unwrap().0, d.join("folder.png"));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 }
