@@ -197,3 +197,96 @@ pub fn controls(stream: &gtk::MediaStream, osd: bool) -> gtk::Widget {
     }
     bar.upcast()
 }
+
+/// Whether a volume slider of `w`'s is open (the controls stay while it is)
+fn volume_open(w: &gtk::Widget) -> bool {
+    if w.downcast_ref::<gtk::MenuButton>().is_some_and(|b| b.is_active()) {
+        return true;
+    }
+    let mut c = w.first_child();
+    while let Some(ch) = c {
+        if volume_open(&ch) {
+            return true;
+        }
+        c = ch.next_sibling();
+    }
+    false
+}
+
+/// A video with these controls over its foot, drawn as a picture (as big
+/// as its shape allows in the room it is given). The controls show while
+/// the pointer is on the video; with `autohide` they also go a few seconds
+/// after the pointer last moved, as a player's do, and come back when it
+/// moves again.
+pub fn video(stream: &gtk::MediaStream, autohide: bool, css: &[&str]) -> gtk::Widget {
+    let pic = gtk::Picture::builder()
+        .paintable(stream)
+        .can_shrink(true)
+        .content_fit(gtk::ContentFit::Contain)
+        // (a player fills its room; the info panel's is as tall as its shape)
+        .hexpand(autohide)
+        .vexpand(autohide)
+        .build();
+    for c in css {
+        pic.add_css_class(c);
+    }
+    let controls = controls(stream, true);
+    controls.set_margin_start(8);
+    controls.set_margin_end(8);
+    controls.set_margin_bottom(8);
+    if autohide {
+        // (a player's width, not the screen's)
+        controls.set_halign(gtk::Align::Center);
+        controls.set_width_request(560);
+    }
+    let reveal = gtk::Revealer::builder()
+        .transition_type(gtk::RevealerTransitionType::Crossfade)
+        .valign(gtk::Align::End)
+        .child(&controls)
+        .build();
+    let frame = gtk::Overlay::builder().child(&pic).build();
+    frame.add_overlay(&reveal);
+    let motion = gtk::EventControllerMotion::new();
+    let moved = Rc::new(Cell::new(0u32));
+    let show = {
+        let (r, moved, controls) = (reveal.clone(), moved.clone(), controls.clone());
+        move || {
+            r.set_reveal_child(true);
+            if !autohide {
+                return;
+            }
+            let n = moved.get().wrapping_add(1);
+            moved.set(n);
+            let (r, moved, controls) = (r.clone(), moved.clone(), controls.clone());
+            glib::timeout_add_local(Duration::from_millis(2500), move || {
+                if moved.get() != n {
+                    return glib::ControlFlow::Break;
+                }
+                // (not under the pointer, nor with the volume open)
+                if controls.state_flags().contains(gtk::StateFlags::PRELIGHT) || volume_open(&controls) {
+                    return glib::ControlFlow::Continue;
+                }
+                r.set_reveal_child(false);
+                glib::ControlFlow::Break
+            });
+        }
+    };
+    let s = Rc::new(show);
+    let s2 = s.clone();
+    motion.connect_enter(move |_, _, _| s2());
+    let last = Rc::new(Cell::new((f64::NAN, f64::NAN)));
+    motion.connect_motion(move |_, x, y| {
+        // (a move, not the same place said again)
+        if last.replace((x, y)) != (x, y) {
+            s();
+        }
+    });
+    let (r, controls2) = (reveal.clone(), controls.clone());
+    motion.connect_leave(move |_| {
+        if !volume_open(&controls2) {
+            r.set_reveal_child(false);
+        }
+    });
+    frame.add_controller(motion);
+    frame.upcast()
+}

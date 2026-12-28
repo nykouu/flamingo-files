@@ -459,10 +459,11 @@ impl QuickLook {
         let stream: gtk::MediaStream = media.clone().upcast();
         sound_sync(&stream);
         let child: gtk::Widget = if video {
-            let v = gtk::Video::builder().media_stream(&stream).autoplay(true).vexpand(true).hexpand(true).build();
-            // autoplay only applies to files GtkVideo opens itself.
+            // (the info panel's controls, a player's width, going a few
+            // seconds after the pointer stops: GtkVideo's own were here)
+            let v = crate::media_ui::video(&stream, true, &[]);
             stream.play();
-            v.upcast()
+            v
         } else {
             let b = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).valign(gtk::Align::Center).halign(gtk::Align::Center).width_request(420).build();
             b.append(&music_picture(item, 160, 280));
@@ -1009,33 +1010,11 @@ pub fn panel_preview(item: &FileItem, ready: impl FnOnce(gtk::Widget, Option<gtk
             // shape needs (it was a GtkVideo in a frame of its shape, which
             // asked for less and left it small: 2026-12-14), with the
             // controls over its foot while the pointer is on it
-            let pic = gtk::Picture::builder()
-                .paintable(&stream)
-                .can_shrink(true)
-                .content_fit(gtk::ContentFit::Contain)
-                .css_classes(["info-video"])
-                .build();
-            let controls = crate::media_ui::controls(&stream, true);
-            controls.set_margin_start(8);
-            controls.set_margin_end(8);
-            controls.set_margin_bottom(8);
-            let reveal = gtk::Revealer::builder()
-                .transition_type(gtk::RevealerTransitionType::Crossfade)
-                .valign(gtk::Align::End)
-                .child(&controls)
-                .build();
-            let frame = gtk::Overlay::builder().child(&pic).build();
-            frame.add_overlay(&reveal);
-            let motion = gtk::EventControllerMotion::new();
-            let r = reveal.clone();
-            motion.connect_enter(move |_, _, _| r.set_reveal_child(true));
-            let r = reveal.clone();
-            motion.connect_leave(move |_| r.set_reveal_child(false));
-            frame.add_controller(motion);
+            let frame = crate::media_ui::video(&stream, false, &["info-video"]);
             if gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations()) {
                 stream.play();
             }
-            ready(frame.upcast(), Some(stream));
+            ready(frame, Some(stream));
         }
         Kind::Text | Kind::Markdown => {
             let (name, ct) = (item.name(), item.content_type());
