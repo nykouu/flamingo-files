@@ -128,12 +128,41 @@ pub const VIEW_SHORTCUTS: &[(&str, &[&str], &str, &str)] = &[
     ("win.quick-look", &["<Ctrl>y"], n_!("Files"), n_!("Quick Look (also Space)")),
 ];
 
+/// `--thumbnail`: a file's thumbnail (the cached one, else made, at the
+/// large size: 256 px) or a folder's picture (foldericons_ui::image_now)
+fn thumbnail_cli(paths: &[String]) -> glib::ExitCode {
+    use std::io::Write;
+    let thumbs = tuck_core::thumbs::Thumbnails::new();
+    let mut out = std::io::stdout().lock();
+    for p in paths {
+        let path = std::path::Path::new(p);
+        let found = if path.is_dir() {
+            foldericons_ui::image_now(path)
+        } else if p.ends_with(".desktop") {
+            None
+        } else {
+            let (mime, _) = gtk::gio::content_type_guess(Some(path), None);
+            let mime = gtk::gio::content_type_get_mime_type(&mime).map(|m| m.to_string()).unwrap_or_default();
+            thumbs_ui::make(&thumbs, path, &mime, tuck_core::thumbs::Size::Large)
+        };
+        let _ = writeln!(out, "{}", found.map(|f| f.to_string_lossy().into_owned()).unwrap_or_default());
+        let _ = out.flush();
+    }
+    glib::ExitCode::SUCCESS
+}
+
 fn main() -> glib::ExitCode {
     // `--render-midi IN OUT.wav`: a MIDI file played into a WAV for Quick
     // Look, in a process of its own (midirender.rs says why)
     let args: Vec<String> = std::env::args().collect();
     if args.len() == 4 && args[1] == "--render-midi" {
         return midirender::run(&args[2], &args[3]);
+    }
+    // `--thumbnail PATH…`: the picture Flamingo Files shows for each, a
+    // line each (its PNG's path, or an empty line for none), for Flamingo's
+    // desktop icons; no window
+    if args.len() > 2 && args[1] == "--thumbnail" {
+        return thumbnail_cli(&args[2..]);
     }
     // (before GTK starts and before any thread)
     hwaccel::nvidia_renderer();

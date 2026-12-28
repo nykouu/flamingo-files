@@ -73,48 +73,7 @@ fn start() -> Service {
                         }
                     };
                     let (key, mime) = job;
-                    // 3D models: drawn by the model viewer first, as a
-                    // system thumbnailer that claims one (a .3ds as an
-                    // image) may only give back a generic picture; one
-                    // already made here is kept
-                    let own = if tuck_core::model3d::is_model(&key.0, &mime) {
-                        let ours = |p: &PathBuf| {
-                            tuck_core::thumbs::png_text(p)
-                                .and_then(|t| t.get(tuck_core::i18n::t("Software")).map(|s| s.starts_with("Flamingo Files")))
-                                .unwrap_or(false)
-                        };
-                        thumbs.lookup(&key.0, key.2).filter(ours).or_else(|| {
-                            tuck_core::model3d::thumbnail(&key.0, key.2.pixels())
-                                .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok())
-                        })
-                    } else {
-                        None
-                    };
-                    let out = match own.map_or_else(|| thumbs.get(&key.0, &mime, key.2), Outcome::Ready) {
-                        Outcome::Ready(p) => Some(p),
-                        // The system PDF thumbnailer is missing or broken:
-                        // draw page 1 ourselves with Poppler.
-                        _ if mime == "application/pdf" => crate::pdf::first_page_rgba(&key.0, key.2.pixels())
-                            .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok()),
-                        // Photoshop: the merged picture it saves after its layers
-                        _ if is_psd(&mime) => tuck_core::psd::thumbnail(&key.0, key.2.pixels())
-                            .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok()),
-                        // VectorCraft: the picture of the artwork it saves first
-                        _ if tuck_core::vectorcraft::is_vectorcraft(&key.0, &mime) => tuck_core::vectorcraft::thumbnail(&key.0, key.2.pixels())
-                            .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok()),
-                        // Illustrator: a .ai saved PDF-compatible (Illustrator's
-                        // default since CS) is a PDF, drawn by Poppler; an older,
-                        // PostScript one keeps its icon
-                        _ if is_ai(&mime) => crate::pdf::first_page_rgba(&key.0, key.2.pixels())
-                            .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok()),
-                        // AppImages: their own icon (.DirIcon), read out
-                        _ if is_appimage(&mime) => appimage_icon(&key.0, key.2.pixels())
-                            .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok()),
-                        // games: the icon their menus show (a DS's, a PSP's…)
-                        _ if tuck_core::rom::may_have_icon(&key.0) => tuck_core::rom::icon(&key.0, key.2.pixels())
-                            .and_then(|(w, h, px)| thumbs.store_rgba(&key.0, key.2, w, h, px).ok()),
-                        _ => None,
-                    };
+                    let out = make(&thumbs, &key.0, &mime, key.2);
                     let texture = out.and_then(|p: PathBuf| gdk::Texture::from_filename(&p).ok());
                     if tx.send_blocking((key, texture)).is_err() {
                         return;
@@ -168,6 +127,55 @@ fn appimage_icon(path: &std::path::Path, px: u32) -> Option<(u32, u32, Vec<u8>)>
     Some((w as u32, h as u32, rgba))
 }
 
+/// A thumbnail of `path` at `size`: the one kept (Flamingo Files' own or
+/// the system thumbnailers'), else drawn here for what they cannot draw
+/// (PDF, Photoshop, Illustrator, VectorCraft, AppImages, 3D models, games).
+/// Slow: off the UI thread.
+pub fn make(thumbs: &Thumbnails, path: &std::path::Path, mime: &str, size: Size) -> Option<PathBuf> {
+    // 3D models: drawn by the model viewer first, as a
+    // system thumbnailer that claims one (a .3ds as an
+    // image) may only give back a generic picture; one
+    // already made here is kept
+    let own = if tuck_core::model3d::is_model(path, mime) {
+        let ours = |p: &PathBuf| {
+            tuck_core::thumbs::png_text(p)
+                .and_then(|t| t.get(tuck_core::i18n::t("Software")).map(|s| s.starts_with("Flamingo Files")))
+                .unwrap_or(false)
+        };
+        thumbs.lookup(path, size).filter(ours).or_else(|| {
+            tuck_core::model3d::thumbnail(path, size.pixels())
+                .and_then(|(w, h, px)| thumbs.store_rgba(path, size, w, h, px).ok())
+        })
+    } else {
+        None
+    };
+    match own.map_or_else(|| thumbs.get(path, mime, size), Outcome::Ready) {
+        Outcome::Ready(p) => Some(p),
+        // The system PDF thumbnailer is missing or broken:
+        // draw page 1 ourselves with Poppler.
+        _ if mime == "application/pdf" => crate::pdf::first_page_rgba(path, size.pixels())
+            .and_then(|(w, h, px)| thumbs.store_rgba(path, size, w, h, px).ok()),
+        // Photoshop: the merged picture it saves after its layers
+        _ if is_psd(mime) => tuck_core::psd::thumbnail(path, size.pixels())
+            .and_then(|(w, h, px)| thumbs.store_rgba(path, size, w, h, px).ok()),
+        // VectorCraft: the picture of the artwork it saves first
+        _ if tuck_core::vectorcraft::is_vectorcraft(path, mime) => tuck_core::vectorcraft::thumbnail(path, size.pixels())
+            .and_then(|(w, h, px)| thumbs.store_rgba(path, size, w, h, px).ok()),
+        // Illustrator: a .ai saved PDF-compatible (Illustrator's
+        // default since CS) is a PDF, drawn by Poppler; an older,
+        // PostScript one keeps its icon
+        _ if is_ai(mime) => crate::pdf::first_page_rgba(path, size.pixels())
+            .and_then(|(w, h, px)| thumbs.store_rgba(path, size, w, h, px).ok()),
+        // AppImages: their own icon (.DirIcon), read out
+        _ if is_appimage(mime) => appimage_icon(path, size.pixels())
+            .and_then(|(w, h, px)| thumbs.store_rgba(path, size, w, h, px).ok()),
+        // games: the icon their menus show (a DS's, a PSP's…)
+        _ if tuck_core::rom::may_have_icon(path) => tuck_core::rom::icon(path, size.pixels())
+            .and_then(|(w, h, px)| thumbs.store_rgba(path, size, w, h, px).ok()),
+        _ => None,
+    }
+}
+
 fn is_psd(mime: &str) -> bool {
     matches!(mime, "image/vnd.adobe.photoshop" | "image/x-psd" | "image/psd" | "application/x-photoshop" | "application/photoshop")
 }
@@ -199,7 +207,7 @@ pub fn supported(mime: &str) -> bool {
 pub fn request(path: PathBuf, mtime: i64, mime: &str, px: u32, done: impl FnOnce(&gdk::Texture) + 'static) {
     // (by name alone: the worker opens the file, not the main thread)
     let model = tuck_core::model3d::may_be_model(&path, mime) && crate::addons_ui::enabled(tuck_core::addons::MODEL_VIEWER);
-    if !model && !supported(mime) && !tuck_core::rom::may_have_icon_named(&path) {
+    if !model && !supported(mime) && !tuck_core::rom::may_have_icon_named(&path) && !tuck_core::vectorcraft::is_vectorcraft(&path, mime) {
         return;
     }
     let key = (path, mtime, Size::for_pixels(px));

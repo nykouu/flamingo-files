@@ -32,6 +32,21 @@ pub fn get(path: &Path) -> Option<String> {
     }
 }
 
+/// [`image`] at once, the album's cover read now if it was not before
+/// (`--thumbnail`, a process of its own: no background reader to wait for)
+pub fn image_now(path: &Path) -> Option<std::path::PathBuf> {
+    match look(path) {
+        Some(Look::Image(p)) if p.is_file() => Some(p),
+        Some(Look::Symbol(_)) => None,
+        _ => ico(path).or_else(|| {
+            if !local(path) {
+                return None;
+            }
+            tuck_core::foldericons::album_icon_known(path).unwrap_or_else(|| tuck_core::foldericons::album_icon_make(path))
+        }),
+    }
+}
+
 /// The picture shown in place of a folder's icon, if it has one (and it
 /// is still there): the one chosen in Properties, or else a picture named
 /// folder or cover inside it (folder.ico, cover.jpg…), or else the art of the
