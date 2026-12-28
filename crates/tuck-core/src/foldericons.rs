@@ -96,23 +96,42 @@ pub fn set_image(folder: &Path, picture: &Path) -> std::io::Result<PathBuf> {
 /// (folder.ico first, Windows' own)
 const PICTURE_EXTS: &[&str] = &["ico", "jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff", "jpe"];
 
-/// A picture named folder inside `folder` (any of the usual spellings:
-/// folder, Folder, FOLDER, its extension in small or capital letters), if
-/// there is one, and when it last changed
+/// A picture named folder inside `folder`, or else one named cover (an
+/// album's art beside its songs), in any of the usual spellings (folder,
+/// Folder, FOLDER; the extension in small or capital letters), if there is
+/// one, and when it last changed
 pub fn folder_picture(folder: &Path) -> Option<(PathBuf, std::time::SystemTime)> {
-    for ext in PICTURE_EXTS {
-        for stem in ["folder", "Folder", "FOLDER"] {
-            for e in [ext.to_string(), ext.to_ascii_uppercase()] {
-                let p = folder.join(format!("{stem}.{e}"));
-                if let Ok(m) = std::fs::metadata(&p)
-                    && m.is_file()
-                {
-                    return Some((p.clone(), m.modified().ok()?));
+    for stems in [["folder", "Folder", "FOLDER"], ["cover", "Cover", "COVER"]] {
+        for ext in PICTURE_EXTS {
+            for stem in stems {
+                for e in [ext.to_string(), ext.to_ascii_uppercase()] {
+                    let p = folder.join(format!("{stem}.{e}"));
+                    if let Ok(m) = std::fs::metadata(&p)
+                        && m.is_file()
+                    {
+                        return Some((p.clone(), m.modified().ok()?));
+                    }
                 }
             }
         }
     }
     None
+}
+
+#[cfg(test)]
+mod picture_tests {
+    use super::folder_picture;
+
+    #[test]
+    fn folder_before_cover() {
+        let d = std::env::temp_dir().join(format!("tuck-fp-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("Cover.jpg"), b"x").unwrap();
+        assert_eq!(folder_picture(&d).unwrap().0, d.join("Cover.jpg"));
+        std::fs::write(d.join("folder.png"), b"x").unwrap();
+        assert_eq!(folder_picture(&d).unwrap().0, d.join("folder.png"));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 }
 
 /// The biggest a folder's picture is kept (the largest folder icons are

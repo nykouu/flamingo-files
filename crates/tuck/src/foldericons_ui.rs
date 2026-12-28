@@ -34,7 +34,7 @@ pub fn get(path: &Path) -> Option<String> {
 
 /// The picture shown in place of a folder's icon, if it has one (and it
 /// is still there): the one chosen in Properties, or else a picture named
-/// folder inside it (folder.ico, folder.jpg…), or else the cover of the
+/// folder or cover inside it (folder.ico, cover.jpg…), or else the art of the
 /// album it holds (a symbol chosen in Properties wins over both)
 pub fn image(path: &Path) -> Option<std::path::PathBuf> {
     match look(path) {
