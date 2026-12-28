@@ -4,8 +4,10 @@
 //! is also what its bookmark shows in the sidebar. Kept by path in Flamingo
 //! Files' folder-icons.json; a chosen picture is copied into
 //! folder-images/, so moving or deleting the original does not lose it.
-//! A folder.ico inside a folder (as Windows uses) is its picture too,
-//! unless one was chosen.
+//! A picture named folder inside a folder (folder.ico as Windows uses,
+//! folder.jpg as music players do, any image format) is its picture too,
+//! unless a symbol or a picture was chosen; else an album's folder shows
+//! its cover (the music's own embedded art, album.rs).
 
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
@@ -90,33 +92,90 @@ pub fn set_image(folder: &Path, picture: &Path) -> std::io::Result<PathBuf> {
     Ok(copy)
 }
 
-/// A Windows-style `folder.ico` inside `folder` (any letter case of the
-/// two usual spellings), if there is one, and when it last changed
-pub fn folder_ico(folder: &Path) -> Option<(PathBuf, std::time::SystemTime)> {
-    ["folder.ico", "Folder.ico", "FOLDER.ICO"].iter().find_map(|n| {
-        let p = folder.join(n);
-        let m = std::fs::metadata(&p).ok().filter(|m| m.is_file())?;
-        Some((p, m.modified().ok()?))
-    })
+/// What a folder's own picture can be: the formats Flamingo Files reads
+/// (folder.ico first, Windows' own)
+const PICTURE_EXTS: &[&str] = &["ico", "jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff", "jpe"];
+
+/// A picture named folder inside `folder` (any of the usual spellings:
+/// folder, Folder, FOLDER, its extension in small or capital letters), if
+/// there is one, and when it last changed
+pub fn folder_picture(folder: &Path) -> Option<(PathBuf, std::time::SystemTime)> {
+    for ext in PICTURE_EXTS {
+        for stem in ["folder", "Folder", "FOLDER"] {
+            for e in [ext.to_string(), ext.to_ascii_uppercase()] {
+                let p = folder.join(format!("{stem}.{e}"));
+                if let Ok(m) = std::fs::metadata(&p)
+                    && m.is_file()
+                {
+                    return Some((p.clone(), m.modified().ok()?));
+                }
+            }
+        }
+    }
+    None
 }
 
-/// `folder.ico` as a PNG (its largest picture) in Flamingo Files' cache,
-/// made once for each version of the file
-pub fn ico_png(ico: &Path, changed: std::time::SystemTime) -> Option<PathBuf> {
+/// The biggest a folder's picture is kept (the largest folder icons are
+/// drawn at 256 px, twice that on a doubled screen)
+const PICTURE_MAX: u32 = 512;
+
+fn cached_png(dir: &str, img: image::DynamicImage, out: &Path) -> Option<PathBuf> {
+    let img = if img.width() > PICTURE_MAX || img.height() > PICTURE_MAX { img.thumbnail(PICTURE_MAX, PICTURE_MAX) } else { img };
+    std::fs::create_dir_all(crate::paths::cache_dir().join(dir)).ok()?;
+    let tmp = out.with_extension(format!("png.tmp{}", std::process::id()));
+    img.save_with_format(&tmp, image::ImageFormat::Png).ok()?;
+    std::fs::rename(&tmp, out).ok()?;
+    Some(out.to_path_buf())
+}
+
+/// A folder's picture as a PNG (an .ico's largest picture; a big photo made
+/// smaller) in Flamingo Files' cache, made once for each version of the file
+pub fn picture_png(picture: &Path, changed: std::time::SystemTime) -> Option<PathBuf> {
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    ico.hash(&mut h);
+    picture.hash(&mut h);
     changed.hash(&mut h);
-    let dir = crate::paths::cache_dir().join("folder-ico");
-    let out = dir.join(format!("{:016x}.png", h.finish()));
+    let out = crate::paths::cache_dir().join("folder-pictures").join(format!("{:016x}.png", h.finish()));
     if out.is_file() {
         return Some(out);
     }
-    let img = image::ImageReader::open(ico).ok()?.with_guessed_format().ok()?.decode().ok()?;
-    std::fs::create_dir_all(&dir).ok()?;
-    let tmp = out.with_extension("png.tmp");
-    img.save_with_format(&tmp, image::ImageFormat::Png).ok()?;
-    std::fs::rename(&tmp, &out).ok()?;
-    Some(out)
+    let img = image::ImageReader::open(picture).ok()?.with_guessed_format().ok()?.decode().ok()?;
+    cached_png("folder-pictures", img, &out)
+}
+
+fn album_key(folder: &Path) -> Option<PathBuf> {
+    let changed = std::fs::metadata(folder).ok()?.modified().ok()?;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    folder.hash(&mut h);
+    changed.hash(&mut h);
+    Some(crate::paths::cache_dir().join("album-icons").join(format!("{:016x}", h.finish())))
+}
+
+/// What is known already of an album folder's cover icon, without reading
+/// the music: Some(Some(png)) its cover, Some(None) not an album (or one
+/// without a cover), None not looked at yet (since the folder last changed)
+pub fn album_icon_known(folder: &Path) -> Option<Option<PathBuf>> {
+    let key = album_key(folder)?;
+    let png = key.with_extension("png");
+    if png.is_file() {
+        return Some(Some(png));
+    }
+    key.with_extension("none").is_file().then_some(None)
+}
+
+/// Reads the folder's music: its album's cover as a PNG in the cache, or
+/// None (remembered as such) when it is no album or has no cover
+pub fn album_icon_make(folder: &Path) -> Option<PathBuf> {
+    let key = album_key(folder)?;
+    let png = key.with_extension("png");
+    let made = crate::album::read(folder)
+        .and_then(|a| a.cover)
+        .and_then(|c| image::load_from_memory(&c).ok())
+        .and_then(|img| cached_png("album-icons", img, &png));
+    if made.is_none() {
+        let _ = std::fs::create_dir_all(crate::paths::cache_dir().join("album-icons"));
+        let _ = std::fs::write(key.with_extension("none"), b"");
+    }
+    made
 }
 
 /// Tabler's whole outline set, the symbols a folder can carry: packed in

@@ -33,13 +33,14 @@ pub fn get(path: &Path) -> Option<String> {
 }
 
 /// The picture shown in place of a folder's icon, if it has one (and it
-/// is still there): the one chosen in Properties, or else a folder.ico
-/// inside it (a symbol chosen in Properties wins over a folder.ico)
+/// is still there): the one chosen in Properties, or else a picture named
+/// folder inside it (folder.ico, folder.jpg…), or else the cover of the
+/// album it holds (a symbol chosen in Properties wins over both)
 pub fn image(path: &Path) -> Option<std::path::PathBuf> {
     match look(path) {
         Some(Look::Image(p)) if p.is_file() => Some(p),
         Some(Look::Symbol(_)) => None,
-        _ => ico(path),
+        _ => ico(path).or_else(|| album(path)),
     }
 }
 
@@ -58,27 +59,106 @@ fn local(path: &Path) -> bool {
     LOCAL.with(|c| *c.borrow_mut().entry(dir).or_insert_with(|| tuck_core::dirsize::place(path) == tuck_core::dirsize::Place::Local))
 }
 
-/// A folder.ico inside the folder, as a PNG (made once for each version)
+thread_local! {
+    /// What each folder showed, by when it last changed: its picture named
+    /// folder (found with a few looks, so not again for every redraw)
+    static PICTURES: RefCell<std::collections::HashMap<std::path::PathBuf, (Option<std::time::SystemTime>, Option<(std::path::PathBuf, std::time::SystemTime)>)>> =
+        RefCell::new(std::collections::HashMap::new());
+}
+
+fn changed_at(path: &Path) -> Option<std::time::SystemTime> {
+    std::fs::metadata(path).ok()?.modified().ok()
+}
+
+/// A picture named folder inside the folder, as a PNG (made once for each
+/// version)
 fn ico(path: &Path) -> Option<std::path::PathBuf> {
     // (not on network shares: a look for it in every folder shown would
     // cost a round trip each)
     if !local(path) {
         return None;
     }
-    let (file, changed) = tuck_core::foldericons::folder_ico(path)?;
+    let at = changed_at(path);
+    let found = PICTURES.with(|c| c.borrow().get(path).filter(|(t, _)| *t == at).map(|(_, f)| f.clone()));
+    let found = found.unwrap_or_else(|| {
+        let f = tuck_core::foldericons::folder_picture(path);
+        PICTURES.with(|c| c.borrow_mut().insert(path.to_path_buf(), (at, f.clone())));
+        f
+    });
+    let (file, changed) = found?;
     let key = (file.clone(), changed);
     if let Some(v) = ICOS.with(|c| c.borrow().get(&key).cloned()) {
         return v;
     }
-    let png = tuck_core::foldericons::ico_png(&file, changed);
+    let png = tuck_core::foldericons::picture_png(&file, changed);
     ICOS.with(|c| c.borrow_mut().insert(key, png.clone()));
     png
+}
+
+thread_local! {
+    /// Album folders' covers, by when the folder last changed: known, or
+    /// being read (None)
+    static ALBUMS: RefCell<std::collections::HashMap<std::path::PathBuf, (Option<std::time::SystemTime>, Option<Option<std::path::PathBuf>>)>> =
+        RefCell::new(std::collections::HashMap::new());
+    static ALBUM_QUEUE: RefCell<Option<std::sync::mpsc::Sender<std::path::PathBuf>>> = const { RefCell::new(None) };
+    static ALBUM_REFRESH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The cover of the album a folder holds, when it holds one: known at once
+/// when it was read before, else read in the background (the icons are
+/// drawn again once it is)
+fn album(path: &Path) -> Option<std::path::PathBuf> {
+    if !local(path) {
+        return None;
+    }
+    let at = changed_at(path);
+    if let Some(v) = ALBUMS.with(|c| c.borrow().get(path).filter(|(t, _)| *t == at).map(|(_, v)| v.clone())) {
+        return v.flatten();
+    }
+    if let Some(known) = tuck_core::foldericons::album_icon_known(path) {
+        ALBUMS.with(|c| c.borrow_mut().insert(path.to_path_buf(), (at, Some(known.clone()))));
+        return known;
+    }
+    ALBUMS.with(|c| c.borrow_mut().insert(path.to_path_buf(), (at, None)));
+    ALBUM_QUEUE.with(|q| {
+        let mut q = q.borrow_mut();
+        let tx = q.get_or_insert_with(|| {
+            // (one reader, one folder after another: a folder of a few
+            // hundred albums is read once, then remembered)
+            let (tx, rx) = std::sync::mpsc::channel::<std::path::PathBuf>();
+            std::thread::Builder::new()
+                .name("album-icons".into())
+                .spawn(move || {
+                    for dir in rx {
+                        let png = tuck_core::foldericons::album_icon_make(&dir);
+                        glib::MainContext::default().invoke(move || album_read(dir, png));
+                    }
+                })
+                .ok();
+            tx
+        });
+        let _ = tx.send(path.to_path_buf());
+    });
+    None
+}
+
+fn album_read(dir: std::path::PathBuf, png: Option<std::path::PathBuf>) {
+    let at = changed_at(&dir);
+    let found = png.is_some();
+    ALBUMS.with(|c| c.borrow_mut().insert(dir, (at, Some(png))));
+    // (the icons drawn again once for a batch of albums read)
+    if found && !ALBUM_REFRESH.replace(true) {
+        glib::timeout_add_local_once(std::time::Duration::from_millis(500), || {
+            ALBUM_REFRESH.set(false);
+            crate::window::Window::refresh_all_icons();
+        });
+    }
 }
 
 /// The icon a bookmark shows for `path`: its symbol, or its picture
 pub fn sidebar_icon(path: &Path) -> Option<gio::Icon> {
     let Some(look) = look(path) else {
-        return ico(path).map(|p| gio::FileIcon::new(&gio::File::for_path(p)).upcast());
+        return ico(path).or_else(|| album(path)).map(|p| gio::FileIcon::new(&gio::File::for_path(p)).upcast());
     };
     match look {
         Look::Symbol(s) => Some(gio::ThemedIcon::new(&s).upcast()),
