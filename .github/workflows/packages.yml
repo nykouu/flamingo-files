@@ -11,9 +11,12 @@
 # by hand from the Actions tab, or push a change to packaging/ or the build, to try a
 # change without releasing. GTK 4.16 and libadwaita 1.6 are the floor, which
 # is why Ubuntu 24.04 gets the AppImage or the Flatpak.
-# The systems' images come from their own registries (Debian's and Ubuntu's
-# official ones from Amazon's mirror), not Docker Hub, which refused GitHub's
-# runners on 2026-12-16 and held up a release.
+# The builds run in the systems' images through packaging/ci/in-image.sh,
+# which pulls each from whichever of several registries answers (the
+# distribution's own, Amazon's and Google's mirrors, Docker Hub): one
+# refusing GitHub's runners (Docker Hub on 2026-12-16, Amazon's mirror on
+# 2026-12-28) no longer fails a release. Only the Flatpak's image is a job
+# `container:` (it needs the runner's privileges set up for it).
 name: Packages
 on:
   workflow_call:
@@ -55,29 +58,27 @@ jobs:
 
   arch:
     runs-on: ubuntu-latest
-    container: ghcr.io/archlinux/archlinux:latest
     steps:
-      - run: pacman -Syu --noconfirm --needed git
       - uses: actions/checkout@v7
-      - name: Install build dependencies
-        run: packaging/arch/build.sh deps
       - name: Build the Arch package
-        run: packaging/arch/build.sh out
+        run: |
+          packaging/ci/in-image.sh archlinux '
+            pacman -Syu --noconfirm --needed git
+            packaging/arch/build.sh deps
+            packaging/arch/build.sh out'
       - uses: actions/upload-artifact@v7
         with: { name: arch, path: out/* }
 
   deb:
     runs-on: ubuntu-latest
-    container: public.ecr.aws/docker/library/debian:trixie
     steps:
-      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates
       - uses: actions/checkout@v7
-      - name: Install build dependencies
-        run: packaging/deb/build.sh deps
       - name: Build the .deb
         run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          packaging/deb/build.sh out
+          packaging/ci/in-image.sh debian:trixie '
+            apt-get update && apt-get install -y --no-install-recommends git ca-certificates
+            packaging/deb/build.sh deps
+            packaging/deb/build.sh out'
       - uses: actions/upload-artifact@v7
         with: { name: deb, path: out/* }
 
@@ -86,17 +87,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: fedora, image: 'registry.fedoraproject.org/fedora:43' }
-          - { name: opensuse, image: 'registry.opensuse.org/opensuse/tumbleweed:latest' }
+          - { name: fedora, system: 'fedora:43' }
+          - { name: opensuse, system: 'opensuse-tumbleweed' }
     runs-on: ubuntu-latest
-    container: ${{ matrix.image }}
     steps:
-      - run: if command -v dnf; then dnf install -y git xz; else zypper --non-interactive install git tar gzip xz; fi
       - uses: actions/checkout@v7
-      - name: Install build dependencies
-        run: packaging/rpm/build.sh deps
       - name: Build the .rpm
-        run: packaging/rpm/build.sh out
+        run: |
+          packaging/ci/in-image.sh '${{ matrix.system }}' '
+            if command -v dnf; then dnf install -y git xz; else zypper --non-interactive install git tar gzip xz; fi
+            packaging/rpm/build.sh deps
+            packaging/rpm/build.sh out'
       - uses: actions/upload-artifact@v7
         with: { name: '${{ matrix.name }}', path: out/* }
 
@@ -149,16 +150,15 @@ jobs:
 
   appimage:
     runs-on: ubuntu-latest
-    container: ghcr.io/archlinux/archlinux:latest
     steps:
-      - name: Install build dependencies
-        run: |
-          pacman -Syu --noconfirm --needed base-devel git cargo cmake wget patchelf strace xorg-server-xvfb \
-            gtk4 libadwaita gtksourceview5 poppler-glib libarchive vte4 librsvg hicolor-icon-theme gstreamer \
-            gvfs  # bundles its GIO module, so drives, Trash and network shares work
       - uses: actions/checkout@v7
       - name: Build the AppImage (glibc bundled, see packaging/appimage/build.sh)
-        run: packaging/appimage/build.sh "$PWD/out"
+        # (gvfs: its GIO module is bundled, so drives, Trash and network shares work)
+        run: |
+          packaging/ci/in-image.sh archlinux '
+            pacman -Syu --noconfirm --needed base-devel git cargo cmake wget patchelf strace xorg-server-xvfb \
+              gtk4 libadwaita gtksourceview5 poppler-glib libarchive vte4 librsvg hicolor-icon-theme gstreamer gvfs
+            packaging/appimage/build.sh "$PWD/out"'
       - uses: actions/upload-artifact@v7
         with: { name: appimage, path: out/*.AppImage }
 
@@ -167,21 +167,22 @@ jobs:
   appimage-old-system:
     needs: appimage
     runs-on: ubuntu-latest
-    container: public.ecr.aws/docker/library/ubuntu:22.04
     steps:
+      - uses: actions/checkout@v7
+        with: { sparse-checkout: packaging/ci }
       - uses: actions/download-artifact@v8
         with: { name: appimage, path: dist }
-      - name: Install a virtual display
-        run: apt-get update && apt-get install -y --no-install-recommends xvfb xauth
       - name: Flamingo Files starts on Ubuntu 22.04
         run: |
-          chmod +x dist/*.AppImage
-          export APPIMAGE_EXTRACT_AND_RUN=1
-          code=0
-          timeout 20 xvfb-run -a dist/*.AppImage > log 2>&1 || code=$?
-          cat log
-          # Still running when the timeout stopped it (124) means it started.
-          [ "$code" = 124 ]
+          packaging/ci/in-image.sh ubuntu:22.04 '
+            apt-get update && apt-get install -y --no-install-recommends xvfb xauth
+            chmod +x dist/*.AppImage
+            export APPIMAGE_EXTRACT_AND_RUN=1
+            code=0
+            timeout 20 xvfb-run -a dist/*.AppImage > log 2>&1 || code=$?
+            cat log
+            # Still running when the timeout stopped it (124) means it started.
+            [ "$code" = 124 ]'
 
   install:
     needs: [arch, deb, rpm]
@@ -189,19 +190,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { artifact: arch, image: 'ghcr.io/archlinux/archlinux:latest' }
-          - { artifact: deb, image: 'public.ecr.aws/docker/library/debian:trixie' }
-          - { artifact: deb, image: 'public.ecr.aws/docker/library/ubuntu:rolling' }
-          - { artifact: fedora, image: 'registry.fedoraproject.org/fedora:43' }
-          - { artifact: fedora, image: 'registry.fedoraproject.org/fedora:latest' }
-          - { artifact: opensuse, image: 'registry.opensuse.org/opensuse/tumbleweed:latest' }
-    name: install (${{ matrix.image }})
+          - { artifact: arch, system: 'archlinux' }
+          - { artifact: deb, system: 'debian:trixie' }
+          - { artifact: deb, system: 'ubuntu:rolling' }
+          - { artifact: fedora, system: 'fedora:43' }
+          - { artifact: fedora, system: 'fedora:latest' }
+          - { artifact: opensuse, system: 'opensuse-tumbleweed' }
+    name: install (${{ matrix.system }})
     runs-on: ubuntu-latest
-    container: ${{ matrix.image }}
     steps:
       - uses: actions/checkout@v7
         with: { sparse-checkout: packaging/ci }
       - uses: actions/download-artifact@v8
         with: { name: '${{ matrix.artifact }}', path: dist }
       - name: Install and run
-        run: sh packaging/ci/install-test.sh dist flamingo-files
+        run: packaging/ci/in-image.sh '${{ matrix.system }}' 'sh packaging/ci/install-test.sh dist flamingo-files'

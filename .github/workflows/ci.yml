@@ -11,24 +11,25 @@ permissions:
 jobs:
   test:
     # Debian 13: the oldest supported base (GTK 4.18, libadwaita 1.7).
+    # (its image from whichever registry answers: packaging/ci/in-image.sh)
     runs-on: ubuntu-latest
-    container: public.ecr.aws/docker/library/debian:trixie
     steps:
-      - name: Install build dependencies
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config \
-            libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev libpoppler-glib-dev libarchive-dev \
-            libvte-2.91-gtk4-dev libgstreamer1.0-dev desktop-file-utils appstream
       - uses: actions/checkout@v7
-      - name: Install Rust
-        run: curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --component clippy
-      - name: Clippy
-        run: . "$HOME/.cargo/env" && cargo clippy --locked --workspace --all-targets -- -D warnings
-      - name: Tests
-        run: . "$HOME/.cargo/env" && cargo test --locked --workspace
-      - name: Validate desktop entry and AppStream data
+      - name: Clippy, tests, and the desktop entry and AppStream data
         run: |
-          desktop-file-validate data/desktop/io.github.nykouu.FlamingoFiles.desktop
-          appstreamcli validate --no-net data/desktop/io.github.nykouu.FlamingoFiles.metainfo.xml
-          packaging/check-version.sh "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)"
+          packaging/ci/in-image.sh debian:trixie '
+            apt-get update
+            apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config \
+              libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev libpoppler-glib-dev libarchive-dev \
+              libvte-2.91-gtk4-dev libgstreamer1.0-dev desktop-file-utils appstream
+            curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --component clippy
+            . "$HOME/.cargo/env"
+            echo "::group::Clippy"
+            cargo clippy --locked --workspace --all-targets -- -D warnings
+            echo "::endgroup::"
+            echo "::group::Tests"
+            cargo test --locked --workspace
+            echo "::endgroup::"
+            desktop-file-validate data/desktop/io.github.nykouu.FlamingoFiles.desktop
+            appstreamcli validate --no-net data/desktop/io.github.nykouu.FlamingoFiles.metainfo.xml
+            packaging/check-version.sh "$(sed -n "s/^version = \"\(.*\)\"/\1/p" Cargo.toml | head -n1)"'
