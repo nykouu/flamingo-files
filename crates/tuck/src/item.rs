@@ -286,6 +286,7 @@ impl FileItem {
             .is_launcher()
             .then(|| self.path().and_then(|p| desktop_icon(&p)))
             .flatten()
+            .or_else(|| crate::theme_ui::sniffed_icon(&name, &imp.content_type.borrow()))
             .unwrap_or_else(|| crate::theme_ui::file_icon(&name, self.is_dir(), path.as_deref()));
         *imp.icon.borrow_mut() = Some(icon.clone());
         imp.icon_gen.set(generation);

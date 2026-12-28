@@ -251,9 +251,9 @@ impl Blend {
             if &b.code[..2] != b"OB" || self.struct_name(b.sdna) != Some("Object") {
                 continue;
             }
-            let Some(data) = self.ptr_at(i, 0, t("Object"), "data") else { continue };
+            let Some(data) = self.ptr_at(i, 0, "Object", "data") else { continue };
             let Some(mi) = self.resolve(data, i) else { continue };
-            if self.struct_name(self.blocks[mi].sdna) != Some(t("Mesh")) {
+            if self.struct_name(self.blocks[mi].sdna) != Some("Mesh") {
                 continue;
             }
             let Some(world) = self.world_matrix(i, 0) else { continue };
@@ -313,12 +313,12 @@ impl Blend {
 
     /// The mesh's active UV map, per corner (rows down, as pictures).
     fn corner_uvs(&self, mi: usize, g: &Geometry) -> Option<Vec<[f32; 2]>> {
-        let corners = self.first_int(mi, t("Mesh"), &["corners_num", "totloop"]).unwrap_or(0).max(0) as usize;
+        let corners = self.first_int(mi, "Mesh", &["corners_num", "totloop"]).unwrap_or(0).max(0) as usize;
         let max = g.tri_corners.iter().flatten().copied().max().map_or(0, |m| m as usize + 1);
         if corners == 0 || max == 0 {
             return None;
         }
-        let active = ["active_uv_map_attribute", "default_uv_map_attribute"].iter().find_map(|f| self.string_at(mi, 0, t("Mesh"), f)).filter(|n| !n.is_empty());
+        let active = ["active_uv_map_attribute", "default_uv_map_attribute"].iter().find_map(|f| self.string_at(mi, 0, "Mesh", f)).filter(|n| !n.is_empty());
         let names: Vec<String> = active.into_iter().chain(["UVMap".to_string()]).collect();
         let raw = names.iter().find_map(|n| self.attribute(mi, n, &["corner_data", "ldata"], corners * 8))?;
         Some(raw.as_chunks::<8>().0.iter().map(|c| {
@@ -330,12 +330,12 @@ impl Blend {
 
     /// Per material slot, the Material block (None: an empty slot).
     fn material_slots(&self, mi: usize) -> Vec<Option<usize>> {
-        let n = self.int_at(mi, 0, t("Mesh"), "totcol").unwrap_or(0).max(0) as usize;
-        let Some((bi, bytes)) = self.ptr_at(mi, 0, t("Mesh"), "mat").and_then(|p| self.block_of(p, mi)) else { return Vec::new() };
+        let n = self.int_at(mi, 0, "Mesh", "totcol").unwrap_or(0).max(0) as usize;
+        let Some((bi, bytes)) = self.ptr_at(mi, 0, "Mesh", "mat").and_then(|p| self.block_of(p, mi)) else { return Vec::new() };
         (0..n)
             .map(|k| {
                 let p = if self.ptr == 8 { le_u64(bytes, k * 8) } else { le_u32(bytes, k * 4).map(u64::from) };
-                p.filter(|p| *p != 0).and_then(|p| self.resolve(p, bi)).filter(|&b| self.struct_name(self.blocks[b].sdna) == Some(t("Material")))
+                p.filter(|p| *p != 0).and_then(|p| self.resolve(p, bi)).filter(|&b| self.struct_name(self.blocks[b].sdna) == Some("Material"))
             })
             .collect()
     }
@@ -347,11 +347,11 @@ impl Blend {
         let rgb = |c: &[f32]| [to_srgb(c[0]), to_srgb(c[1]), to_srgb(c[2])];
         let viewport = ["r", "g", "b"].iter().map(|f| self.floats_at(ma, 0, "Material", f).and_then(|v| v.first().copied())).collect::<Option<Vec<f32>>>();
         let mut m = Material { color: viewport.as_deref().map_or(crate::model3d::CLAY, rgb), texture: None };
-        let Some(nt) = self.ptr_at(ma, 0, t("Material"), "nodetree").and_then(|p| self.resolve(p, ma)) else { return m };
+        let Some(nt) = self.ptr_at(ma, 0, "Material", "nodetree").and_then(|p| self.resolve(p, ma)) else { return m };
         // the Principled BSDF and its Base Color socket
         let nodes = self.list(nt, "bNodeTree", "nodes.first", "bNode");
         let Some(bsdf) = nodes.iter().copied().find(|&n| self.string_at(n, 0, "bNode", "idname").as_deref() == Some("ShaderNodeBsdfPrincipled")) else { return m };
-        let base = self.list(bsdf, "bNode", "inputs.first", "bNodeSocket").into_iter().find(|&s| self.string_at(s, 0, "bNodeSocket", "identifier").as_deref() == Some(t("Base Color")));
+        let base = self.list(bsdf, "bNode", "inputs.first", "bNodeSocket").into_iter().find(|&s| self.string_at(s, 0, "bNodeSocket", "identifier").as_deref() == Some("Base Color"));
         if let Some(v) = base.and_then(|s| self.ptr_at(s, 0, "bNodeSocket", "default_value")).and_then(|p| self.resolve(p, nt)).and_then(|b| self.floats_at(b, 0, "bNodeSocketValueRGBA", "value")).filter(|v| v.len() >= 3) {
             m.color = rgb(&v);
         }
@@ -379,8 +379,8 @@ impl Blend {
     /// An Image's picture: packed in the file, else the file it names
     /// ("//" is the .blend's folder).
     fn image(&self, im: usize) -> Option<Texture> {
-        let packed = self.ptr_at(im, 0, t("Image"), "packedfile").or_else(|| {
-            let ipf = self.ptr_at(im, 0, t("Image"), "packedfiles.first").and_then(|p| self.resolve(p, im))?;
+        let packed = self.ptr_at(im, 0, "Image", "packedfile").or_else(|| {
+            let ipf = self.ptr_at(im, 0, "Image", "packedfiles.first").and_then(|p| self.resolve(p, im))?;
             self.ptr_at(ipf, 0, "ImagePackedFile", "packedfile")
         });
         if let Some(pf) = packed.and_then(|p| self.resolve(p, im)) {
@@ -392,7 +392,7 @@ impl Blend {
                 }
             }
         }
-        let name = ["filepath", "name"].iter().find_map(|f| self.string_at(im, 0, t("Image"), f)).filter(|n| !n.is_empty())?;
+        let name = ["filepath", "name"].iter().find_map(|f| self.string_at(im, 0, "Image", f)).filter(|n| !n.is_empty())?;
         let path = match name.strip_prefix("//") {
             Some(rel) => self.dir.as_ref()?.join(rel.replace('\\', "/")),
             None => std::path::PathBuf::from(&name),
@@ -520,13 +520,13 @@ impl Blend {
 
     /// A mesh's vertex positions and triangles (faces as fans).
     fn mesh_data(&self, mi: usize) -> Result<Geometry, String> {
-        let verts = self.first_int(mi, t("Mesh"), &["verts_num", "totvert"]).unwrap_or(0).max(0) as usize;
-        let faces = self.first_int(mi, t("Mesh"), &["faces_num", "totpoly"]).unwrap_or(0).max(0) as usize;
-        let corners = self.first_int(mi, t("Mesh"), &["corners_num", "totloop"]).unwrap_or(0).max(0) as usize;
+        let verts = self.first_int(mi, "Mesh", &["verts_num", "totvert"]).unwrap_or(0).max(0) as usize;
+        let faces = self.first_int(mi, "Mesh", &["faces_num", "totpoly"]).unwrap_or(0).max(0) as usize;
+        let corners = self.first_int(mi, "Mesh", &["corners_num", "totloop"]).unwrap_or(0).max(0) as usize;
         let positions: Vec<[f32; 3]> = {
             let raw = self
                 .attribute(mi, "position", &["vert_data", "vdata"], verts * 12)
-                .or_else(|| self.ptr_at(mi, 0, t("Mesh"), "mvert").and_then(|p| self.struct_array_floats(p, mi, "MVert", "co", verts)))
+                .or_else(|| self.ptr_at(mi, 0, "Mesh", "mvert").and_then(|p| self.struct_array_floats(p, mi, "MVert", "co", verts)))
                 .ok_or(t("A mesh without vertex positions."))?;
             raw.as_chunks::<12>()
                 .0
@@ -551,15 +551,15 @@ impl Blend {
         let slots: Vec<u32> = self
             .attribute(mi, "material_index", &["face_data", "pdata"], faces * 4)
             .map(|b| b.as_chunks::<4>().0.iter().map(|c| i32::from_le_bytes(*c).max(0) as u32).collect())
-            .or_else(|| self.ptr_at(mi, 0, t("Mesh"), "mpoly").and_then(|p| self.struct_array_ints(p, mi, "MPoly", "mat_nr", faces)).map(|v| v.into_iter().map(|x| x.max(0) as u32).collect()))
+            .or_else(|| self.ptr_at(mi, 0, "Mesh", "mpoly").and_then(|p| self.struct_array_ints(p, mi, "MPoly", "mat_nr", faces)).map(|v| v.into_iter().map(|x| x.max(0) as u32).collect()))
             .unwrap_or_default();
         let slot = |f: usize| slots.get(f).copied().unwrap_or(0);
         // corner → vertex
         let corner_verts: Option<Vec<u32>> = self
             .attribute(mi, ".corner_vert", &["corner_data", "ldata"], corners * 4)
             .map(|b| b.as_chunks::<4>().0.iter().take(corners).map(|c| u32::from_le_bytes(*c)).collect())
-            .or_else(|| self.ptr_at(mi, 0, t("Mesh"), "mloop").and_then(|p| self.struct_array_ints(p, mi, "MLoop", "v", corners)).map(|v| v.into_iter().map(|x| x as u32).collect()));
-        if let (Some(cv), Some(offs)) = (&corner_verts, ["face_offset_indices", "poly_offset_indices"].iter().find_map(|f| self.ptr_at(mi, 0, t("Mesh"), f)).and_then(|p| self.block_of(p, mi))) {
+            .or_else(|| self.ptr_at(mi, 0, "Mesh", "mloop").and_then(|p| self.struct_array_ints(p, mi, "MLoop", "v", corners)).map(|v| v.into_iter().map(|x| x as u32).collect()));
+        if let (Some(cv), Some(offs)) = (&corner_verts, ["face_offset_indices", "poly_offset_indices"].iter().find_map(|f| self.ptr_at(mi, 0, "Mesh", f)).and_then(|p| self.block_of(p, mi))) {
             // 3.6 and later: face i is corners offsets[i]..offsets[i+1]
             let offs: Vec<usize> = offs.1.as_chunks::<4>().0.iter().take(faces + 1).map(|c| i32::from_le_bytes(*c).max(0) as usize).collect();
             for (f, w) in offs.windows(2).enumerate() {
@@ -567,7 +567,7 @@ impl Blend {
                     fan(poly, w[0] as u32, slot(f));
                 }
             }
-        } else if let (Some(cv), Some(p)) = (&corner_verts, self.ptr_at(mi, 0, t("Mesh"), "mpoly")) {
+        } else if let (Some(cv), Some(p)) = (&corner_verts, self.ptr_at(mi, 0, "Mesh", "mpoly")) {
             // 2.63 to 3.5: MPoly's loopstart and totloop
             let starts = self.struct_array_ints(p, mi, "MPoly", "loopstart", faces).unwrap_or_default();
             let lens = self.struct_array_ints(p, mi, "MPoly", "totloop", faces).unwrap_or_default();
@@ -576,9 +576,9 @@ impl Blend {
                     fan(poly, (*s).max(0) as u32, slot(f));
                 }
             }
-        } else if let Some(p) = self.ptr_at(mi, 0, t("Mesh"), "mface") {
+        } else if let Some(p) = self.ptr_at(mi, 0, "Mesh", "mface") {
             // older: MFace's v1..v4 (v4 0 for a triangle); no corners
-            let tot = self.first_int(mi, t("Mesh"), &["totface", "totface_legacy"]).unwrap_or(0).max(0) as usize;
+            let tot = self.first_int(mi, "Mesh", &["totface", "totface_legacy"]).unwrap_or(0).max(0) as usize;
             let vs: Vec<Vec<i64>> = ["v1", "v2", "v3", "v4"].iter().map(|f| self.struct_array_ints(p, mi, "MFace", f, tot).unwrap_or_default()).collect();
             for i in 0..vs[0].len().min(vs[1].len()).min(vs[2].len()) {
                 let mut poly = vec![vs[0][i] as u32, vs[1][i] as u32, vs[2][i] as u32];
@@ -600,16 +600,16 @@ impl Blend {
         // AttributeStorage (DNA_attribute_types.h): Attribute { name,
         // data_type, domain, storage_type (0 array, 1 single), data }
         if let (Some(arr), Some(num)) = (
-            self.ptr_at(mi, 0, t("Mesh"), "attribute_storage.dna_attributes"),
-            self.int_at(mi, 0, t("Mesh"), "attribute_storage.dna_attributes_num"),
+            self.ptr_at(mi, 0, "Mesh", "attribute_storage.dna_attributes"),
+            self.int_at(mi, 0, "Mesh", "attribute_storage.dna_attributes_num"),
         ) && let Some((ai, _)) = self.block_of(arr, mi)
         {
             for k in 0..num.max(0) as usize {
-                if self.string_at(ai, k, t("Attribute"), "name").as_deref() != Some(name) {
+                if self.string_at(ai, k, "Attribute", "name").as_deref() != Some(name) {
                     continue;
                 }
-                let storage = self.int_at(ai, k, t("Attribute"), "storage_type").unwrap_or(0);
-                let holder = self.ptr_at(ai, k, t("Attribute"), "data")?;
+                let storage = self.int_at(ai, k, "Attribute", "storage_type").unwrap_or(0);
+                let holder = self.ptr_at(ai, k, "Attribute", "data")?;
                 let (hi, _) = self.block_of(holder, mi)?;
                 let st = if storage == 1 { "AttributeSingle" } else { "AttributeArray" };
                 let (_, values) = self.block_of(self.ptr_at(hi, 0, st, "data")?, mi)?;
@@ -628,7 +628,7 @@ impl Blend {
         // CustomDataLayer { type, …, char name[], void *data }
         for cd in custom_data {
             let (Some(layers), Some(tot)) =
-                (self.ptr_at(mi, 0, t("Mesh"), &format!("{cd}.layers")), self.int_at(mi, 0, t("Mesh"), &format!("{cd}.totlayer")))
+                (self.ptr_at(mi, 0, "Mesh", &format!("{cd}.layers")), self.int_at(mi, 0, "Mesh", &format!("{cd}.totlayer")))
             else {
                 continue;
             };
@@ -668,21 +668,21 @@ impl Blend {
     /// inverse, times its own location, rotation and scale.
     fn world_matrix(&self, oi: usize, depth: u32) -> Option<M4> {
         let f3 = |name: &str, alt: &str, def: [f32; 3]| -> [f32; 3] {
-            self.floats_at(oi, 0, t("Object"), name).or_else(|| self.floats_at(oi, 0, t("Object"), alt)).and_then(|v| v.try_into().ok()).unwrap_or(def)
+            self.floats_at(oi, 0, "Object", name).or_else(|| self.floats_at(oi, 0, "Object", alt)).and_then(|v| v.try_into().ok()).unwrap_or(def)
         };
         let loc = f3("loc", "loc", [0.0; 3]);
         let dloc = f3("dloc", "dloc", [0.0; 3]);
         let scale = f3("scale", "size", [1.0; 3]);
         let dscale = f3("dscale", "dsize", [1.0; 3]);
-        let mode = self.int_at(oi, 0, t("Object"), "rotmode").unwrap_or(1);
+        let mode = self.int_at(oi, 0, "Object", "rotmode").unwrap_or(1);
         let rot = match mode {
             0 => {
-                let q = self.floats_at(oi, 0, t("Object"), "quat").unwrap_or(vec![1.0, 0.0, 0.0, 0.0]);
+                let q = self.floats_at(oi, 0, "Object", "quat").unwrap_or(vec![1.0, 0.0, 0.0, 0.0]);
                 quat_matrix([q[0], q[1], q[2], q[3]])
             }
             -1 => {
                 let axis = f3("rotAxis", "rotAxis", [0.0, 1.0, 0.0]);
-                let angle = self.floats_at(oi, 0, t("Object"), "rotAngle").and_then(|v| v.first().copied()).unwrap_or(0.0);
+                let angle = self.floats_at(oi, 0, "Object", "rotAngle").and_then(|v| v.first().copied()).unwrap_or(0.0);
                 axis_angle_matrix(axis, angle)
             }
             m => euler_matrix(f3("rot", "rot", [0.0; 3]), m),
@@ -696,11 +696,11 @@ impl Blend {
         }
         // (columns are the matrix's axes: local[c] is column c)
         local[3] = [loc[0] + dloc[0], loc[1] + dloc[1], loc[2] + dloc[2], 1.0];
-        let parent = self.ptr_at(oi, 0, t("Object"), "parent").and_then(|p| self.resolve(p, oi));
+        let parent = self.ptr_at(oi, 0, "Object", "parent").and_then(|p| self.resolve(p, oi));
         match parent {
-            Some(pi) if depth < 64 && self.struct_name(self.blocks[pi].sdna) == Some(t("Object")) => {
+            Some(pi) if depth < 64 && self.struct_name(self.blocks[pi].sdna) == Some("Object") => {
                 let pw = self.world_matrix(pi, depth + 1)?;
-                let inv = self.floats_at(oi, 0, t("Object"), "parentinv").filter(|v| v.len() == 16).map(|v| {
+                let inv = self.floats_at(oi, 0, "Object", "parentinv").filter(|v| v.len() == 16).map(|v| {
                     let mut m = [[0.0; 4]; 4];
                     for (c, col) in m.iter_mut().enumerate() {
                         col.copy_from_slice(&v[c * 4..c * 4 + 4]);

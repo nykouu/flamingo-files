@@ -79,7 +79,9 @@ pub fn cache_path(root: &Path, uri: &str, size: Size) -> PathBuf {
 }
 
 fn fail_path(root: &Path, uri: &str) -> PathBuf {
-    root.join("fail").join(concat!("flamingo-files-", env!("CARGO_PKG_VERSION"))).join(format!("{}.png", hash(uri)))
+    // (".1": the failures before font thumbnails were mended, 2026-12-27,
+    // forgotten; a version of its own, the next release forgets them anyway)
+    root.join("fail").join(concat!("flamingo-files-", env!("CARGO_PKG_VERSION"), ".1")).join(format!("{}.png", hash(uri)))
 }
 
 /// Read the tEXt chunks of a PNG (only the header area, cheaply).

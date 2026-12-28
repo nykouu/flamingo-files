@@ -502,6 +502,17 @@ fn write_ui_icons(st: &mut State) {
 
 /// A file's icon from the desktop's icon theme, by type; folders get their
 /// special icons (Documents, Music…) where the theme has them.
+/// The icon of what a file's first bytes said it is, where its name says
+/// otherwise (a .otf font, which the name alone calls an OpenDocument
+/// formula template): the system icon style's, for that type
+pub fn sniffed_icon(name: &str, content_type: &str) -> Option<gio::Icon> {
+    if settings().icon_style != IconStyle::System || !content_type.starts_with("font/") {
+        return None;
+    }
+    let (by_name, _) = gio::content_type_guess(Some(name), None);
+    (by_name.as_str() != content_type).then(|| gio::content_type_get_icon(content_type))
+}
+
 fn system_file_icon(name: &str, is_dir: bool, path: Option<&Path>) -> gio::Icon {
     if is_dir {
         let special = match special_folder(path) {

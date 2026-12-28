@@ -117,7 +117,7 @@ pub fn thumbnail(path: &Path, px: u32) -> Option<image::RgbaImage> {
     };
     let esc = family.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;");
     let svg = format!(
-        r##")<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><rect x="10" y="10" width="108" height="108" rx="10" fill="#ffffff" stroke="#00000022" stroke-width="1"/><text x="64" y="86" text-anchor="middle" font-family="&quot;{esc}&quot;" font-weight="{}" font-style="{style}" font-size="58" fill="#241f31">Aa</text></svg>"##,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><rect x="10" y="10" width="108" height="108" rx="10" fill="#ffffff" stroke="#00000022" stroke-width="1"/><text x="64" y="86" text-anchor="middle" font-family="&quot;{esc}&quot;" font-weight="{}" font-style="{style}" font-size="58" fill="#241f31">Aa</text></svg>"##,
         face.weight.0
     );
     let opt = usvg::Options { fontdb: std::sync::Arc::new(db), ..Default::default() };
@@ -229,6 +229,11 @@ mod tests {
 
     /// A system font to read, if there is one (the tests pass without)
     fn some_font() -> Option<PathBuf> {
+        some_fonts(1).pop()
+    }
+
+    fn some_fonts(most: usize) -> Vec<PathBuf> {
+        let mut out = Vec::new();
         for dir in ["/usr/share/fonts", "/usr/local/share/fonts"] {
             let mut todo = vec![PathBuf::from(dir)];
             while let Some(d) = todo.pop() {
@@ -237,12 +242,15 @@ mod tests {
                     if p.is_dir() {
                         todo.push(p);
                     } else if p.extension().is_some_and(|x| x == "ttf" || x == "otf") {
-                        return Some(p);
+                        out.push(p);
+                        if out.len() >= most {
+                            return out;
+                        }
                     }
                 }
             }
         }
-        None
+        out
     }
 
     #[test]
@@ -255,8 +263,9 @@ mod tests {
         let Some(font) = some_font() else { return };
         let f = &faces(&font).expect("a face")[0];
         assert!(looks_like_font(&font));
-        // (a font with letters: drawn, some dark ink on the card)
-        assert!(thumbnail(&font, 128).is_some_and(|t| t.width() == 128));
+        // (a font with letters: drawn, some dark ink on the card; the first
+        // font found can be one without Latin letters, as GFS Porson)
+        assert!(some_fonts(40).iter().any(|p| thumbnail(p, 128).is_some_and(|t| t.width() == 128)));
         assert!(!f.family.is_empty() && !f.full_name.is_empty() && f.kind.starts_with("OpenType, "), "{f:?}");
         let dir = std::env::temp_dir().join(format!("tuck-fonts-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
