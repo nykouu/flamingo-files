@@ -276,6 +276,19 @@ fn uri(p: &std::path::Path) -> String {
     gio::File::for_path(p).uri().to_string()
 }
 
+/// An address as other apps can be handed it. xdg-desktop-portal passes on
+/// `file://` only and drops the rest without a word, so an app that was given
+/// `smb://nas/media/a.png` heard that nothing was picked. GVfs shows such a
+/// file as a local one too, and that is what goes out. (GIO turns even that
+/// path back into the `smb://` address, hence not `File::for_path(p).uri()`.)
+fn for_apps(uri: String) -> String {
+    if uri.starts_with("file://") {
+        return uri;
+    }
+    let local = gio::File::for_uri(&uri).path().and_then(|p| glib::filename_to_uri(p, None).ok());
+    local.map_or(uri, Into::into)
+}
+
 impl Picker {
     fn selection(&self, w: &Window) -> Vec<FileItem> {
         w.active_pane().map(|p| p.selected_items()).unwrap_or_default()
@@ -354,6 +367,7 @@ impl Picker {
                 })
                 .collect();
             let filter = self.current().map(|i| self.filters[i].variant.clone());
+            let uris = uris.into_iter().map(for_apps).collect();
             d(Some(Answer { uris, filter, choices }));
         }
         w.gtk_window().close();
