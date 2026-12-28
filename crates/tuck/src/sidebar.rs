@@ -28,6 +28,8 @@ enum Target {
 }
 
 type OnOpen = Rc<dyn Fn(gio::File)>;
+/// Open elsewhere: in a new tab (false) or a new window (true)
+type OnOpenIn = Rc<dyn Fn(gio::File, bool)>;
 type OnMessage = Rc<dyn Fn(String)>;
 type OnTag = Rc<dyn Fn(String)>;
 type OnDrop = Rc<dyn Fn(Vec<gio::File>, gio::File, gtk::gdk::DragAction)>;
@@ -42,6 +44,7 @@ pub struct Inner {
     folders_button: gtk::ToggleButton,
     places_button: gtk::ToggleButton,
     on_open: RefCell<Option<OnOpen>>,
+    on_open_in: RefCell<Option<OnOpenIn>>,
     on_message: RefCell<Option<OnMessage>>,
     on_tag: RefCell<Option<OnTag>>,
     on_drop: RefCell<Option<OnDrop>>,
@@ -135,6 +138,7 @@ impl Sidebar {
             folders_button: folders_button.clone(),
             places_button: places_button.clone(),
             on_open: RefCell::new(None),
+            on_open_in: RefCell::new(None),
             on_message: RefCell::new(None),
             on_tag: RefCell::new(None),
             on_drop: RefCell::new(None),
@@ -191,6 +195,10 @@ impl Sidebar {
         *self.0.on_open.borrow_mut() = Some(Rc::new(f));
     }
 
+    pub fn connect_open_in(&self, f: impl Fn(gio::File, bool) + 'static) {
+        *self.0.on_open_in.borrow_mut() = Some(Rc::new(f));
+    }
+
     pub fn connect_drop(&self, f: impl Fn(Vec<gio::File>, gio::File, gtk::gdk::DragAction) + 'static) {
         *self.0.on_drop.borrow_mut() = Some(Rc::new(f));
     }
@@ -218,18 +226,35 @@ impl Sidebar {
         self.rebuild();
     }
 
-    /// Right-click on a bookmark: Rename / Remove.
+    /// Right-click on a bookmark: Open in New Tab / Window, Rename, Remove.
     fn bookmark_menu(&self, row: &gtk::ListBoxRow, uri: String) {
         let pop = gtk::Popover::builder().has_arrow(true).build();
         let b = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).build();
+        let in_tab = gtk::Button::builder().label(t("Open in New Tab")).css_classes(["flat"]).build();
+        let in_window = gtk::Button::builder().label(t("Open in New Window")).css_classes(["flat"]).build();
         let rename = gtk::Button::builder().label(t("Rename…")).css_classes(["flat"]).build();
         let remove = gtk::Button::builder().label(t("Remove from Bookmarks")).css_classes(["flat"]).build();
-        for w in [&rename, &remove] {
+        for (k, w) in [&in_tab, &in_window, &rename, &remove].into_iter().enumerate() {
             w.child().and_downcast::<gtk::Label>().inspect(|l| l.set_xalign(0.0));
+            if k == 2 {
+                b.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+            }
             b.append(w);
         }
         pop.set_child(Some(&b));
         pop.set_parent(row);
+        for (button, window) in [(&in_tab, false), (&in_window, true)] {
+            let weak = Rc::downgrade(&self.0);
+            let (p2, u2) = (pop.clone(), uri.clone());
+            button.connect_clicked(move |_| {
+                p2.popdown();
+                let Some(i) = weak.upgrade() else { return };
+                let cb = i.on_open_in.borrow().clone();
+                if let Some(cb) = cb {
+                    cb(gio::File::for_uri(&u2), window);
+                }
+            });
+        }
         let weak = Rc::downgrade(&self.0);
         let (p2, u2) = (pop.clone(), uri.clone());
         remove.connect_clicked(move |_| {

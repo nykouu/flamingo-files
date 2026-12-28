@@ -1609,6 +1609,18 @@ impl Window {
             }
         });
         let weak = self.downgrade();
+        self.0.sidebar.connect_open_in(move |f, window| {
+            let Some(w) = Window::from_weak(&weak) else { return };
+            if window {
+                let Some(app) = w.gtk_window().application().and_downcast::<adw::Application>() else { return };
+                let nw = Window::new(&app, w.folder_views());
+                nw.open_tab(f, true);
+                nw.present();
+            } else {
+                w.open_tab(f, false);
+            }
+        });
+        let weak = self.downgrade();
         self.0.sidebar.connect_drop(move |files, dest, action| {
             if let Some(w) = Window::from_weak(&weak) {
                 w.handle_drop(files, dest, action);

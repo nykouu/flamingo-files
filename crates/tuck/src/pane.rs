@@ -92,6 +92,10 @@ pub struct Inner {
     listener: RefCell<Option<Listener>>,
     /// Name to select once the folder has loaded (after going up).
     select_after_load: RefCell<Option<String>>,
+    /// Where each folder left was scrolled to (by URI), for going back
+    scroll_marks: RefCell<std::collections::HashMap<String, f64>>,
+    /// The place to scroll back to once the folder has loaded
+    restore_scroll: Cell<Option<f64>>,
     syncing_sort: Cell<bool>,
     /// Names to select as soon as they appear (after paste, new folder, …).
     pending_select: RefCell<std::collections::HashSet<std::ffi::OsString>>,
@@ -355,6 +359,8 @@ impl Pane {
             typeahead: RefCell::new(typeahead::Buffer::default()),
             listener: RefCell::new(None),
             select_after_load: RefCell::new(None),
+            scroll_marks: RefCell::new(Default::default()),
+            restore_scroll: Cell::new(None),
             syncing_sort: Cell::new(false),
             pending_select: RefCell::new(Default::default()),
             menu: RefCell::new(None),
@@ -477,6 +483,7 @@ impl Pane {
         if let Some(prev) = prev {
             self.0.forward.borrow_mut().push(self.location());
             self.remember_child_of(&prev);
+            self.scroll_back_in(&prev);
             self.load(prev);
         }
     }
@@ -494,7 +501,46 @@ impl Pane {
         let from_archive = self.location().path().and_then(|p| crate::archives_ui::parent_of(&p)).map(gio::File::for_path);
         if let Some(parent) = from_archive.or_else(|| self.location().parent()) {
             self.remember_child_of(&parent);
+            self.scroll_back_in(&parent);
             self.navigate(parent);
+        }
+    }
+
+    /// The scrolled view of the current mode (None in columns)
+    fn view_vadjustment(&self) -> Option<gtk::Adjustment> {
+        match self.settings().mode {
+            ViewMode::Icons => self.0.icons.vadjustment(),
+            ViewMode::Compact => self.0.compact.vadjustment(),
+            ViewMode::Details => self.0.details.vadjustment(),
+            ViewMode::Columns => None,
+        }
+    }
+
+    /// Going back to a folder left before: scroll to where it was then
+    /// (after it loads; the folder come from stays selected)
+    fn scroll_back_in(&self, folder: &gio::File) {
+        self.0.restore_scroll.set(self.0.scroll_marks.borrow().get(&folder.uri().to_string()).copied());
+    }
+
+    fn apply_restore_scroll(&self) {
+        let Some(value) = self.0.restore_scroll.take() else { return };
+        let Some(adj) = self.view_vadjustment() else { return };
+        // (a few frames: the list lays out its rows, and the selection's
+        // scroll_to is done in that layout, after this)
+        let frames = Cell::new(0u32);
+        let view = self.view_widget();
+        view.add_tick_callback(move |_, _| {
+            adj.set_value(value.min((adj.upper() - adj.page_size()).max(0.0)));
+            frames.set(frames.get() + 1);
+            if frames.get() < 4 { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
+        });
+    }
+
+    fn view_widget(&self) -> gtk::Widget {
+        match self.settings().mode {
+            ViewMode::Icons => self.0.icons.clone().upcast(),
+            ViewMode::Compact => self.0.compact.clone().upcast(),
+            _ => self.0.details.clone().upcast(),
         }
     }
 
@@ -528,6 +574,15 @@ impl Pane {
             task.abort();
         }
         *self.0.monitor.borrow_mut() = None;
+        // (where the one left was scrolled to, for coming back)
+        if !self.0.loading.get()
+            && let Some(adj) = self.view_vadjustment() {
+                let mut marks = self.0.scroll_marks.borrow_mut();
+                if marks.len() > 500 {
+                    marks.clear();
+                }
+                marks.insert(self.location().uri().to_string(), adj.value());
+            }
         // (the folders of the one left are no longer measured)
         crate::foldersize::drop_owner(self.0.size_owner);
         *self.0.location.borrow_mut() = file.clone();
@@ -603,6 +658,7 @@ impl Pane {
             pane.update_subtitle();
             pane.select_pending();
             pane.apply_pending_selection();
+            pane.apply_restore_scroll();
             pane.emit(PaneEvent::Location);
         });
         *self.0.load_task.borrow_mut() = Some(task);
