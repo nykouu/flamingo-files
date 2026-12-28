@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What the Info panel says about kinds of file it has no other section
-//! for: torrents, layered images, subtitles, office documents and e-books.
+//! for: torrents, layered images, subtitles, office documents, e-books,
+//! archives, source code and installers.
 //! Each reader looks at the file's own bytes (no program is run), and
 //! gives one titled section of rows.
 
+mod archive;
+mod code;
 pub(crate) mod ebook;
+mod installer;
 mod layers;
 mod office;
 mod subtitles;
@@ -55,6 +59,10 @@ pub fn read(p: &Path) -> Option<Section> {
         "docx" | "docm" | "dotx" | "xlsx" | "xlsm" | "xltx" | "pptx" | "pptm" | "potx" | "odt" | "ott" | "ods" | "ots" | "odp"
         | "otp" | "odg" => office::read(p),
         "epub" | "mobi" | "azw" | "azw3" | "kf8" | "cbz" | "cbr" | "cb7" | "fb2" => ebook::read(p),
+        // (an Arch package is a tar.zst: an installer before an archive)
+        _ if installer::is_installer(p) => installer::read(p),
+        e if archive::is_archive_ext(e) => archive::read(p),
+        _ if code::is_code(p) => code::read(p),
         _ => None,
     }
 }
@@ -66,7 +74,9 @@ pub fn is_candidate(p: &Path) -> bool {
         "torrent" | "psd" | "psb" | "kra" | "xcf" | "ora" | "srt" | "vtt" | "webvtt" | "ass" | "ssa" | "sub" | "docx" | "docm"
             | "dotx" | "xlsx" | "xlsm" | "xltx" | "pptx" | "pptm" | "potx" | "odt" | "ott" | "ods" | "ots" | "odp" | "otp" | "odg"
             | "epub" | "mobi" | "azw" | "azw3" | "kf8" | "cbz" | "cbr" | "cb7" | "fb2"
-    )
+    ) || installer::is_installer(p)
+        || archive::is_archive_ext(&ext_of(p))
+        || code::is_code(p)
 }
 
 /// The cover of an e-book or comic (its own picture, or a comic's first

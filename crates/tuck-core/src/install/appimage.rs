@@ -182,6 +182,26 @@ pub fn icon_file(path: &Path) -> Option<Vec<u8>> {
     None
 }
 
+/// An AppImage's desktop entry (the .desktop file at the top of its
+/// squashfs), as text: its name, version and description for the Info
+/// panel. None for a first-kind AppImage or one without it.
+pub fn desktop_entry(path: &Path) -> Option<String> {
+    use std::io::Read;
+    let off = squashfs_offset(path)?;
+    let reader = std::io::BufReader::new(fs::File::open(path).ok()?);
+    let fsr = backhand::FilesystemReader::from_reader_with_offset(reader, off).ok()?;
+    let node = fsr.files().find(|n| {
+        n.fullpath.parent() == Some(Path::new("/")) && n.fullpath.extension().is_some_and(|e| e == "desktop")
+    })?;
+    let backhand::InnerNode::File(f) = &node.inner else { return None };
+    if f.file_len() > 1 << 20 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(f.file_len());
+    fsr.file(f).reader().read_to_end(&mut out).ok()?;
+    Some(String::from_utf8_lossy(&out).into_owned())
+}
+
 /// Install `src`. `log` receives progress lines, as Teku printed them.
 pub fn install(dirs: &Dirs, src: &Path, trash: &Trash, log: &mut dyn FnMut(&str)) -> Result<Installed, OpError> {
     let src = fs::canonicalize(src).map_err(|e| OpError::io(&e, src, "install"))?;
