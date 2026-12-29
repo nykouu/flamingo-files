@@ -154,6 +154,11 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build the AppImage (glibc bundled, see packaging/appimage/build.sh)
         # (gvfs: its GIO module is bundled, so drives, Trash and network shares work)
+        # (the token, read-only here, for get-debloated-pkgs' questions to
+        # GitHub's API: without it they share the runners' 60 an hour, and
+        # 0.2.18's AppImage failed on "403 rate limit exceeded")
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           packaging/ci/in-image.sh archlinux '
             pacman -Syu --noconfirm --needed base-devel git cargo cmake wget patchelf strace xorg-server-xvfb \
