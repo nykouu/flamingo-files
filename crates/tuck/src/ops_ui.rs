@@ -305,6 +305,16 @@ impl Window {
                 self.mount_image(p);
                 continue;
             }
+            // A QEMU disk image (.qcow2) starts in QEMU; Open With still
+            // hands it to an app (GNOME Boxes, virt-manager)
+            if !choose_app
+                && !item.is_dir()
+                && let Some(p) = item.path()
+                && tuck_core::qemu::format_of(&p).is_some()
+            {
+                self.run_qemu(&p);
+                continue;
+            }
             // A launcher (.desktop) starts its program, as from the app grid;
             // Open With still edits it
             if !choose_app
@@ -1405,6 +1415,53 @@ fn file_head(p: &Path) -> Vec<u8> {
     let n = std::fs::File::open(p).and_then(|mut f| f.read(&mut buf)).unwrap_or(0);
     buf.truncate(n);
     buf
+}
+
+impl Window {
+    /// A QEMU disk image started as a machine of its own (tuck_core::qemu):
+    /// what QEMU says when it does not start (no QEMU, the image in use by
+    /// another one) is shown
+    pub(crate) fn run_qemu(&self, p: &Path) {
+        if let Err(e) = start_qemu(p, Some(self.downgrade())) {
+            self.toast(&e);
+        }
+    }
+}
+
+/// Starts a QEMU disk image in QEMU. With a window, QEMU's last word is
+/// shown there when it ends in an error.
+pub(crate) fn start_qemu(p: &Path, window: Option<std::rc::Weak<crate::window::Inner>>) -> Result<(), String> {
+    use tuck_core::qemu;
+    let name = name_of(p);
+    let format = qemu::format_of(p).ok_or_else(|| tr!("“{}” isn't a QEMU disk image", name))?;
+    let Some(prog) = qemu::find_program() else {
+        return Err(tr!("Couldn't start “{}”: {} isn't installed", name, qemu::program()));
+    };
+    let mut argv: Vec<std::ffi::OsString> = vec![prog.into_os_string()];
+    argv.extend(qemu::args(p, format, qemu::Machine::here(), std::env::consts::ARCH).into_iter().map(Into::into));
+    let argv: Vec<&std::ffi::OsStr> = argv.iter().map(|a| a.as_os_str()).collect();
+    let launcher = gtk::gio::SubprocessLauncher::new(gtk::gio::SubprocessFlags::STDERR_PIPE);
+    if let Some(dir) = p.parent() {
+        launcher.set_cwd(dir);
+    }
+    let child = launcher.spawn(&argv).map_err(|e| tr!("Couldn't start “{}”: {}", name, e.message()))?;
+    let c = child.clone();
+    child.communicate_utf8_async(None, gtk::gio::Cancellable::NONE, move |res| {
+        let Ok((_, err)) = res else { return };
+        if c.is_successful() {
+            return;
+        }
+        let said = err.map(|e| e.to_string()).unwrap_or_default();
+        let last = said.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string();
+        eprintln!("qemu: {name}: {said}");
+        if let Some(w) = window.as_ref().and_then(Window::from_weak)
+            && !last.is_empty()
+        {
+            // (QEMU's own words end with what went wrong: «…: Failed to get "write" lock»)
+            w.toast(&tr!("“{}” stopped: {}", name, last.rsplit(": ").next().unwrap_or(&last).trim()));
+        }
+    });
+    Ok(())
 }
 
 /// Starts an AppImage where it is, made runnable first (a download is not)

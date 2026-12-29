@@ -48,6 +48,19 @@ pub fn claim_zips() {
     }
 }
 
+/// Starts QEMU disk images (.qcow2) in QEMU, as they open here: set once,
+/// when nothing else opens them, QEMU is installed and Flamingo Files is.
+/// A choice already made (GNOME Boxes, virt-manager) is left alone.
+pub fn claim_qemu_disks() {
+    if std::env::var_os("TUCK_ACTIONS").is_some() || tuck_core::qemu::find_program().is_none() {
+        return;
+    }
+    let Some(app) = gtk::gio::AppInfo::all().into_iter().find(|a| a.id().is_some_and(|id| id == DESKTOP_ID)) else { return };
+    if gtk::gio::AppInfo::default_for_type(tuck_core::qemu::MIME, false).is_none() {
+        let _ = app.set_as_default_for_type(tuck_core::qemu::MIME);
+    }
+}
+
 /// Is Flamingo Files the app that opens folders?
 pub fn is_default_fm() -> bool {
     gtk::gio::AppInfo::default_for_type("inode/directory", false).and_then(|a| a.id()).is_some_and(|id| id == DESKTOP_ID)

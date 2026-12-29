@@ -22,7 +22,8 @@ optdepends=('git: git status in folders'
             'gst-plugins-bad: SNES, NES and other game music, MIDI and tracker music in Quick Look'
             'soundfont-fluid: MIDI in Quick Look'
             'gvfs-gphoto2: cameras'
-            'gvfs-afc: iPhone and iPad')
+            'gvfs-afc: iPhone and iPad'
+            'qemu-desktop: starting QEMU disk images (.qcow2)')
 options=('!lto' '!debug')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('SKIP')

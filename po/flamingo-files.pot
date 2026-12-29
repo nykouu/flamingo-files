@@ -2392,7 +2392,7 @@ msgstr ""
 msgid "Couldn't Save the Archive"
 msgstr ""
 
-#: crates/tuck/src/archives_ui.rs:52 crates/tuck/src/ops_ui.rs:1148 crates/tuck-core/src/archive/mod.rs:580 crates/tuck-core/src/details/archive.rs:28
+#: crates/tuck/src/archives_ui.rs:52 crates/tuck/src/ops_ui.rs:1158 crates/tuck-core/src/archive/mod.rs:580 crates/tuck-core/src/details/archive.rs:28
 msgid "Archive"
 msgstr ""
 
@@ -2540,56 +2540,56 @@ msgstr ""
 msgid "Columns"
 msgstr ""
 
-#: crates/tuck/src/defaults_ui.rs:117
+#: crates/tuck/src/defaults_ui.rs:112
+msgid "Couldn't change the default: {}"
+msgstr ""
+
+#: crates/tuck/src/defaults_ui.rs:130
 msgid "Pick Files With Flamingo Files"
 msgstr ""
 
-#: crates/tuck/src/defaults_ui.rs:119
+#: crates/tuck/src/defaults_ui.rs:132
 msgid "Open, Save and Open With dialogs in other apps can be Flamingo Files windows. Needs Flamingo Files installed from a package (.deb, .rpm, Arch), not the AppImage."
 msgstr ""
 
-#: crates/tuck/src/defaults_ui.rs:123
+#: crates/tuck/src/defaults_ui.rs:136
 msgid "Open, Save and Open With dialogs in other apps become Flamingo Files windows. Apps already open pick it up once restarted."
 msgstr ""
 
-#: crates/tuck/src/defaults_ui.rs:138
+#: crates/tuck/src/defaults_ui.rs:151
 msgid "Couldn't change the file picker: {}"
 msgstr ""
 
-#: crates/tuck/src/defaults_ui.rs:59
+#: crates/tuck/src/defaults_ui.rs:72
 msgid "Default File Manager"
 msgstr ""
 
-#: crates/tuck/src/defaults_ui.rs:60
+#: crates/tuck/src/defaults_ui.rs:73
 msgid "Open Folders and ZIP Files With Flamingo Files"
 msgstr ""
 
-#: crates/tuck/src/defaults_ui.rs:61 crates/tuck/src/defaults_ui.rs:82
+#: crates/tuck/src/defaults_ui.rs:74 crates/tuck/src/defaults_ui.rs:95
 msgid "Make Default"
 msgstr ""
 
-#: crates/tuck/src/defaults_ui.rs:70
+#: crates/tuck/src/defaults_ui.rs:83
 msgid "Install Flamingo Files first (a package, or ./install.sh) so other apps can find it"
 msgstr ""
 
-#: crates/tuck/src/defaults_ui.rs:73
+#: crates/tuck/src/defaults_ui.rs:86
 msgid "Flamingo Files opens folders from other apps, the desktop and downloads"
 msgstr ""
 
-#: crates/tuck/src/defaults_ui.rs:74
+#: crates/tuck/src/defaults_ui.rs:87
 msgid "Default"
 msgstr ""
 
-#: crates/tuck/src/defaults_ui.rs:79
+#: crates/tuck/src/defaults_ui.rs:92
 msgid "Folders currently open in {}"
 msgstr ""
 
-#: crates/tuck/src/defaults_ui.rs:80
+#: crates/tuck/src/defaults_ui.rs:93
 msgid "No app is set to open folders"
-msgstr ""
-
-#: crates/tuck/src/defaults_ui.rs:99
-msgid "Couldn't change the default: {}"
 msgstr ""
 
 #: crates/tuck/src/dialogs.rs:100
@@ -2608,7 +2608,7 @@ msgstr ""
 msgid "This can't be undone. The items won't go to the Trash."
 msgstr ""
 
-#: crates/tuck/src/dialogs.rs:120 crates/tuck/src/ops_ui.rs:786
+#: crates/tuck/src/dialogs.rs:120 crates/tuck/src/ops_ui.rs:796
 msgid "_Delete Permanently"
 msgstr ""
 
@@ -3044,7 +3044,7 @@ msgstr ""
 msgid "Install log"
 msgstr ""
 
-#: crates/tuck/src/install_ui.rs:70 crates/tuck/src/ops_ui.rs:72 crates/tuck/src/ops_ui.rs:115 crates/tuck/src/ops_ui.rs:280 crates/tuck/src/ops_ui.rs:520
+#: crates/tuck/src/install_ui.rs:70 crates/tuck/src/ops_ui.rs:72 crates/tuck/src/ops_ui.rs:115 crates/tuck/src/ops_ui.rs:280 crates/tuck/src/ops_ui.rs:530
 msgid "Couldn't start {}: {}"
 msgstr ""
 
@@ -3132,7 +3132,7 @@ msgstr ""
 msgid "Copy"
 msgstr ""
 
-#: crates/tuck/src/main.rs:116 crates/tuck/src/ops_ui.rs:569
+#: crates/tuck/src/main.rs:116 crates/tuck/src/ops_ui.rs:579
 msgid "Cut"
 msgstr ""
 
@@ -3140,7 +3140,7 @@ msgstr ""
 msgid "Paste"
 msgstr ""
 
-#: crates/tuck/src/main.rs:118 crates/tuck/src/ops_ui.rs:965 crates/tuck/src/sidebar.rs:277 crates/tuck/src/sidebar.rs:392
+#: crates/tuck/src/main.rs:118 crates/tuck/src/ops_ui.rs:975 crates/tuck/src/sidebar.rs:277 crates/tuck/src/sidebar.rs:392
 msgid "Rename"
 msgstr ""
 
@@ -3204,31 +3204,31 @@ msgstr ""
 msgid "Show the version and exit"
 msgstr ""
 
-#: crates/tuck/src/main.rs:435
+#: crates/tuck/src/main.rs:450
 msgid "In the File View"
 msgstr ""
 
-#: crates/tuck/src/main.rs:437 crates/tuck/src/notify.rs:72 crates/tuck/src/properties.rs:276 crates/tuck/src/properties.rs:280 crates/tuck/src/quicklook.rs:74 crates/tuck/src/quicklook.rs:289
+#: crates/tuck/src/main.rs:452 crates/tuck/src/notify.rs:72 crates/tuck/src/properties.rs:276 crates/tuck/src/properties.rs:280 crates/tuck/src/quicklook.rs:74 crates/tuck/src/quicklook.rs:289
 msgid "Open"
 msgstr ""
 
-#: crates/tuck/src/main.rs:438
+#: crates/tuck/src/main.rs:453
 msgid "Open folder in new tab"
 msgstr ""
 
-#: crates/tuck/src/main.rs:440
+#: crates/tuck/src/main.rs:455
 msgid "Next tab"
 msgstr ""
 
-#: crates/tuck/src/main.rs:448
+#: crates/tuck/src/main.rs:463
 msgid "Type a name to jump to it"
 msgstr ""
 
-#: crates/tuck/src/main.rs:448
+#: crates/tuck/src/main.rs:463
 msgid "Type-ahead selection"
 msgstr ""
 
-#: crates/tuck/src/main.rs:456 crates/tuck/src/window.rs:1956
+#: crates/tuck/src/main.rs:471 crates/tuck/src/window.rs:1956
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -3236,7 +3236,7 @@ msgstr ""
 msgid "Navigation"
 msgstr ""
 
-#: crates/tuck/src/main.rs:77 crates/tuck/src/main.rs:439
+#: crates/tuck/src/main.rs:77 crates/tuck/src/main.rs:454
 msgid "Back"
 msgstr ""
 
@@ -3468,145 +3468,161 @@ msgstr ""
 msgid "Notify"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1012
+#: crates/tuck/src/ops_ui.rs:1022
 msgid "Link to {}"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1022
+#: crates/tuck/src/ops_ui.rs:1032
 msgid "Couldn't Create Link"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1028
+#: crates/tuck/src/ops_ui.rs:1038
 msgid "You don't have permission to create items in this folder."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1034 crates/tuck/src/ops_ui.rs:1037
+#: crates/tuck/src/ops_ui.rs:1044 crates/tuck/src/ops_ui.rs:1047
 msgid "New Folder"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1043
+#: crates/tuck/src/ops_ui.rs:1053
 msgid "Couldn't Create Folder"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1053
+#: crates/tuck/src/ops_ui.rs:1063
 msgid "New File"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1060
+#: crates/tuck/src/ops_ui.rs:1070
 msgid "New Document"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1066
+#: crates/tuck/src/ops_ui.rs:1076
 msgid "Couldn't Create Document"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1080
+#: crates/tuck/src/ops_ui.rs:1090
 msgid "Copied the path"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1080
+#: crates/tuck/src/ops_ui.rs:1090
 msgid "Copied the paths"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1106
+#: crates/tuck/src/ops_ui.rs:1116
 msgid "Extracting “{}”"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1113
+#: crates/tuck/src/ops_ui.rs:1123
 msgid "Extracted “{}”"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1115
+#: crates/tuck/src/ops_ui.rs:1125
 msgid " · 1 unsafe link left out"
 msgid_plural " · {} unsafe links left out"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/tuck/src/ops_ui.rs:1130
+#: crates/tuck/src/ops_ui.rs:1140
 msgid "Extraction cancelled. Nothing was left behind."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1133
+#: crates/tuck/src/ops_ui.rs:1143
 msgid "Couldn't Extract"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1155
+#: crates/tuck/src/ops_ui.rs:1165
 msgid "Adding {} to an archive"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1196
+#: crates/tuck/src/ops_ui.rs:1206
 msgid "Created “{}”"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1199
+#: crates/tuck/src/ops_ui.rs:1209
 msgid "Created “{}” and moved the originals to the Trash"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1202
+#: crates/tuck/src/ops_ui.rs:1212
 msgid "Some Originals Couldn't Be Moved to the Trash"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1205
+#: crates/tuck/src/ops_ui.rs:1215
 msgid "Archive cancelled. Nothing was left behind."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1208
+#: crates/tuck/src/ops_ui.rs:1218
 msgid "Couldn't Create the Archive"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1220 crates/tuck/src/window.rs:1291
+#: crates/tuck/src/ops_ui.rs:1230 crates/tuck/src/window.rs:1291
 msgid "Items can't be dropped here."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1235
+#: crates/tuck/src/ops_ui.rs:1245
 msgid "Some dropped items aren't local files and were skipped."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1254
+#: crates/tuck/src/ops_ui.rs:1264
 msgid "Couldn't Create Links"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1265
+#: crates/tuck/src/ops_ui.rs:1275
 msgid "There's nothing to undo."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1272
+#: crates/tuck/src/ops_ui.rs:1282
 msgid "Undoing {}"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1282
+#: crates/tuck/src/ops_ui.rs:1292
 msgid "Undid {}"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1284
+#: crates/tuck/src/ops_ui.rs:1294
 msgid "Couldn't Fully Undo {}"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1294
+#: crates/tuck/src/ops_ui.rs:1304
 msgid "There's nothing to redo."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1300
+#: crates/tuck/src/ops_ui.rs:1310
 msgid "Redoing"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1309
+#: crates/tuck/src/ops_ui.rs:1319
 msgid "Redid {}"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1313
+#: crates/tuck/src/ops_ui.rs:1323
 msgid "Couldn't Fully Redo"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1469
+#: crates/tuck/src/ops_ui.rs:1436
+msgid "“{}” isn't a QEMU disk image"
+msgstr ""
+
+#: crates/tuck/src/ops_ui.rs:1438
+msgid "Couldn't start “{}”: {} isn't installed"
+msgstr ""
+
+#: crates/tuck/src/ops_ui.rs:1447
+msgid "Couldn't start “{}”: {}"
+msgstr ""
+
+#: crates/tuck/src/ops_ui.rs:1461
+msgid "“{}” stopped: {}"
+msgstr ""
+
+#: crates/tuck/src/ops_ui.rs:1526
 msgid "it failed"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1521
+#: crates/tuck/src/ops_ui.rs:1578
 msgid "UDisks said: {}"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:1567
+#: crates/tuck/src/ops_ui.rs:1624
 msgid "it has no file system UDisks can mount"
 msgstr ""
 
@@ -3634,39 +3650,39 @@ msgstr ""
 msgid "You can't create or paste items in this location."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:360
+#: crates/tuck/src/ops_ui.rs:370
 msgid "Couldn't open “{}”. No app is set to open this kind of file — try Open With."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:382 crates/tuck/src/sidebar.rs:1118
+#: crates/tuck/src/ops_ui.rs:392 crates/tuck/src/sidebar.rs:1118
 msgid "Couldn't mount “{}”: {}"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:396
+#: crates/tuck/src/ops_ui.rs:406
 msgid "This launcher has no [Desktop Entry] section."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:406
+#: crates/tuck/src/ops_ui.rs:416
 msgid "“{}” has nothing to start."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:424
+#: crates/tuck/src/ops_ui.rs:434
 msgid "Couldn't start it: {}"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:432
+#: crates/tuck/src/ops_ui.rs:442
 msgid "Launch “{}”?"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:433
+#: crates/tuck/src/ops_ui.rs:443
 msgid "This launcher is not trusted yet. Only launch it if you know where it came from. It runs:\n\n{}"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:437
+#: crates/tuck/src/ops_ui.rs:447
 msgid "_Trust and Launch"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:450
+#: crates/tuck/src/ops_ui.rs:460
 msgid "Couldn't mark it trusted: {}"
 msgstr ""
 
@@ -3678,187 +3694,187 @@ msgstr ""
 msgid "{} items"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:542
+#: crates/tuck/src/ops_ui.rs:552
 msgid "No terminal app was found. Install one (for example GNOME Console or Konsole)."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:569 crates/tuck/src/ops_ui.rs:722
+#: crates/tuck/src/ops_ui.rs:579 crates/tuck/src/ops_ui.rs:732
 msgid "Copied"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:570
+#: crates/tuck/src/ops_ui.rs:580
 msgid "{} {}. Paste with Ctrl+V."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:594
+#: crates/tuck/src/ops_ui.rs:604
 msgid "There's nothing to paste. Copy or cut some files first."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:600
+#: crates/tuck/src/ops_ui.rs:610
 msgid "Some copied items aren't local files and can't be pasted yet."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:621
+#: crates/tuck/src/ops_ui.rs:631
 msgid "Saving {} to “{}”"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:644
+#: crates/tuck/src/ops_ui.rs:654
 msgid "Saved “{}”"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:649
+#: crates/tuck/src/ops_ui.rs:659
 msgid "{} (and {} more)"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:658
+#: crates/tuck/src/ops_ui.rs:668
 msgid "Dropped Image"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:658
+#: crates/tuck/src/ops_ui.rs:668
 msgid "Saved"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:663
+#: crates/tuck/src/ops_ui.rs:673
 msgid "Pasted Image"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:663
+#: crates/tuck/src/ops_ui.rs:673
 msgid "Pasted"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:682 crates/tuck-core/src/media.rs:1527
+#: crates/tuck/src/ops_ui.rs:692 crates/tuck-core/src/media.rs:1527
 msgid "{} “{}”"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:685
+#: crates/tuck/src/ops_ui.rs:695
 msgid "The image couldn't be saved: {}"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:686
+#: crates/tuck/src/ops_ui.rs:696
 msgid "The image couldn't be saved."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:693
+#: crates/tuck/src/ops_ui.rs:703
 msgid "Copying"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:693
+#: crates/tuck/src/ops_ui.rs:703
 msgid "Moving"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:694 crates/tuck/src/ops_ui.rs:726
+#: crates/tuck/src/ops_ui.rs:704 crates/tuck/src/ops_ui.rs:736
 msgid "{} {} to “{}”"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:722
+#: crates/tuck/src/ops_ui.rs:732
 msgid "Moved"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:724
+#: crates/tuck/src/ops_ui.rs:734
 msgid "{} was cancelled. {} finished; nothing was left half-done."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:728
+#: crates/tuck/src/ops_ui.rs:738
 msgid "Some Items Couldn't Be Copied"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:728
+#: crates/tuck/src/ops_ui.rs:738
 msgid "Some Items Couldn't Be Moved"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:743
+#: crates/tuck/src/ops_ui.rs:753
 msgid "Moving {} to the Trash"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:769
+#: crates/tuck/src/ops_ui.rs:779
 msgid "Moved {} to the Trash"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:777
+#: crates/tuck/src/ops_ui.rs:787
 msgid "Some Items Couldn't Be Moved to the Trash"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:782
+#: crates/tuck/src/ops_ui.rs:792
 msgid "{} can't be moved to the trash because the drive doesn't support it. Delete permanently instead? This can't be undone."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:786
+#: crates/tuck/src/ops_ui.rs:796
 msgid "Delete Permanently?"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:814
+#: crates/tuck/src/ops_ui.rs:824
 msgid "Deleting from the Trash"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:825 crates/tuck/src/ops_ui.rs:857 crates/tuck/src/ops_ui.rs:940
+#: crates/tuck/src/ops_ui.rs:835 crates/tuck/src/ops_ui.rs:867 crates/tuck/src/ops_ui.rs:950
 msgid "Some Items Couldn't Be Deleted"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:845
+#: crates/tuck/src/ops_ui.rs:855
 msgid "Deleting {}"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:855
+#: crates/tuck/src/ops_ui.rs:865
 msgid "Deleted {} permanently"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:870
+#: crates/tuck/src/ops_ui.rs:880
 msgid "Restoring from the Trash"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:881
+#: crates/tuck/src/ops_ui.rs:891
 msgid "“{}” is no longer in the trash."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:881
+#: crates/tuck/src/ops_ui.rs:891
 msgid "It may have been restored or deleted already."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:890
+#: crates/tuck/src/ops_ui.rs:900
 msgid "Restored “{}” to {}"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:892
+#: crates/tuck/src/ops_ui.rs:902
 msgid "Restored {}"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:894
+#: crates/tuck/src/ops_ui.rs:904
 msgid "Some Items Couldn't Be Restored"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:905
+#: crates/tuck/src/ops_ui.rs:915
 msgid "The trash is already empty."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:910
+#: crates/tuck/src/ops_ui.rs:920
 msgid "Empty the Trash?"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:911
+#: crates/tuck/src/ops_ui.rs:921
 msgid "All {} in the trash will be deleted permanently. This can't be undone."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:912
+#: crates/tuck/src/ops_ui.rs:922
 msgid "_Empty Trash"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:921
+#: crates/tuck/src/ops_ui.rs:931
 msgid "Emptying the Trash"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:938
+#: crates/tuck/src/ops_ui.rs:948
 msgid "The trash is empty"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:963 crates/tuck/src/ops_ui.rs:1036 crates/tuck/src/ops_ui.rs:1059 crates/tuck-core/src/ops.rs:898 crates/tuck-core/src/ops.rs:937
+#: crates/tuck/src/ops_ui.rs:973 crates/tuck/src/ops_ui.rs:1046 crates/tuck/src/ops_ui.rs:1069 crates/tuck-core/src/ops.rs:898 crates/tuck-core/src/ops.rs:937
 msgid "An item named “{}” already exists here."
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:972 crates/tuck/src/ops_ui.rs:988
+#: crates/tuck/src/ops_ui.rs:982 crates/tuck/src/ops_ui.rs:998
 msgid "Couldn't Rename"
 msgstr ""
 
-#: crates/tuck/src/ops_ui.rs:986
+#: crates/tuck/src/ops_ui.rs:996
 msgid "Renamed {}"
 msgstr ""
 

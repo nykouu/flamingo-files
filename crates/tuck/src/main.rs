@@ -318,6 +318,7 @@ fn main() -> glib::ExitCode {
         w.present();
         defaults_ui::claim_appimages();
         defaults_ui::claim_zips();
+        defaults_ui::claim_qemu_disks();
         debug::run_script(app);
     });
 
@@ -331,6 +332,16 @@ fn main() -> glib::ExitCode {
             .filter_map(|f| f.path())
             .filter(|p| tuck_core::install::file_type(p) == tuck_core::install::FileType::AppImage)
             .collect();
+        // A QEMU disk image handed over (Flamingo Files as the app that opens
+        // them): it starts in QEMU, with no window of ours
+        // (one that does not start shows its folder, and why)
+        let (mut vms, mut vm_errors): (Vec<std::path::PathBuf>, Vec<String>) = (Vec::new(), Vec::new());
+        for p in files.iter().filter_map(|f| f.path()).filter(|p| !p.is_dir() && tuck_core::qemu::format_of(p).is_some()) {
+            match ops_ui::start_qemu(&p, None) {
+                Ok(()) => vms.push(p),
+                Err(e) => vm_errors.push(e),
+            }
+        }
         let dirs = tuck_core::install::appimage::Dirs::user();
         let (run, install): (Vec<_>, Vec<_>) = appimages.into_iter().partition(|p| tuck_core::install::appimage::is_installed(&dirs, p));
         for p in &run {
@@ -338,7 +349,7 @@ fn main() -> glib::ExitCode {
         }
         let others: Vec<&gio::File> = files
             .iter()
-            .filter(|f| f.path().is_none_or(|p| !run.contains(&p) && !install.contains(&p)))
+            .filter(|f| f.path().is_none_or(|p| !run.contains(&p) && !install.contains(&p) && !vms.contains(&p)))
             .collect();
         if others.is_empty() && install.is_empty() {
             return;
@@ -357,6 +368,9 @@ fn main() -> glib::ExitCode {
             w.open_tab(dir, i == 0);
         }
         w.present();
+        for e in &vm_errors {
+            w.toast(e);
+        }
         // An archive handed over (Flamingo Files as the app that opens ZIP
         // files): opened as a double-click in the window opens it, as a
         // folder (or extracted, with Preferences › General › Extract Opened
@@ -377,6 +391,7 @@ fn main() -> glib::ExitCode {
         }
         defaults_ui::claim_appimages();
         defaults_ui::claim_zips();
+        defaults_ui::claim_qemu_disks();
         debug::run_script(app);
     });
 
