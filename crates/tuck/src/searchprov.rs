@@ -21,14 +21,14 @@ use tuck_core::search::Query;
 
 pub const BUS_NAME: &str = "io.github.nykouu.FlamingoFiles.SearchProvider";
 const PATH: &str = "/io/github/nykouu/FlamingoFiles/SearchProvider";
-const XML: &str = r#"<node><interface name="org.gnome.Shell.SearchProvider2">
+pub(crate) const XML: &str = r#"<node><interface name="org.gnome.Shell.SearchProvider2">
   <method name="GetInitialResultSet"><arg type="as" direction="in"/><arg type="as" direction="out"/></method>
   <method name="GetSubsearchResultSet"><arg type="as" direction="in"/><arg type="as" direction="in"/><arg type="as" direction="out"/></method>
   <method name="GetResultMetas"><arg type="as" direction="in"/><arg type="aa{sv}" direction="out"/></method>
   <method name="ActivateResult"><arg type="s" direction="in"/><arg type="as" direction="in"/><arg type="u" direction="in"/></method>
   <method name="LaunchSearch"><arg type="as" direction="in"/><arg type="u" direction="in"/></method>
-</interface></node>t("#;
-/// The results asked for at once (the shell shows a few; more on ")more")
+</interface></node>"#;
+/// The results asked for at once (the shell shows a few; more on "more")
 const LIMIT: usize = 20;
 /// Leave after this long without a question
 const IDLE: Duration = Duration::from_secs(60);

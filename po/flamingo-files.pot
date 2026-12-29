@@ -552,7 +552,7 @@ msgstr ""
 msgid "Authors"
 msgstr ""
 
-#: crates/tuck-core/src/details/ebook.rs:131 crates/tuck-core/src/details/ebook.rs:282 crates/tuck-core/src/details/ebook.rs:387 crates/tuck-core/src/details/ebook.rs:388
+#: crates/tuck-core/src/details/ebook.rs:131 crates/tuck-core/src/details/ebook.rs:282 crates/tuck-core/src/details/ebook.rs:388
 msgid "Series"
 msgstr ""
 
@@ -602,14 +602,6 @@ msgstr ""
 
 #: crates/tuck-core/src/details/ebook.rs:378
 msgid "Comic book (CB7)"
-msgstr ""
-
-#: crates/tuck-core/src/details/ebook.rs:387
-msgid "Number"
-msgstr ""
-
-#: crates/tuck-core/src/details/ebook.rs:390
-msgid "Penciller"
 msgstr ""
 
 #: crates/tuck-core/src/details/ebook.rs:45
@@ -968,11 +960,11 @@ msgstr ""
 msgid "Last Saved By"
 msgstr ""
 
-#: crates/tuck-core/src/details/office.rs:75 crates/tuck-core/src/details/office.rs:76 crates/tuck-core/src/details/office.rs:156
+#: crates/tuck-core/src/details/office.rs:76 crates/tuck-core/src/details/office.rs:156
 msgid "Words"
 msgstr ""
 
-#: crates/tuck-core/src/details/office.rs:78 crates/tuck-core/src/details/office.rs:79 crates/tuck-core/src/details/office.rs:98 crates/tuck-core/src/details/office.rs:180
+#: crates/tuck-core/src/details/office.rs:79 crates/tuck-core/src/details/office.rs:98 crates/tuck-core/src/details/office.rs:180
 msgid "Slides"
 msgstr ""
 
@@ -1464,7 +1456,7 @@ msgstr ""
 msgid "Disc"
 msgstr ""
 
-#: crates/tuck-core/src/media.rs:1768 crates/tuck-core/src/musictags.rs:55 crates/tuck-core/src/details/ebook.rs:390 crates/tuck-core/src/details/ebook.rs:390
+#: crates/tuck-core/src/media.rs:1768 crates/tuck-core/src/musictags.rs:55 crates/tuck-core/src/details/ebook.rs:390
 msgid "Year"
 msgstr ""
 
@@ -1740,7 +1732,7 @@ msgstr ""
 msgid "Arranger"
 msgstr ""
 
-#: crates/tuck-core/src/musictags.rs:63 crates/tuck-core/src/details/ebook.rs:390 crates/tuck-core/src/details/ebook.rs:390
+#: crates/tuck-core/src/musictags.rs:63 crates/tuck-core/src/details/ebook.rs:390
 msgid "Writer"
 msgstr ""
 
@@ -1760,7 +1752,7 @@ msgstr ""
 msgid "Remixer"
 msgstr ""
 
-#: crates/tuck-core/src/musictags.rs:68 crates/tuck-core/src/details/ebook.rs:133 crates/tuck-core/src/details/ebook.rs:229 crates/tuck-core/src/details/ebook.rs:287 crates/tuck-core/src/details/ebook.rs:390 crates/tuck-core/src/details/ebook.rs:390
+#: crates/tuck-core/src/musictags.rs:68 crates/tuck-core/src/details/ebook.rs:133 crates/tuck-core/src/details/ebook.rs:229 crates/tuck-core/src/details/ebook.rs:287 crates/tuck-core/src/details/ebook.rs:390 crates/tuck-core/src/details/installer.rs:222
 msgid "Publisher"
 msgstr ""
 
@@ -2025,15 +2017,7 @@ msgid "create a link at"
 msgstr ""
 
 #: crates/tuck-core/src/servicemenu.rs:103
-msgid "Actions"
-msgstr ""
-
-#: crates/tuck-core/src/servicemenu.rs:104
 msgid "Desktop Action {}"
-msgstr ""
-
-#: crates/tuck-core/src/servicemenu.rs:171 crates/tuck-core/src/servicemenu.rs:192
-msgid "Show"
 msgstr ""
 
 #: crates/tuck-core/src/trash.rs:113
@@ -2070,10 +2054,6 @@ msgstr ""
 
 #: crates/tuck-core/src/update.rs:102
 msgid "Arch package (.pkg.tar.zst)"
-msgstr ""
-
-#: crates/tuck-core/src/update.rs:197
-msgid "Accept"
 msgstr ""
 
 #: crates/tuck-core/src/update.rs:205
@@ -2140,7 +2120,7 @@ msgstr ""
 msgid "Replace Originals"
 msgstr ""
 
-#: crates/tuck/src/addons_ui.rs:123 crates/tuck/src/addons_ui.rs:181 crates/tuck/src/dialogs.rs:352 crates/tuck/src/sidebar.rs:1338 crates/tuck/src/sidebar.rs:1394 crates/tuck-core/src/media.rs:1712
+#: crates/tuck/src/addons_ui.rs:123 crates/tuck/src/addons_ui.rs:181 crates/tuck/src/dialogs.rs:352 crates/tuck/src/sidebar.rs:1394 crates/tuck-core/src/media.rs:1712 crates/tuck-core/src/media.rs:1832
 msgid "Format"
 msgstr ""
 
@@ -2350,10 +2330,6 @@ msgstr ""
 
 #: crates/tuck/src/appchooser.rs:214
 msgid "Show More Apps"
-msgstr ""
-
-#: crates/tuck/src/appchooser.rs:330
-msgid "Escape"
 msgstr ""
 
 #: crates/tuck/src/appearance_ui.rs:37
@@ -2636,7 +2612,7 @@ msgstr ""
 msgid "_Delete Permanently"
 msgstr ""
 
-#: crates/tuck/src/dialogs.rs:174 crates/tuck/src/item.rs:466 crates/tuck/src/ops_ui.rs:399 crates/tuck/src/pane.rs:2313 crates/tuck/src/sidebar.rs:1370 crates/tuck-core/src/servicemenu.rs:105
+#: crates/tuck/src/dialogs.rs:174 crates/tuck/src/pane.rs:2313 crates/tuck/src/sidebar.rs:1370 crates/tuck-core/src/details/installer.rs:99 crates/tuck-core/src/details/installer.rs:213 crates/tuck-core/src/details/installer.rs:264
 msgid "Name"
 msgstr ""
 
@@ -2776,7 +2752,7 @@ msgstr ""
 msgid "• {}\n"
 msgstr ""
 
-#: crates/tuck/src/foldericons_ui.rs:347
+#: crates/tuck/src/foldericons_ui.rs:362
 msgid "Search icons"
 msgstr ""
 
@@ -2980,7 +2956,7 @@ msgstr ""
 msgid "Detected"
 msgstr ""
 
-#: crates/tuck/src/install_ui.rs:106 crates/tuck/src/install_ui.rs:154 crates/tuck/src/ops_ui.rs:400 crates/tuck/src/properties.rs:292 crates/tuck/src/sidebar.rs:1372 crates/tuck-core/src/servicemenu.rs:83
+#: crates/tuck/src/install_ui.rs:106 crates/tuck/src/install_ui.rs:154 crates/tuck/src/properties.rs:292 crates/tuck/src/sidebar.rs:1372 crates/tuck-core/src/details/installer.rs:98 crates/tuck-core/src/details/installer.rs:212
 msgid "Type"
 msgstr ""
 
@@ -3084,14 +3060,6 @@ msgstr ""
 msgid "Windows application"
 msgstr ""
 
-#: crates/tuck/src/item.rs:460 crates/tuck/src/item.rs:466 crates/tuck/src/item.rs:478 crates/tuck/src/ops_ui.rs:395 crates/tuck-core/src/servicemenu.rs:82
-msgid "Desktop Entry"
-msgstr ""
-
-#: crates/tuck/src/item.rs:478 crates/tuck-core/src/servicemenu.rs:111
-msgid "Icon"
-msgstr ""
-
 #: crates/tuck/src/jobs.rs:353
 msgid "Cancel {}"
 msgstr ""
@@ -3110,10 +3078,6 @@ msgstr ""
 
 #: crates/tuck/src/jobs.rs:70 crates/tuck/src/jobs.rs:73
 msgid "File Operations"
-msgstr ""
-
-#: crates/tuck/src/launcher.rs:109
-msgid "Update"
 msgstr ""
 
 #: crates/tuck/src/main.rs:100
@@ -3224,51 +3188,47 @@ msgstr ""
 msgid "Quick Look (also Space)"
 msgstr ""
 
-#: crates/tuck/src/main.rs:172
+#: crates/tuck/src/main.rs:201
 msgid "Open a new window"
 msgstr ""
 
-#: crates/tuck/src/main.rs:173
+#: crates/tuck/src/main.rs:202
 msgid "Serve other apps' file dialogs (started by D-Bus)"
 msgstr ""
 
-#: crates/tuck/src/main.rs:174
+#: crates/tuck/src/main.rs:203
 msgid "Answer other apps' “Show in folder” (started by D-Bus)"
 msgstr ""
 
-#: crates/tuck/src/main.rs:175
+#: crates/tuck/src/main.rs:204
 msgid "Show the version and exit"
 msgstr ""
 
-#: crates/tuck/src/main.rs:406
+#: crates/tuck/src/main.rs:435
 msgid "In the File View"
 msgstr ""
 
-#: crates/tuck/src/main.rs:408
-msgid "Return"
-msgstr ""
-
-#: crates/tuck/src/main.rs:408 crates/tuck/src/notify.rs:72 crates/tuck/src/properties.rs:273 crates/tuck/src/properties.rs:277 crates/tuck/src/quicklook.rs:74 crates/tuck/src/quicklook.rs:289
+#: crates/tuck/src/main.rs:437 crates/tuck/src/notify.rs:72 crates/tuck/src/properties.rs:273 crates/tuck/src/properties.rs:277 crates/tuck/src/quicklook.rs:74 crates/tuck/src/quicklook.rs:289
 msgid "Open"
 msgstr ""
 
-#: crates/tuck/src/main.rs:409
+#: crates/tuck/src/main.rs:438
 msgid "Open folder in new tab"
 msgstr ""
 
-#: crates/tuck/src/main.rs:411
+#: crates/tuck/src/main.rs:440
 msgid "Next tab"
 msgstr ""
 
-#: crates/tuck/src/main.rs:419
+#: crates/tuck/src/main.rs:448
 msgid "Type a name to jump to it"
 msgstr ""
 
-#: crates/tuck/src/main.rs:419
+#: crates/tuck/src/main.rs:448
 msgid "Type-ahead selection"
 msgstr ""
 
-#: crates/tuck/src/main.rs:427 crates/tuck/src/window.rs:1956
+#: crates/tuck/src/main.rs:456 crates/tuck/src/window.rs:1956
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -3276,7 +3236,7 @@ msgstr ""
 msgid "Navigation"
 msgstr ""
 
-#: crates/tuck/src/main.rs:77 crates/tuck/src/main.rs:410
+#: crates/tuck/src/main.rs:77 crates/tuck/src/main.rs:439
 msgid "Back"
 msgstr ""
 
@@ -3684,14 +3644,6 @@ msgstr ""
 
 #: crates/tuck/src/ops_ui.rs:396
 msgid "This launcher has no [Desktop Entry] section."
-msgstr ""
-
-#: crates/tuck/src/ops_ui.rs:400 crates/tuck-core/src/details/office.rs:81
-msgid "Application"
-msgstr ""
-
-#: crates/tuck/src/ops_ui.rs:403 crates/tuck-core/src/servicemenu.rs:105
-msgid "Exec"
 msgstr ""
 
 #: crates/tuck/src/ops_ui.rs:406
@@ -4150,7 +4102,7 @@ msgstr ""
 msgid "Keywords"
 msgstr ""
 
-#: crates/tuck/src/pdf.rs:39 crates/tuck-core/src/details/ebook.rs:397 crates/tuck-core/src/details/office.rs:72 crates/tuck-core/src/details/office.rs:73 crates/tuck-core/src/details/office.rs:153
+#: crates/tuck/src/pdf.rs:39 crates/tuck-core/src/details/ebook.rs:397 crates/tuck-core/src/details/office.rs:73 crates/tuck-core/src/details/office.rs:153
 msgid "Pages"
 msgstr ""
 
@@ -4422,7 +4374,7 @@ msgstr ""
 msgid "Open the folders that were open when Flamingo Files last closed. When off, it opens in your Home folder"
 msgstr ""
 
-#: crates/tuck/src/properties.rs:104 crates/tuck-core/src/servicemenu.rs:86
+#: crates/tuck/src/properties.rs:104
 msgid "Hidden"
 msgstr ""
 
@@ -4854,14 +4806,6 @@ msgstr ""
 msgid "UDisks gave no object"
 msgstr ""
 
-#: crates/tuck/src/sidebar.rs:1255
-msgid "Get"
-msgstr ""
-
-#: crates/tuck/src/sidebar.rs:1271
-msgid "Mount"
-msgstr ""
-
 #: crates/tuck/src/sidebar.rs:1275
 msgid "UDisks gave no folder"
 msgstr ""
@@ -4938,7 +4882,7 @@ msgstr ""
 msgid "Open in Disks"
 msgstr ""
 
-#: crates/tuck/src/sidebar.rs:313 crates/tuck/src/sidebar.rs:1312
+#: crates/tuck/src/sidebar.rs:313
 msgid "Unmount"
 msgstr ""
 
@@ -4980,14 +4924,6 @@ msgstr ""
 
 #: crates/tuck/src/terminal_ui.rs:42
 msgid "Terminal"
-msgstr ""
-
-#: crates/tuck/src/textstyle.rs:36
-msgid "Adwaita"
-msgstr ""
-
-#: crates/tuck/src/thumbs_ui.rs:83
-msgid "Software"
 msgstr ""
 
 #: crates/tuck/src/window.rs:1030

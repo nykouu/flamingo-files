@@ -21,13 +21,13 @@ use gtk::{gio, glib};
 pub const XML: &str = r#"<node><interface name="org.freedesktop.impl.portal.AppChooser">
   <method name="ChooseApplication"><arg type="o" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="as" direction="in"/><arg type="a{sv}" direction="in"/><arg type="u" direction="out"/><arg type="a{sv}" direction="out"/></method>
   <method name="UpdateChoices"><arg type="o" direction="in"/><arg type="as" direction="in"/></method>
-</interface></node>t("#;
+</interface></node>"#;
 
 /// As GNOME's INITIAL_LIST_SIZE
 const FIRST: usize = 3;
 
 /// The longest name the heading shows: its end, which says the most (the
-/// extension), after ")…" (appchooserdialog.c shorten_location)
+/// extension), after "…" (appchooserdialog.c shorten_location)
 fn shorten(location: &str) -> String {
     let n = location.chars().count();
     if n <= 40 {
@@ -327,7 +327,7 @@ pub fn choose(
     }
     let esc = gtk::ShortcutController::new();
     esc.add_shortcut(gtk::Shortcut::new(
-        gtk::ShortcutTrigger::parse_string(t("Escape")),
+        gtk::ShortcutTrigger::parse_string("Escape"),
         Some(gtk::CallbackAction::new(move |w, _| {
             if let Some(w) = w.downcast_ref::<gtk::Window>() {
                 w.close();

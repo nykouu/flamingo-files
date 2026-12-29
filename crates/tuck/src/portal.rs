@@ -28,9 +28,9 @@ const FILE_CHOOSER_XML: &str = r#"<node><interface name="org.freedesktop.impl.po
   <method name="OpenFile"><arg type="o" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/><arg type="u" direction="out"/><arg type="a{sv}" direction="out"/></method>
   <method name="SaveFile"><arg type="o" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/><arg type="u" direction="out"/><arg type="a{sv}" direction="out"/></method>
   <method name="SaveFiles"><arg type="o" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/><arg type="u" direction="out"/><arg type="a{sv}" direction="out"/></method>
-</interface></node>t("#;
+</interface></node>"#;
 
-const REQUEST_XML: &str = r#")<node><interface name="org.freedesktop.impl.portal.Request"><method name="Close"/></interface></node>"#;
+const REQUEST_XML: &str = r#"<node><interface name="org.freedesktop.impl.portal.Request"><method name="Close"/></interface></node>"#;
 
 /// How long to stay around with no picker open.
 const IDLE_SECS: u32 = 180;
@@ -385,5 +385,25 @@ mod tests {
         assert_eq!(super::dpi_for(1.0), 98304);
         assert_eq!(super::dpi_for(1.25), 122880);
         assert_eq!(super::dpi_for(0.0), 49152);
+    }
+}
+
+#[cfg(test)]
+mod interface_tests {
+    /// Every D-Bus interface this program serves reads as XML (a stray
+    /// `t(` in one, from the translation sweep, kept the file chooser from
+    /// starting at all)
+    #[test]
+    fn interfaces_parse() {
+        for (xml, name) in [
+            (super::FILE_CHOOSER_XML, "org.freedesktop.impl.portal.FileChooser"),
+            (super::REQUEST_XML, "org.freedesktop.impl.portal.Request"),
+            (crate::appchooser::XML, "org.freedesktop.impl.portal.AppChooser"),
+            (crate::searchprov::XML, "org.gnome.Shell.SearchProvider2"),
+            (crate::filemanager1::XML, "org.freedesktop.FileManager1"),
+        ] {
+            let info = gtk::gio::DBusNodeInfo::for_xml(xml).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert!(info.lookup_interface(name).is_some(), "{name}");
+        }
     }
 }

@@ -12,7 +12,7 @@ use tuck_core::filemanager::{self, BUS_NAME};
 use tuck_core::settings::FolderViews;
 
 const PATH: &str = "/org/freedesktop/FileManager1";
-const XML: &str = r#"<node><interface name="org.freedesktop.FileManager1">
+pub(crate) const XML: &str = r#"<node><interface name="org.freedesktop.FileManager1">
   <method name="ShowFolders"><arg type="as" name="URIs" direction="in"/><arg type="s" name="StartupId" direction="in"/></method>
   <method name="ShowItems"><arg type="as" name="URIs" direction="in"/><arg type="s" name="StartupId" direction="in"/></method>
   <method name="ShowItemProperties"><arg type="as" name="URIs" direction="in"/><arg type="s" name="StartupId" direction="in"/></method>

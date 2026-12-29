@@ -12,7 +12,6 @@
 //! is hidden here too) or in Flamingo Files' `service-menus.conf` (only
 //! here). `id` is the action's name in its file (`[Desktop Action id]`).
 
-use crate::i18n::t;
 use crate::tr;
 use std::collections::HashMap;
 use std::os::unix::fs::PermissionsExt;
@@ -79,11 +78,11 @@ fn list(v: Option<&String>) -> Vec<String> {
 
 pub fn parse(text: &str, file: &Path, on_path: &dyn Fn(&str) -> bool) -> Option<ServiceMenu> {
     let g = parse_ini(text);
-    let entry = g.get(t("Desktop Entry"))?;
-    if entry.get(t("Type")).is_some_and(|t| t != "Service") {
+    let entry = g.get("Desktop Entry")?;
+    if entry.get("Type").is_some_and(|t| t != "Service") {
         return None;
     }
-    if entry.get(t("Hidden")).is_some_and(|h| h == "true") {
+    if entry.get("Hidden").is_some_and(|h| h == "true") {
         return None;
     }
     if let Some(t) = entry.get("TryExec")
@@ -100,15 +99,15 @@ pub fn parse(text: &str, file: &Path, on_path: &dyn Fn(&str) -> bool) -> Option<
     }
     let excluded = list(entry.get("ExcludeMimeTypes"));
     let mut actions = Vec::new();
-    for id in list(entry.get(t("Actions"))) {
+    for id in list(entry.get("Actions")) {
         let Some(a) = g.get(&tr!("Desktop Action {}", id)) else { continue };
-        let (Some(name), Some(exec)) = (a.get(t("Name")), a.get(t("Exec"))) else { continue };
+        let (Some(name), Some(exec)) = (a.get("Name"), a.get("Exec")) else { continue };
         if let Some(t) = a.get("TryExec")
             && !on_path(t)
         {
             continue;
         }
-        actions.push(ServiceAction { id: id.clone(), name: name.clone(), icon: a.get(t("Icon")).cloned(), exec: exec.clone() });
+        actions.push(ServiceAction { id: id.clone(), name: name.clone(), icon: a.get("Icon").cloned(), exec: exec.clone() });
     }
     if actions.is_empty() {
         return None;
@@ -168,7 +167,7 @@ fn dirs() -> Vec<(PathBuf, bool)> {
 /// The action ids set to `false` under `[Show]` in `text`
 pub fn hidden_in(text: &str) -> Vec<String> {
     parse_ini(text)
-        .get(t("Show"))
+        .get("Show")
         .map(|g| g.iter().filter(|(_, v)| v.trim() == "false").map(|(k, _)| k.clone()).collect())
         .unwrap_or_default()
 }
@@ -189,7 +188,7 @@ fn hidden() -> std::collections::HashSet<String> {
 }
 
 fn hidden_by(texts: &[String]) -> std::collections::HashSet<String> {
-    let asked_for = |id: &str| texts.iter().any(|t| parse_ini(t).get(crate::i18n::t("Show")).and_then(|g| g.get(id)).is_some_and(|v| v.trim() == "true"));
+    let asked_for = |id: &str| texts.iter().any(|t| parse_ini(t).get("Show").and_then(|g| g.get(id)).is_some_and(|v| v.trim() == "true"));
     let first = HIDDEN_AT_FIRST.iter().filter(|id| !asked_for(id)).map(|id| id.to_string());
     texts.iter().flat_map(|t| hidden_in(t)).chain(first).collect()
 }

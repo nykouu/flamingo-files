@@ -69,16 +69,16 @@ fn ooxml(z: &mut Zip, ext: &str) -> Option<Section> {
         && let Ok(doc) = roxmltree::Document::parse(&xml)
     {
         let n = |local: &str| first(&doc, local).and_then(|v| v.parse::<usize>().ok()).filter(|n| *n > 0);
-        if let Some(p) = n(t("Pages")) {
+        if let Some(p) = n("Pages") {
             s.row(t("Pages"), p.to_string());
         }
-        if let Some(w) = n(t("Words")) {
+        if let Some(w) = n("Words") {
             s.row(t("Words"), w.to_string());
         }
-        if let Some(sl) = n(t("Slides")) {
+        if let Some(sl) = n("Slides") {
             s.row(t("Slides"), sl.to_string());
         }
-        if let Some(app) = first(&doc, t("Application")) {
+        if let Some(app) = first(&doc, "Application") {
             let v = first(&doc, "AppVersion").map(|v| tr!("{} {}", app, v)).unwrap_or(app);
             s.row(t("Made With"), v);
         }

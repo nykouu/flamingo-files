@@ -3,7 +3,6 @@
 //! `tuck_core::textscheme`), written as a style scheme into the cache and
 //! read back through GtkSourceView's scheme manager; else Adwaita's.
 
-use tuck_core::i18n::t;
 use std::cell::Cell;
 
 thread_local! {
@@ -33,5 +32,5 @@ pub fn scheme() -> Option<sourceview5::StyleScheme> {
         }
     }
     let dark = adw::StyleManager::default().is_dark();
-    manager.scheme(if dark { "Adwaita-dark" } else { t("Adwaita") })
+    manager.scheme(if dark { "Adwaita-dark" } else { "Adwaita" })
 }

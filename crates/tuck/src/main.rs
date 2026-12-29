@@ -434,7 +434,7 @@ fn show_shortcuts(parent: Option<&gtk::Window>) {
     // Keys handled inside the file views rather than as actions.
     let g = adw::PreferencesGroup::builder().title(t("In the File View")).build();
     for (keys, label) in [
-        (t("Return"), t("Open")),
+        ("Return", t("Open")),
         ("<Ctrl>Return", t("Open folder in new tab")),
         ("BackSpace", t("Back")),
         ("<Ctrl>Tab", t("Next tab")),

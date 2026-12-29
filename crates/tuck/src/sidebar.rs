@@ -1252,7 +1252,7 @@ async fn udisks_label(object: &str) -> Option<String> {
 async fn udisks_text(object: &str, property: &str) -> Option<String> {
     let bus = gio::bus_get_future(gio::BusType::System).await.ok()?;
     let reply = bus
-        .call_future(Some(UDISKS), object, "org.freedesktop.DBus.Properties", t("Get"),
+        .call_future(Some(UDISKS), object, "org.freedesktop.DBus.Properties", "Get",
                      Some(&("org.freedesktop.UDisks2.Block", property).to_variant()),
                      Some(glib::VariantTy::new("(v)").unwrap()), gio::DBusCallFlags::NONE, 10_000)
         .await
@@ -1268,7 +1268,7 @@ async fn udisks_mount_read_only(object: &str) -> Result<String, String> {
     options.insert("options", "ro");
     let params = glib::Variant::tuple_from_iter([options.end()]);
     let reply = bus
-        .call_future(Some(UDISKS), object, "org.freedesktop.UDisks2.Filesystem", t("Mount"), Some(&params),
+        .call_future(Some(UDISKS), object, "org.freedesktop.UDisks2.Filesystem", "Mount", Some(&params),
                      Some(glib::VariantTy::new("(s)").unwrap()), gio::DBusCallFlags::ALLOW_INTERACTIVE_AUTHORIZATION, 120_000)
         .await
         .map_err(udisks_words)?;
@@ -1309,7 +1309,7 @@ async fn udisks_unmount(object: &str) -> Result<(), String> {
     let bus = gio::bus_get_future(gio::BusType::System).await.map_err(|e| e.message().to_string())?;
     let params = glib::Variant::tuple_from_iter([glib::VariantDict::new(None).end()]);
     match bus
-        .call_future(Some(UDISKS), object, "org.freedesktop.UDisks2.Filesystem", t("Unmount"), Some(&params), None,
+        .call_future(Some(UDISKS), object, "org.freedesktop.UDisks2.Filesystem", "Unmount", Some(&params), None,
                      gio::DBusCallFlags::ALLOW_INTERACTIVE_AUTHORIZATION, 120_000)
         .await
     {
@@ -1335,7 +1335,7 @@ async fn udisks_format(object: &str, kind: &str, label: &str, mkfs_args: &[&str]
         options.insert("mkfs-args", mkfs_args.iter().map(|s| s.to_string()).collect::<Vec<_>>());
     }
     let params = glib::Variant::tuple_from_iter([kind.to_variant(), options.end()]);
-    bus.call_future(Some(UDISKS), object, "org.freedesktop.UDisks2.Block", t("Format"), Some(&params), None,
+    bus.call_future(Some(UDISKS), object, "org.freedesktop.UDisks2.Block", "Format", Some(&params), None,
                     gio::DBusCallFlags::ALLOW_INTERACTIVE_AUTHORIZATION, 30 * 60_000)
         .await
         .map(|_| ())

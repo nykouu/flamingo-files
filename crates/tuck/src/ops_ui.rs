@@ -392,15 +392,15 @@ impl Window {
         use std::os::unix::fs::PermissionsExt;
         let text = std::fs::read_to_string(path).unwrap_or_default();
         let groups = tuck_core::servicemenu::parse_ini(&text);
-        let Some(entry) = groups.get(t("Desktop Entry")) else {
+        let Some(entry) = groups.get("Desktop Entry") else {
             self.toast(t("This launcher has no [Desktop Entry] section."));
             return;
         };
-        let title = entry.get(t("Name")).cloned().unwrap_or_else(|| name_of(path));
-        let kind = entry.get(t("Type")).map(String::as_str).unwrap_or(t("Application"));
+        let title = entry.get("Name").cloned().unwrap_or_else(|| name_of(path));
+        let kind = entry.get("Type").map(String::as_str).unwrap_or("Application");
         let what = match kind {
             "Link" => entry.get("URL").cloned().unwrap_or_default(),
-            _ => entry.get(t("Exec")).cloned().unwrap_or_default(),
+            _ => entry.get("Exec").cloned().unwrap_or_default(),
         };
         if what.is_empty() || !matches!(kind, "Application" | "Link") {
             self.toast(&tr!("“{}” has nothing to start.", title));

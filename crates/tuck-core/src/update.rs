@@ -194,7 +194,7 @@ fn agent(timeout: Option<Duration>) -> ureq::Agent {
 fn get_text(url: &str) -> Result<String, String> {
     let mut resp = agent(Some(Duration::from_secs(30)))
         .get(url)
-        .header(t("Accept"), "application/vnd.github+json")
+        .header("Accept", "application/vnd.github+json")
         .call()
         .map_err(|e| friendly(&e))?;
     resp.body_mut().read_to_string().map_err(|e| friendly(&e))

@@ -381,13 +381,13 @@ fn comic(p: &Path) -> Option<Book> {
         && let Ok(doc) = roxmltree::Document::parse(xml)
     {
         let get = |k: &str| doc.descendants().find(|n| n.tag_name().name() == k).and_then(|n| n.text()).map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
-        if let Some(t) = get(t("Title")) {
+        if let Some(t) = get("Title") {
             s.row(crate::i18n::t("Title"), t);
         }
-        if let Some(v) = series(get(t("Series")), get(t("Number"))) {
+        if let Some(v) = series(get("Series"), get("Number")) {
             s.row(t("Series"), v);
         }
-        for (label, k) in [(t("Writer"), t("Writer")), (t("Artist"), t("Penciller")), (t("Publisher"), t("Publisher")), (t("Year"), t("Year")), (t("Language"), "LanguageISO")] {
+        for (label, k) in [(t("Writer"), "Writer"), (t("Artist"), "Penciller"), (t("Publisher"), "Publisher"), (t("Year"), "Year"), (t("Language"), "LanguageISO")] {
             if let Some(v) = get(k) {
                 s.row(label, if label == "Language" { super::language(&v) } else { v });
             }

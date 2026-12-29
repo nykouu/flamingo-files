@@ -457,13 +457,13 @@ fn desktop_entry(path: &std::path::Path) -> Option<glib::KeyFile> {
     std::fs::File::open(path).ok()?.take(64 * 1024).read_to_string(&mut text).ok()?;
     let keys = glib::KeyFile::new();
     keys.load_from_data(&text, glib::KeyFileFlags::NONE).ok()?;
-    keys.has_group(t("Desktop Entry")).then_some(keys)
+    keys.has_group("Desktop Entry").then_some(keys)
 }
 
 /// A launcher's Name=, in the desktop's language where it has one
 pub fn desktop_name(path: &std::path::Path) -> Option<String> {
     let keys = desktop_entry(path)?;
-    let name = keys.locale_string(t("Desktop Entry"), t("Name"), None).ok()?;
+    let name = keys.locale_string("Desktop Entry", "Name", None).ok()?;
     let name = name.trim();
     (!name.is_empty()).then(|| name.to_string())
 }
@@ -475,7 +475,7 @@ pub fn desktop_name(path: &std::path::Path) -> Option<String> {
 /// own never showed.)
 pub fn desktop_icon(path: &std::path::Path) -> Option<gio::Icon> {
     let keys = desktop_entry(path)?;
-    let icon = keys.string(t("Desktop Entry"), t("Icon")).ok()?;
+    let icon = keys.string("Desktop Entry", "Icon").ok()?;
     let icon = icon.trim();
     if icon.is_empty() {
         return None;
