@@ -45,7 +45,13 @@ impl EntryMeta {
 }
 
 pub fn is_hidden_name(name: &str) -> bool {
-    name.starts_with('.') || name.ends_with('~') || is_folder_settings(name)
+    name.starts_with('.') || name.ends_with('~') || is_folder_settings(name) || is_lost_found(name)
+}
+
+/// The folder a file system checker (fsck) puts what it recovers in, at
+/// the top of every ext2/3/4 drive: hidden as dot files are
+pub fn is_lost_found(name: &str) -> bool {
+    name == "lost+found"
 }
 
 /// The files Windows (Desktop.ini) and macOS (.DS_Store) leave in folders
@@ -76,6 +82,8 @@ mod tests {
         assert!(is_hidden_name("desktop.INI"));
         assert!(is_hidden_name(".DS_Store"));
         assert!(!is_hidden_name("desktop.ini.bak"));
+        assert!(is_hidden_name("lost+found"));
+        assert!(!is_hidden_name("lost+found.txt"));
     }
 
     #[test]

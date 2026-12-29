@@ -99,6 +99,7 @@ pub fn show(parent: &gtk::Widget, items: &[FileItem]) {
     if !paths.is_empty() && paths.len() == items.len() {
         let dotted = items.iter().all(|i| i.name().starts_with('.'));
         let settings = !dotted && items.iter().all(|i| tuck_core::entry::is_folder_settings(&i.name()));
+        let fsck = !dotted && items.iter().all(|i| tuck_core::entry::is_lost_found(&i.name()));
         let mine = paths.iter().all(|p| tuck_core::hiddenset::contains(p));
         let hidden = adw::SwitchRow::builder()
             .title(t("Hidden"))
@@ -106,11 +107,13 @@ pub fn show(parent: &gtk::Widget, items: &[FileItem]) {
                 t("Its name starts with a dot, which hides it everywhere")
             } else if settings {
                 t("Windows keeps a folder’s settings in it, so it is always hidden")
+            } else if fsck {
+                t("Where a disk check puts what it recovers, so it is always hidden")
             } else {
                 t("Hide it in Flamingo Files, without renaming it. Other apps still show it")
             })
-            .active(dotted || settings || mine)
-            .sensitive(!dotted && !settings)
+            .active(dotted || settings || fsck || mine)
+            .sensitive(!dotted && !settings && !fsck)
             .build();
         let paths = paths.clone();
         hidden.connect_active_notify(move |r| {
