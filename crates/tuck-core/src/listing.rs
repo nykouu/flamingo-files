@@ -40,6 +40,8 @@ pub struct Sniffed {
     pub otf_font: bool,
     /// A .3ds that is a 3D Studio model (not a Nintendo 3DS game)
     pub studio_3ds: bool,
+    /// A .conf that is a WireGuard configuration
+    pub wireguard: bool,
 }
 
 impl Sniffed {
@@ -50,6 +52,7 @@ impl Sniffed {
             music: crate::vgm::sniffed(path),
             otf_font: lower.ends_with(".otf") && crate::fonts::looks_like_font(path),
             studio_3ds: lower.ends_with(".3ds") && crate::model3d::is_3d_studio(path),
+            wireguard: lower.ends_with(".conf") && crate::wireguard::is_config_file(path),
         }
     }
 }

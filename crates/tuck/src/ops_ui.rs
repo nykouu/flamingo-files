@@ -281,6 +281,7 @@ impl Window {
             return;
         }
         let window = self.gtk_window();
+        let mut tunnels: Vec<gio::File> = Vec::new();
         for item in files {
             if !choose_app && crate::admin_ui::is_admin(&item.target()) {
                 self.admin_open(&item);
@@ -327,6 +328,17 @@ impl Window {
                 && tuck_core::qemu::format_of(&p).is_some()
             {
                 self.run_qemu(&p);
+                continue;
+            }
+            // A WireGuard configuration is added to Flamingo Settings' VPNs
+            // (all of them at once, below); Open With still edits it
+            if !choose_app
+                && !item.is_dir()
+                && let Some(p) = item.path()
+                && tuck_core::wireguard::is_config_file(&p)
+                && vpn_settings().is_some()
+            {
+                tunnels.push(gio::File::for_path(p));
                 continue;
             }
             // A launcher (.desktop) starts its program, as from the app grid;
@@ -385,6 +397,14 @@ impl Window {
                     }
                 }
             });
+        }
+        if !tunnels.is_empty()
+            && let Some(app) = vpn_settings()
+        {
+            let ctx = gtk::prelude::WidgetExt::display(&window).app_launch_context();
+            if let Err(e) = app.launch(&tunnels, Some(&ctx)) {
+                self.toast(&tr!("Couldn't start {}: {}", app.name(), e.message()));
+            }
         }
     }
 
@@ -1507,6 +1527,14 @@ impl Window {
             self.toast(&e);
         }
     }
+}
+
+/// Flamingo Settings, when it is installed and takes VPN configurations
+/// (an older one's menu entry takes no files: it would open without them)
+fn vpn_settings() -> Option<gio::AppInfo> {
+    use tuck_core::wireguard;
+    let app = gio::AppInfo::all().into_iter().find(|a| a.id().is_some_and(|id| id == wireguard::SETTINGS_ID))?;
+    (app.supports_files() && app.supported_types().iter().any(|t| t == wireguard::MIME)).then_some(app)
 }
 
 /// Starts a QEMU disk image in QEMU. With a window, QEMU's last word is

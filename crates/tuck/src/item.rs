@@ -401,6 +401,9 @@ fn describe_sniffed(name: &str, content_type: &str, sn: &tuck_core::listing::Sni
     if lower.ends_with(".3ds") && sn.studio_3ds {
         return t("3D Studio model").into();
     }
+    if sn.wireguard {
+        return t("WireGuard configuration").into();
+    }
     describe(content_type)
 }
 
@@ -432,6 +435,9 @@ fn describe_named(name: &str, content_type: &str, path: Option<&std::path::Path>
     }
     if lower.ends_with(".3ds") && path.is_some_and(tuck_core::model3d::is_3d_studio) {
         return t("3D Studio model").into();
+    }
+    if lower.ends_with(".conf") && path.is_some_and(tuck_core::wireguard::is_config_file) {
+        return t("WireGuard configuration").into();
     }
     describe(content_type)
 }

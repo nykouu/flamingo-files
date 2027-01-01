@@ -45,6 +45,7 @@ pub mod photo;
 pub mod psd;
 pub mod qemu;
 pub mod vectorcraft;
+pub mod wireguard;
 pub mod portal;
 pub mod preview;
 pub mod remote;
