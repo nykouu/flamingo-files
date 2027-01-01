@@ -2,7 +2,7 @@
 # Fedora and openSUSE. Builds offline from the source tarball plus a
 # vendored-crates tarball; packaging/rpm/make-sources.sh creates both.
 Name:           flamingo-files
-Version:        0.2.18
+Version:        0.2.19
 Release:        1%{?dist}
 Summary:        Fast, friendly file manager
 # Flamingo Files is GPL-3.0-or-later; bundled icons are MIT (Tabler) and Apache-2.0
@@ -123,6 +123,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.nykouu.Flam
 %{_datadir}/icons/hicolor/*/apps/io.github.nykouu.FlamingoFiles.*
 
 %changelog
+* Fri Jan 01 2027 nykouu <nykouu@users.noreply.github.com> - 0.2.19-1
+- Open as Admin for folders, QEMU disk images start in QEMU, and WireGuard configurations open in Flamingo Settings as VPNs
+
 * Mon Dec 28 2026 nykouu <nykouu@users.noreply.github.com> - 0.2.18-1
 - The file picker opens in other apps again (0.2.17's could not start); Add to Archive gains a compression level, a folder inside and moving the originals to the Trash; VectorCraft documents show their artwork; covers on MPRIS are square; flamingo-files --thumbnail for Flamingo's desktop icons; lost+found is hidden; names that translations broke (drives, launchers, shortcuts) fixed; build images from whichever registry answers
 
