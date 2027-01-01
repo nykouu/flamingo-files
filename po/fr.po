@@ -2317,7 +2317,7 @@ msgstr "Qualité"
 
 #: crates/tuck/src/addons_ui.rs:126 crates/tuck/src/info.rs:798
 #: crates/tuck/src/info.rs:810 crates/tuck/src/info.rs:841
-#: crates/tuck/src/pane.rs:2710 crates/tuck/src/properties.rs:55
+#: crates/tuck/src/pane.rs:2727 crates/tuck/src/properties.rs:55
 msgid "Size"
 msgstr "Taille"
 
@@ -2447,6 +2447,127 @@ msgstr "Échec de la conversion"
 msgid "{} needs a program that isn't installed. {}"
 msgstr "{} a besoin d’un programme qui n’est pas installé. {}"
 
+#: crates/tuck/src/admin_ui.rs:104 crates/tuck/src/ops_ui.rs:593
+#: crates/tuck/src/ops_ui.rs:780
+msgid "Copied"
+msgstr "Copié"
+
+#: crates/tuck/src/admin_ui.rs:104 crates/tuck/src/ops_ui.rs:780
+msgid "Moved"
+msgstr "Déplacé"
+
+#: crates/tuck/src/admin_ui.rs:106 crates/tuck/src/ops_ui.rs:782
+msgid "{} was cancelled. {} finished; nothing was left half-done."
+msgstr "Opération annulée ({}). {} terminés ; rien n’est resté à moitié fait."
+
+#: crates/tuck/src/admin_ui.rs:110 crates/tuck/src/ops_ui.rs:786
+msgid "Some Items Couldn't Be Copied"
+msgstr "Certains éléments n’ont pas pu être copiés"
+
+#: crates/tuck/src/admin_ui.rs:110 crates/tuck/src/ops_ui.rs:786
+msgid "Some Items Couldn't Be Moved"
+msgstr "Certains éléments n’ont pas pu être déplacés"
+
+#: crates/tuck/src/admin_ui.rs:130 crates/tuck/src/ops_ui.rs:911
+msgid "Deleting {}"
+msgstr "Suppression de {}"
+
+#: crates/tuck/src/admin_ui.rs:151 crates/tuck/src/ops_ui.rs:921
+msgid "Deleted {} permanently"
+msgstr "{} supprimé définitivement"
+
+#: crates/tuck/src/admin_ui.rs:153 crates/tuck/src/ops_ui.rs:887
+#: crates/tuck/src/ops_ui.rs:923 crates/tuck/src/ops_ui.rs:1006
+msgid "Some Items Couldn't Be Deleted"
+msgstr "Certains éléments n’ont pas pu être supprimés"
+
+#: crates/tuck/src/admin_ui.rs:169 crates/tuck/src/admin_ui.rs:201
+#: crates/tuck/src/ops_ui.rs:1033 crates/tuck/src/ops_ui.rs:1120
+#: crates/tuck/src/ops_ui.rs:1147 crates/tuck-core/src/ops.rs:898
+msgid "An item named “{}” already exists here."
+msgstr "Un élément nommé « {} » existe déjà ici."
+
+#: crates/tuck/src/admin_ui.rs:171 crates/tuck/src/main.rs:120
+#: crates/tuck/src/ops_ui.rs:1035 crates/tuck/src/sidebar.rs:277
+#: crates/tuck/src/sidebar.rs:392
+msgid "Rename"
+msgstr "Renommer"
+
+#: crates/tuck/src/admin_ui.rs:191 crates/tuck/src/ops_ui.rs:1042
+#: crates/tuck/src/ops_ui.rs:1058
+msgid "Couldn't Rename"
+msgstr "Renommage impossible"
+
+#: crates/tuck/src/admin_ui.rs:202 crates/tuck/src/ops_ui.rs:1107
+#: crates/tuck/src/ops_ui.rs:1118 crates/tuck/src/ops_ui.rs:1121
+msgid "New Folder"
+msgstr "Nouveau dossier"
+
+#: crates/tuck/src/admin_ui.rs:202 crates/tuck/src/ops_ui.rs:1148
+msgid "New Document"
+msgstr "Nouveau document"
+
+#: crates/tuck/src/admin_ui.rs:219 crates/tuck/src/ops_ui.rs:1127
+msgid "Couldn't Create Folder"
+msgstr "Impossible de créer le dossier"
+
+#: crates/tuck/src/admin_ui.rs:219 crates/tuck/src/ops_ui.rs:1154
+msgid "Couldn't Create Document"
+msgstr "Impossible de créer le document"
+
+#: crates/tuck/src/admin_ui.rs:231 crates/tuck/src/ops_ui.rs:1092
+msgid "Link to {}"
+msgstr "Lien vers {}"
+
+#: crates/tuck/src/admin_ui.rs:238 crates/tuck/src/ops_ui.rs:1102
+msgid "Couldn't Create Link"
+msgstr "Impossible de créer le lien"
+
+#: crates/tuck/src/admin_ui.rs:261
+msgid "No app here can open “{}” as the administrator."
+msgstr "Aucune application ne peut ouvrir « {} » en tant qu’administrateur."
+
+#: crates/tuck/src/admin_ui.rs:266 crates/tuck/src/install_ui.rs:70
+#: crates/tuck/src/ops_ui.rs:72 crates/tuck/src/ops_ui.rs:115
+#: crates/tuck/src/ops_ui.rs:294 crates/tuck/src/ops_ui.rs:544
+msgid "Couldn't start {}: {}"
+msgstr "Impossible de lancer {} : {}"
+
+#: crates/tuck/src/admin_ui.rs:49 crates/tuck/src/ops_ui.rs:47
+#: crates/tuck-core/src/format.rs:29
+msgid "1 item"
+msgstr "1 élément"
+
+#: crates/tuck/src/admin_ui.rs:49 crates/tuck/src/ops_ui.rs:47
+#: crates/tuck/src/properties.rs:34 crates/tuck-core/src/format.rs:29
+msgid "{} items"
+msgstr "{} éléments"
+
+#: crates/tuck/src/admin_ui.rs:61
+msgid "This folder can't be opened as the administrator."
+msgstr "Ce dossier ne peut pas être ouvert en tant qu’administrateur."
+
+#: crates/tuck/src/admin_ui.rs:86 crates/tuck/src/ops_ui.rs:751
+msgid "Copying"
+msgstr "Copie"
+
+#: crates/tuck/src/admin_ui.rs:86 crates/tuck/src/ops_ui.rs:751
+msgid "Moving"
+msgstr "Déplacement"
+
+#: crates/tuck/src/admin_ui.rs:87 crates/tuck/src/admin_ui.rs:108
+#: crates/tuck/src/ops_ui.rs:752 crates/tuck/src/ops_ui.rs:784
+msgid "{} {} to “{}”"
+msgstr "{} : {} vers « {} »"
+
+#: crates/tuck/src/admin_work.rs:123
+msgid "A folder can't be put inside itself."
+msgstr "Un dossier ne peut pas être placé dans lui-même."
+
+#: crates/tuck/src/admin_work.rs:208
+msgid "Its name can't be read."
+msgstr "Son nom est illisible."
+
 #: crates/tuck/src/album_ui.rs:115
 msgid "{} h {} min"
 msgstr "{} h {} min"
@@ -2553,7 +2674,7 @@ msgstr "Pourcentage de la taille normale"
 msgid "Spacing"
 msgstr "Espacement"
 
-#: crates/tuck/src/appearance_ui.rs:54 crates/tuck/src/main.rs:91
+#: crates/tuck/src/appearance_ui.rs:54 crates/tuck/src/main.rs:93
 #: crates/tuck/src/prefs.rs:52
 msgid "Compact"
 msgstr "Compact"
@@ -2602,7 +2723,7 @@ msgstr "Enregistrement de « {} »"
 msgid "Couldn't Save the Archive"
 msgstr "Impossible d’enregistrer l’archive"
 
-#: crates/tuck/src/archives_ui.rs:52 crates/tuck/src/ops_ui.rs:1158
+#: crates/tuck/src/archives_ui.rs:52 crates/tuck/src/ops_ui.rs:1236
 #: crates/tuck-core/src/archive/mod.rs:580
 #: crates/tuck-core/src/details/archive.rs:28
 msgid "Archive"
@@ -2612,32 +2733,36 @@ msgstr "Archive"
 msgid "Current Folder Menu"
 msgstr "Menu du dossier actuel"
 
-#: crates/tuck/src/breadcrumb.rs:381
+#: crates/tuck/src/breadcrumb.rs:383
 msgid "“{}” doesn't exist. Check the spelling and try again."
 msgstr "« {} » n’existe pas. Vérifiez l’orthographe et réessayez."
 
-#: crates/tuck/src/breadcrumb.rs:383
+#: crates/tuck/src/breadcrumb.rs:385
 msgid "“{}” is a file, not a folder."
 msgstr "« {} » est un fichier, pas un dossier."
 
-#: crates/tuck/src/breadcrumb.rs:538 crates/tuck/src/sidebar.rs:902
+#: crates/tuck/src/breadcrumb.rs:540 crates/tuck/src/sidebar.rs:902
 msgid "Home Disk"
 msgstr "Disque personnel"
 
-#: crates/tuck/src/breadcrumb.rs:580 crates/tuck/src/cleaner_ui.rs:155
-#: crates/tuck/src/pane.rs:2759 crates/tuck/src/sidebar.rs:826
+#: crates/tuck/src/breadcrumb.rs:582 crates/tuck/src/cleaner_ui.rs:155
+#: crates/tuck/src/pane.rs:2776 crates/tuck/src/sidebar.rs:826
 #: crates/tuck-core/src/cleaner.rs:137
 msgid "Trash"
 msgstr "Corbeille"
 
-#: crates/tuck/src/breadcrumb.rs:581 crates/tuck/src/pane.rs:2760
+#: crates/tuck/src/breadcrumb.rs:583 crates/tuck/src/pane.rs:2777
 #: crates/tuck/src/sidebar.rs:825
 msgid "Recent"
 msgstr "Récents"
 
-#: crates/tuck/src/breadcrumb.rs:582 crates/tuck/src/sidebar.rs:827
+#: crates/tuck/src/breadcrumb.rs:584 crates/tuck/src/sidebar.rs:827
 msgid "Network"
 msgstr "Réseau"
+
+#: crates/tuck/src/breadcrumb.rs:585
+msgid "Administrator"
+msgstr "Administrateur"
 
 #: crates/tuck/src/breadcrumb.rs:70 crates/tuck/src/properties.rs:61
 msgid "Location"
@@ -2673,7 +2798,7 @@ msgstr "{} fichiers supprimés."
 msgid " {} couldn't be removed (they may be in use)."
 msgstr " {} n’ont pas pu être supprimés (ils sont peut-être utilisés)."
 
-#: crates/tuck/src/cleaner_ui.rs:141 crates/tuck/src/window.rs:277
+#: crates/tuck/src/cleaner_ui.rs:141 crates/tuck/src/window.rs:284
 msgid "Nothing selected"
 msgstr "Rien de sélectionné"
 
@@ -2721,7 +2846,7 @@ msgstr "Recherche des caches…"
 msgid "Measuring what can be cleaned. Nothing is deleted yet."
 msgstr "Mesure de ce qui peut être nettoyé. Rien n’est encore supprimé."
 
-#: crates/tuck/src/cleaner_ui.rs:34 crates/tuck/src/window.rs:290
+#: crates/tuck/src/cleaner_ui.rs:34 crates/tuck/src/window.rs:297
 msgid "Done"
 msgstr "Terminé"
 
@@ -2769,7 +2894,7 @@ msgstr "Document"
 msgid "Modified {}"
 msgstr "Modifié {}"
 
-#: crates/tuck/src/columns_ui.rs:77 crates/tuck/src/main.rs:93
+#: crates/tuck/src/columns_ui.rs:77 crates/tuck/src/main.rs:95
 #: crates/tuck/src/prefs.rs:52
 msgid "Columns"
 msgstr "Colonnes"
@@ -2859,11 +2984,11 @@ msgstr "Supprimer définitivement {} éléments ?"
 msgid "This can't be undone. The items won't go to the Trash."
 msgstr "C’est irréversible. Les éléments n’iront pas à la corbeille."
 
-#: crates/tuck/src/dialogs.rs:120 crates/tuck/src/ops_ui.rs:796
+#: crates/tuck/src/dialogs.rs:120 crates/tuck/src/ops_ui.rs:848
 msgid "_Delete Permanently"
 msgstr "Supprimer définitivement"
 
-#: crates/tuck/src/dialogs.rs:174 crates/tuck/src/pane.rs:2313
+#: crates/tuck/src/dialogs.rs:174 crates/tuck/src/pane.rs:2330
 #: crates/tuck/src/sidebar.rs:1370 crates/tuck-core/src/details/installer.rs:99
 #: crates/tuck-core/src/details/installer.rs:213
 #: crates/tuck-core/src/details/installer.rs:264
@@ -3021,17 +3146,17 @@ msgstr "• {}\n"
 msgid "Search icons"
 msgstr "Rechercher des icônes"
 
-#: crates/tuck/src/folders_ui.rs:169 crates/tuck/src/pane.rs:2755
+#: crates/tuck/src/folders_ui.rs:169 crates/tuck/src/pane.rs:2772
 #: crates/tuck/src/sidebar.rs:894
 msgid "Computer"
 msgstr "Ordinateur"
 
-#: crates/tuck/src/folders_ui.rs:171 crates/tuck/src/pane.rs:2747
+#: crates/tuck/src/folders_ui.rs:171 crates/tuck/src/pane.rs:2764
 #: crates/tuck/src/sidebar.rs:824
 msgid "Home"
 msgstr "Dossier personnel"
 
-#: crates/tuck/src/folders_ui.rs:98 crates/tuck/src/pane.rs:2165
+#: crates/tuck/src/folders_ui.rs:98 crates/tuck/src/pane.rs:2182
 #: crates/tuck/src/sidebar.rs:115 crates/tuck-core/src/details/archive.rs:61
 msgid "Folders"
 msgstr "Dossiers"
@@ -3194,11 +3319,11 @@ msgid "Link to"
 msgstr "Lien vers"
 
 #: crates/tuck/src/info.rs:820 crates/tuck/src/info.rs:883
-#: crates/tuck/src/pane.rs:2326 crates/tuck/src/quicklook.rs:1240
+#: crates/tuck/src/pane.rs:2343 crates/tuck/src/quicklook.rs:1240
 msgid "Where"
 msgstr "Emplacement"
 
-#: crates/tuck/src/info.rs:827 crates/tuck/src/window.rs:1336
+#: crates/tuck/src/info.rs:827 crates/tuck/src/window.rs:1364
 msgid "{} items selected"
 msgstr "{} éléments sélectionnés"
 
@@ -3346,12 +3471,6 @@ msgstr "Le journal est vide."
 msgid "Install log"
 msgstr "Journal d’installation"
 
-#: crates/tuck/src/install_ui.rs:70 crates/tuck/src/ops_ui.rs:72
-#: crates/tuck/src/ops_ui.rs:115 crates/tuck/src/ops_ui.rs:280
-#: crates/tuck/src/ops_ui.rs:530
-msgid "Couldn't start {}: {}"
-msgstr "Impossible de lancer {} : {}"
-
 #: crates/tuck/src/item.rs:399 crates/tuck/src/item.rs:431
 msgid "Wavefront .OBJ file"
 msgstr "Fichier .OBJ Wavefront"
@@ -3385,364 +3504,363 @@ msgid "File Operations"
 msgstr "Opérations sur les fichiers"
 
 #: crates/tuck/src/main.rs:100
+msgid "Show sidebar"
+msgstr "Afficher le panneau latéral"
+
+#: crates/tuck/src/main.rs:101
+msgid "Show information panel"
+msgstr "Afficher le panneau d’informations"
+
+#: crates/tuck/src/main.rs:102
 msgid "Show terminal panel"
 msgstr "Afficher le panneau du terminal"
 
-#: crates/tuck/src/main.rs:101
+#: crates/tuck/src/main.rs:103
 msgid "Show folders panel"
 msgstr "Afficher le panneau des dossiers"
 
-#: crates/tuck/src/main.rs:103 crates/tuck/src/main.rs:104
-#: crates/tuck/src/main.rs:113 crates/tuck/src/main.rs:114
+#: crates/tuck/src/main.rs:105 crates/tuck/src/main.rs:106
+#: crates/tuck/src/main.rs:115 crates/tuck/src/main.rs:116
 msgid "Selection"
 msgstr "Sélection"
 
-#: crates/tuck/src/main.rs:103
+#: crates/tuck/src/main.rs:105
 msgid "Filter items"
 msgstr "Filtrer les éléments"
 
-#: crates/tuck/src/main.rs:104
+#: crates/tuck/src/main.rs:106
 msgid "Selection mode"
 msgstr "Mode sélection"
 
-#: crates/tuck/src/main.rs:105 crates/tuck/src/main.rs:106
-#: crates/tuck/src/main.rs:107 crates/tuck/src/prefs.rs:19
+#: crates/tuck/src/main.rs:107 crates/tuck/src/main.rs:108
+#: crates/tuck/src/main.rs:109 crates/tuck/src/prefs.rs:19
 #: crates/tuck/src/properties.rs:51 crates/tuck/src/properties.rs:266
 msgid "General"
 msgstr "Général"
 
-#: crates/tuck/src/main.rs:105
+#: crates/tuck/src/main.rs:107
 msgid "Keyboard shortcuts"
 msgstr "Raccourcis clavier"
 
-#: crates/tuck/src/main.rs:106
+#: crates/tuck/src/main.rs:108
 msgid "Preferences"
 msgstr "Préférences"
 
-#: crates/tuck/src/main.rs:107
+#: crates/tuck/src/main.rs:109
 msgid "Quit"
 msgstr "Quitter"
 
-#: crates/tuck/src/main.rs:113
+#: crates/tuck/src/main.rs:115
 msgid "Select all"
 msgstr "Tout sélectionner"
 
-#: crates/tuck/src/main.rs:114
+#: crates/tuck/src/main.rs:116
 msgid "Invert selection"
 msgstr "Inverser la sélection"
 
-#: crates/tuck/src/main.rs:115 crates/tuck/src/main.rs:116
 #: crates/tuck/src/main.rs:117 crates/tuck/src/main.rs:118
 #: crates/tuck/src/main.rs:119 crates/tuck/src/main.rs:120
+#: crates/tuck/src/main.rs:121 crates/tuck/src/main.rs:122
 msgid "Files"
 msgstr "Fichiers"
 
-#: crates/tuck/src/main.rs:115
+#: crates/tuck/src/main.rs:117
 msgid "Copy"
 msgstr "Copier"
 
-#: crates/tuck/src/main.rs:116 crates/tuck/src/ops_ui.rs:579
+#: crates/tuck/src/main.rs:118 crates/tuck/src/ops_ui.rs:593
 msgid "Cut"
 msgstr "Coupé"
 
-#: crates/tuck/src/main.rs:117
+#: crates/tuck/src/main.rs:119
 msgid "Paste"
 msgstr "Coller"
 
-#: crates/tuck/src/main.rs:118 crates/tuck/src/ops_ui.rs:975
-#: crates/tuck/src/sidebar.rs:277 crates/tuck/src/sidebar.rs:392
-msgid "Rename"
-msgstr "Renommer"
-
-#: crates/tuck/src/main.rs:119
+#: crates/tuck/src/main.rs:121
 msgid "Duplicate"
 msgstr "Dupliquer"
 
-#: crates/tuck/src/main.rs:120
+#: crates/tuck/src/main.rs:122
 msgid "Delete"
 msgstr "Supprimer"
 
-#: crates/tuck/src/main.rs:120 crates/tuck/src/window.rs:282
+#: crates/tuck/src/main.rs:122 crates/tuck/src/window.rs:289
 msgid "Move to Trash"
 msgstr "Mettre à la corbeille"
 
-#: crates/tuck/src/main.rs:121
+#: crates/tuck/src/main.rs:123
 msgid "Delete permanently"
 msgstr "Supprimer définitivement"
 
-#: crates/tuck/src/main.rs:122
+#: crates/tuck/src/main.rs:124
 msgid "New folder"
 msgstr "Nouveau dossier"
 
-#: crates/tuck/src/main.rs:123 crates/tuck/src/properties.rs:24
+#: crates/tuck/src/main.rs:125 crates/tuck/src/properties.rs:24
 #: crates/tuck/src/sidebar.rs:320
 msgid "Properties"
 msgstr "Propriétés"
 
-#: crates/tuck/src/main.rs:124
+#: crates/tuck/src/main.rs:126
 msgid "Copy path"
 msgstr "Copier le chemin"
 
-#: crates/tuck/src/main.rs:125
+#: crates/tuck/src/main.rs:127
 msgid "Open terminal here"
 msgstr "Ouvrir un terminal ici"
 
-#: crates/tuck/src/main.rs:126
+#: crates/tuck/src/main.rs:128
 msgid "Undo"
 msgstr "Annuler"
 
-#: crates/tuck/src/main.rs:127
+#: crates/tuck/src/main.rs:129
 msgid "Redo"
 msgstr "Rétablir"
 
-#: crates/tuck/src/main.rs:128
+#: crates/tuck/src/main.rs:130
 msgid "Quick Look (also Space)"
 msgstr "Coup d’œil (aussi Espace)"
 
-#: crates/tuck/src/main.rs:201
+#: crates/tuck/src/main.rs:203
 msgid "Open a new window"
 msgstr "Ouvrir une nouvelle fenêtre"
 
-#: crates/tuck/src/main.rs:202
+#: crates/tuck/src/main.rs:204
 msgid "Serve other apps' file dialogs (started by D-Bus)"
 msgstr ""
 "Servir les dialogues de fichiers des autres applications (lancé par D-Bus)"
 
-#: crates/tuck/src/main.rs:203
+#: crates/tuck/src/main.rs:205
 msgid "Answer other apps' “Show in folder” (started by D-Bus)"
 msgstr ""
 "Répondre aux « Afficher dans le dossier » des autres applications (lancé par "
 "D-Bus)"
 
-#: crates/tuck/src/main.rs:204
+#: crates/tuck/src/main.rs:206
 msgid "Show the version and exit"
 msgstr "Afficher la version et quitter"
 
-#: crates/tuck/src/main.rs:450
+#: crates/tuck/src/main.rs:452
 msgid "In the File View"
 msgstr "Dans la vue des fichiers"
 
-#: crates/tuck/src/main.rs:452 crates/tuck/src/notify.rs:72
+#: crates/tuck/src/main.rs:454 crates/tuck/src/notify.rs:72
 #: crates/tuck/src/properties.rs:276 crates/tuck/src/properties.rs:280
 #: crates/tuck/src/quicklook.rs:74 crates/tuck/src/quicklook.rs:289
 msgid "Open"
 msgstr "Ouvrir"
 
-#: crates/tuck/src/main.rs:453
+#: crates/tuck/src/main.rs:455
 msgid "Open folder in new tab"
 msgstr "Ouvrir le dossier dans un nouvel onglet"
 
-#: crates/tuck/src/main.rs:455
+#: crates/tuck/src/main.rs:457
 msgid "Next tab"
 msgstr "Onglet suivant"
 
-#: crates/tuck/src/main.rs:463
+#: crates/tuck/src/main.rs:465
 msgid "Type a name to jump to it"
 msgstr "Tapez un nom pour y aller"
 
-#: crates/tuck/src/main.rs:463
+#: crates/tuck/src/main.rs:465
 msgid "Type-ahead selection"
 msgstr "Sélection à la frappe"
 
-#: crates/tuck/src/main.rs:471 crates/tuck/src/window.rs:1956
+#: crates/tuck/src/main.rs:473 crates/tuck/src/window.rs:1984
 msgid "Keyboard Shortcuts"
 msgstr "Raccourcis clavier"
 
-#: crates/tuck/src/main.rs:77 crates/tuck/src/main.rs:78
 #: crates/tuck/src/main.rs:79 crates/tuck/src/main.rs:80
 #: crates/tuck/src/main.rs:81 crates/tuck/src/main.rs:82
+#: crates/tuck/src/main.rs:83 crates/tuck/src/main.rs:84
 msgid "Navigation"
 msgstr "Navigation"
 
-#: crates/tuck/src/main.rs:77 crates/tuck/src/main.rs:454
+#: crates/tuck/src/main.rs:79 crates/tuck/src/main.rs:456
 msgid "Back"
 msgstr "En arrière"
 
-#: crates/tuck/src/main.rs:78
+#: crates/tuck/src/main.rs:80
 msgid "Forward"
 msgstr "En avant"
 
-#: crates/tuck/src/main.rs:79
+#: crates/tuck/src/main.rs:81
 msgid "Enclosing folder"
 msgstr "Dossier parent"
 
-#: crates/tuck/src/main.rs:80
+#: crates/tuck/src/main.rs:82
 msgid "Home folder"
 msgstr "Dossier personnel"
 
-#: crates/tuck/src/main.rs:81
+#: crates/tuck/src/main.rs:83
 msgid "Edit location"
 msgstr "Modifier l’emplacement"
 
-#: crates/tuck/src/main.rs:82 crates/tuck/src/searchbar.rs:43
-#: crates/tuck/src/window.rs:260
+#: crates/tuck/src/main.rs:84 crates/tuck/src/searchbar.rs:43
+#: crates/tuck/src/window.rs:267
 msgid "Search"
 msgstr "Recherche"
 
-#: crates/tuck/src/main.rs:83
+#: crates/tuck/src/main.rs:85
 msgid "Reload"
 msgstr "Actualiser"
 
-#: crates/tuck/src/main.rs:84 crates/tuck/src/main.rs:85
 #: crates/tuck/src/main.rs:86 crates/tuck/src/main.rs:87
 #: crates/tuck/src/main.rs:88 crates/tuck/src/main.rs:89
+#: crates/tuck/src/main.rs:90 crates/tuck/src/main.rs:91
 msgid "Tabs and Panes"
 msgstr "Onglets et volets"
 
-#: crates/tuck/src/main.rs:84
+#: crates/tuck/src/main.rs:86
 msgid "New tab"
 msgstr "Nouvel onglet"
 
-#: crates/tuck/src/main.rs:85
+#: crates/tuck/src/main.rs:87
 msgid "Close tab"
 msgstr "Fermer l’onglet"
 
-#: crates/tuck/src/main.rs:86
+#: crates/tuck/src/main.rs:88
 msgid "Reopen closed tab"
 msgstr "Rouvrir l’onglet fermé"
 
-#: crates/tuck/src/main.rs:87
+#: crates/tuck/src/main.rs:89
 msgid "Split view"
 msgstr "Vue scindée"
 
-#: crates/tuck/src/main.rs:88
+#: crates/tuck/src/main.rs:90
 msgid "Switch to other pane"
 msgstr "Passer à l’autre volet"
 
-#: crates/tuck/src/main.rs:89
+#: crates/tuck/src/main.rs:91
 msgid "New window"
 msgstr "Nouvelle fenêtre"
 
-#: crates/tuck/src/main.rs:90 crates/tuck/src/main.rs:91
 #: crates/tuck/src/main.rs:92 crates/tuck/src/main.rs:93
 #: crates/tuck/src/main.rs:94 crates/tuck/src/main.rs:95
+#: crates/tuck/src/main.rs:96 crates/tuck/src/main.rs:97
 msgid "View"
 msgstr "Vue"
 
-#: crates/tuck/src/main.rs:90 crates/tuck/src/prefs.rs:52
+#: crates/tuck/src/main.rs:92 crates/tuck/src/prefs.rs:52
 msgid "Icons"
 msgstr "Icônes"
 
-#: crates/tuck/src/main.rs:92 crates/tuck/src/prefs.rs:52
+#: crates/tuck/src/main.rs:94 crates/tuck/src/prefs.rs:52
 msgid "Details"
 msgstr "Détails"
 
-#: crates/tuck/src/main.rs:94
+#: crates/tuck/src/main.rs:96
 msgid "Zoom in"
 msgstr "Zoom avant"
 
-#: crates/tuck/src/main.rs:95
+#: crates/tuck/src/main.rs:97
 msgid "Zoom out"
 msgstr "Zoom arrière"
 
-#: crates/tuck/src/main.rs:96
+#: crates/tuck/src/main.rs:98
 msgid "Reset zoom"
 msgstr "Réinitialiser le zoom"
 
-#: crates/tuck/src/main.rs:97
+#: crates/tuck/src/main.rs:99
 msgid "Show hidden files"
 msgstr "Afficher les fichiers cachés"
-
-#: crates/tuck/src/main.rs:98
-msgid "Show sidebar"
-msgstr "Afficher le panneau latéral"
-
-#: crates/tuck/src/main.rs:99
-msgid "Show information panel"
-msgstr "Afficher le panneau d’informations"
 
 #: crates/tuck/src/media_ui.rs:49
 msgid "Volume"
 msgstr "Volume"
 
-#: crates/tuck/src/menus.rs:106
+#: crates/tuck/src/menus.rs:101
+msgid "_Paste Into Folder"
+msgstr "C_oller dans le dossier"
+
+#: crates/tuck/src/menus.rs:108
 msgid "E_xtract Here"
 msgstr "E_xtraire ici"
 
-#: crates/tuck/src/menus.rs:108
+#: crates/tuck/src/menus.rs:110
 msgid "Add to Arc_hive…"
 msgstr "Ajouter à une arc_hive…"
 
-#: crates/tuck/src/menus.rs:113
+#: crates/tuck/src/menus.rs:115
 msgid "Create _Link"
 msgstr "Créer un _lien"
 
-#: crates/tuck/src/menus.rs:114
+#: crates/tuck/src/menus.rs:116
 msgid "_Move To…"
 msgstr "_Déplacer vers…"
 
-#: crates/tuck/src/menus.rs:115
+#: crates/tuck/src/menus.rs:117
 msgid "Cop_y To…"
 msgstr "Cop_ier vers…"
 
-#: crates/tuck/src/menus.rs:116
+#: crates/tuck/src/menus.rs:118
 msgid "Move to T_rash"
 msgstr "Mettre à la corbeille"
 
-#: crates/tuck/src/menus.rs:121
+#: crates/tuck/src/menus.rs:123
 msgid "Copy _Path"
 msgstr "Copier le _chemin"
 
-#: crates/tuck/src/menus.rs:123 crates/tuck/src/menus.rs:186
+#: crates/tuck/src/menus.rs:125 crates/tuck/src/menus.rs:191
 msgid "Open in T_erminal"
 msgstr "Ouvrir dans un t_erminal"
 
-#: crates/tuck/src/menus.rs:125 crates/tuck/src/menus.rs:185
+#: crates/tuck/src/menus.rs:127 crates/tuck/src/menus.rs:193
+msgid "Open as _Admin"
+msgstr "Ouvrir en tant qu’_administrateur"
+
+#: crates/tuck/src/menus.rs:130 crates/tuck/src/menus.rs:190
 msgid "Add to _Bookmarks"
 msgstr "Ajouter aux _signets"
 
-#: crates/tuck/src/menus.rs:165
+#: crates/tuck/src/menus.rs:170
 msgid "_Empty Trash…"
 msgstr "_Vider la corbeille…"
 
-#: crates/tuck/src/menus.rs:166 crates/tuck/src/menus.rs:177
-#: crates/tuck/src/menus.rs:181
+#: crates/tuck/src/menus.rs:171 crates/tuck/src/menus.rs:182
+#: crates/tuck/src/menus.rs:186
 msgid "Select _All"
 msgstr "Tout sélectionner"
 
-#: crates/tuck/src/menus.rs:172
+#: crates/tuck/src/menus.rs:177
 msgid "New _Folder…"
 msgstr "_Nouveau dossier…"
 
-#: crates/tuck/src/menus.rs:173
+#: crates/tuck/src/menus.rs:178
 msgid "New _Document"
 msgstr "Nouveau doc_ument"
 
-#: crates/tuck/src/menus.rs:187 crates/tuck/src/window.rs:1913
+#: crates/tuck/src/menus.rs:195 crates/tuck/src/window.rs:1941
 msgid "Show _Hidden Files"
 msgstr "Afficher les fichiers _cachés"
 
-#: crates/tuck/src/menus.rs:198
+#: crates/tuck/src/menus.rs:206
 msgid "_Empty File…"
 msgstr "Fichier _vide…"
 
-#: crates/tuck/src/menus.rs:50 crates/tuck/src/menus.rs:117
+#: crates/tuck/src/menus.rs:52 crates/tuck/src/menus.rs:119
 msgid "_Delete Permanently…"
 msgstr "_Supprimer définitivement…"
 
-#: crates/tuck/src/menus.rs:63
+#: crates/tuck/src/menus.rs:65
 msgid "_Install Font"
 msgstr "_Installer la police"
 
-#: crates/tuck/src/menus.rs:63
+#: crates/tuck/src/menus.rs:65
 msgid "_Install All Fonts"
 msgstr "_Installer toutes les polices"
 
-#: crates/tuck/src/menus.rs:76
+#: crates/tuck/src/menus.rs:78
 msgid "Open in New _Tab"
 msgstr "Ouvrir dans un nouvel onglet"
 
-#: crates/tuck/src/menus.rs:89
+#: crates/tuck/src/menus.rs:91
 msgid "_Other Application…"
 msgstr "_Autre application…"
 
-#: crates/tuck/src/menus.rs:91
+#: crates/tuck/src/menus.rs:93
 msgid "Open _With"
 msgstr "Ouvrir _avec"
-
-#: crates/tuck/src/menus.rs:99
-msgid "_Paste Into Folder"
-msgstr "C_oller dans le dossier"
 
 #: crates/tuck/src/midirender.rs:33
 msgid "GStreamer has no {}"
@@ -3792,219 +3910,203 @@ msgstr "Tags musicaux de {} fichiers"
 msgid "Notify"
 msgstr "Notifier"
 
-#: crates/tuck/src/ops_ui.rs:1022
-msgid "Link to {}"
-msgstr "Lien vers {}"
+#: crates/tuck/src/ops_ui.rs:1004
+msgid "The trash is empty"
+msgstr "La corbeille est vide"
 
-#: crates/tuck/src/ops_ui.rs:1032
-msgid "Couldn't Create Link"
-msgstr "Impossible de créer le lien"
+#: crates/tuck/src/ops_ui.rs:1056
+msgid "Renamed {}"
+msgstr "{} renommé"
 
-#: crates/tuck/src/ops_ui.rs:1038
+#: crates/tuck/src/ops_ui.rs:1112
 msgid "You don't have permission to create items in this folder."
 msgstr "Vous n’avez pas la permission de créer des éléments dans ce dossier."
 
-#: crates/tuck/src/ops_ui.rs:1044 crates/tuck/src/ops_ui.rs:1047
-msgid "New Folder"
-msgstr "Nouveau dossier"
-
-#: crates/tuck/src/ops_ui.rs:1053
-msgid "Couldn't Create Folder"
-msgstr "Impossible de créer le dossier"
-
-#: crates/tuck/src/ops_ui.rs:1063
+#: crates/tuck/src/ops_ui.rs:1136
 msgid "New File"
 msgstr "Nouveau fichier"
 
-#: crates/tuck/src/ops_ui.rs:1070
-msgid "New Document"
-msgstr "Nouveau document"
-
-#: crates/tuck/src/ops_ui.rs:1076
-msgid "Couldn't Create Document"
-msgstr "Impossible de créer le document"
-
-#: crates/tuck/src/ops_ui.rs:1090
+#: crates/tuck/src/ops_ui.rs:1168
 msgid "Copied the path"
 msgstr "Chemin copié"
 
-#: crates/tuck/src/ops_ui.rs:1090
+#: crates/tuck/src/ops_ui.rs:1168
 msgid "Copied the paths"
 msgstr "Chemins copiés"
 
-#: crates/tuck/src/ops_ui.rs:1116
+#: crates/tuck/src/ops_ui.rs:1194
 msgid "Extracting “{}”"
 msgstr "Extraction de « {} »"
 
-#: crates/tuck/src/ops_ui.rs:1123
+#: crates/tuck/src/ops_ui.rs:1201
 msgid "Extracted “{}”"
 msgstr "« {} » extrait"
 
-#: crates/tuck/src/ops_ui.rs:1125
+#: crates/tuck/src/ops_ui.rs:1203
 msgid " · 1 unsafe link left out"
 msgid_plural " · {} unsafe links left out"
 msgstr[0] " · 1 lien dangereux écarté"
 msgstr[1] " · {} liens dangereux écartés"
 
-#: crates/tuck/src/ops_ui.rs:1140
+#: crates/tuck/src/ops_ui.rs:1218
 msgid "Extraction cancelled. Nothing was left behind."
 msgstr "Extraction annulée. Rien n’a été laissé."
 
-#: crates/tuck/src/ops_ui.rs:1143
+#: crates/tuck/src/ops_ui.rs:1221
 msgid "Couldn't Extract"
 msgstr "Extraction impossible"
 
-#: crates/tuck/src/ops_ui.rs:1165
+#: crates/tuck/src/ops_ui.rs:1243
 msgid "Adding {} to an archive"
 msgstr "Ajout de {} à une archive"
 
-#: crates/tuck/src/ops_ui.rs:1206
+#: crates/tuck/src/ops_ui.rs:1284
 msgid "Created “{}”"
 msgstr "« {} » créé"
 
-#: crates/tuck/src/ops_ui.rs:1209
+#: crates/tuck/src/ops_ui.rs:1287
 msgid "Created “{}” and moved the originals to the Trash"
 msgstr "« {} » créé et originaux mis à la corbeille"
 
-#: crates/tuck/src/ops_ui.rs:1212
+#: crates/tuck/src/ops_ui.rs:1290
 msgid "Some Originals Couldn't Be Moved to the Trash"
 msgstr "Certains originaux n’ont pas pu être mis à la corbeille"
 
-#: crates/tuck/src/ops_ui.rs:1215
+#: crates/tuck/src/ops_ui.rs:1293
 msgid "Archive cancelled. Nothing was left behind."
 msgstr "Archivage annulé. Rien n’a été laissé."
 
-#: crates/tuck/src/ops_ui.rs:1218
+#: crates/tuck/src/ops_ui.rs:1296
 msgid "Couldn't Create the Archive"
 msgstr "Impossible de créer l’archive"
 
-#: crates/tuck/src/ops_ui.rs:1230 crates/tuck/src/window.rs:1291
+#: crates/tuck/src/ops_ui.rs:1311 crates/tuck/src/window.rs:1318
 msgid "Items can't be dropped here."
 msgstr "Les éléments ne peuvent pas être déposés ici."
 
-#: crates/tuck/src/ops_ui.rs:1245
+#: crates/tuck/src/ops_ui.rs:1326
 msgid "Some dropped items aren't local files and were skipped."
 msgstr ""
 "Certains éléments déposés ne sont pas des fichiers locaux et ont été ignorés."
 
-#: crates/tuck/src/ops_ui.rs:1264
+#: crates/tuck/src/ops_ui.rs:1345
 msgid "Couldn't Create Links"
 msgstr "Impossible de créer les liens"
 
-#: crates/tuck/src/ops_ui.rs:1275
+#: crates/tuck/src/ops_ui.rs:1356
 msgid "There's nothing to undo."
 msgstr "Il n’y a rien à annuler."
 
-#: crates/tuck/src/ops_ui.rs:1282
+#: crates/tuck/src/ops_ui.rs:1363
 msgid "Undoing {}"
 msgstr "Annulation de {}"
 
-#: crates/tuck/src/ops_ui.rs:1292
+#: crates/tuck/src/ops_ui.rs:1373
 msgid "Undid {}"
 msgstr "{} annulé"
 
-#: crates/tuck/src/ops_ui.rs:1294
+#: crates/tuck/src/ops_ui.rs:1375
 msgid "Couldn't Fully Undo {}"
 msgstr "Impossible d’annuler entièrement {}"
 
-#: crates/tuck/src/ops_ui.rs:1304
+#: crates/tuck/src/ops_ui.rs:1385
 msgid "There's nothing to redo."
 msgstr "Il n’y a rien à rétablir."
 
-#: crates/tuck/src/ops_ui.rs:1310
+#: crates/tuck/src/ops_ui.rs:1391
 msgid "Redoing"
 msgstr "Rétablissement"
 
-#: crates/tuck/src/ops_ui.rs:1319
+#: crates/tuck/src/ops_ui.rs:1400
 msgid "Redid {}"
 msgstr "{} rétabli"
 
-#: crates/tuck/src/ops_ui.rs:1323
+#: crates/tuck/src/ops_ui.rs:1404
 msgid "Couldn't Fully Redo"
 msgstr "Impossible de tout rétablir"
 
-#: crates/tuck/src/ops_ui.rs:1436
+#: crates/tuck/src/ops_ui.rs:1517
 msgid "“{}” isn't a QEMU disk image"
 msgstr "« {} » n’est pas une image disque QEMU"
 
-#: crates/tuck/src/ops_ui.rs:1438
+#: crates/tuck/src/ops_ui.rs:1519
 msgid "Couldn't start “{}”: {} isn't installed"
 msgstr "Impossible de démarrer « {} » : {} n’est pas installé"
 
-#: crates/tuck/src/ops_ui.rs:1447
+#: crates/tuck/src/ops_ui.rs:1528
 msgid "Couldn't start “{}”: {}"
 msgstr "Impossible de démarrer « {} » : {}"
 
-#: crates/tuck/src/ops_ui.rs:1461
+#: crates/tuck/src/ops_ui.rs:1542
 msgid "“{}” stopped: {}"
 msgstr "« {} » s’est arrêté : {}"
 
-#: crates/tuck/src/ops_ui.rs:1526
+#: crates/tuck/src/ops_ui.rs:1607
 msgid "it failed"
 msgstr "cela a échoué"
 
-#: crates/tuck/src/ops_ui.rs:1578
+#: crates/tuck/src/ops_ui.rs:1659
 msgid "UDisks said: {}"
 msgstr "UDisks a répondu : {}"
 
-#: crates/tuck/src/ops_ui.rs:1624
+#: crates/tuck/src/ops_ui.rs:1705
 msgid "it has no file system UDisks can mount"
 msgstr "il n’a aucun système de fichiers que UDisks peut monter"
 
-#: crates/tuck/src/ops_ui.rs:191
+#: crates/tuck/src/ops_ui.rs:201
 msgid "Move To"
 msgstr "Déplacer vers"
 
-#: crates/tuck/src/ops_ui.rs:191
+#: crates/tuck/src/ops_ui.rs:201
 msgid "Copy To"
 msgstr "Copier vers"
 
-#: crates/tuck/src/ops_ui.rs:192
+#: crates/tuck/src/ops_ui.rs:202
 msgid "Move Here"
 msgstr "Déplacer ici"
 
-#: crates/tuck/src/ops_ui.rs:192
+#: crates/tuck/src/ops_ui.rs:202
 msgid "Copy Here"
 msgstr "Copier ici"
 
-#: crates/tuck/src/ops_ui.rs:222
+#: crates/tuck/src/ops_ui.rs:232
 msgid "This action isn't available for items in this location yet."
 msgstr ""
 "Cette action n’est pas encore disponible pour les éléments de cet "
 "emplacement."
 
-#: crates/tuck/src/ops_ui.rs:231
+#: crates/tuck/src/ops_ui.rs:241
 msgid "You can't create or paste items in this location."
 msgstr "Vous ne pouvez pas créer ni coller d’éléments à cet emplacement."
 
-#: crates/tuck/src/ops_ui.rs:370
+#: crates/tuck/src/ops_ui.rs:384
 msgid ""
 "Couldn't open “{}”. No app is set to open this kind of file — try Open With."
 msgstr ""
 "Impossible d’ouvrir « {} ». Aucune application n’est définie pour ce type de "
 "fichier – essayez Ouvrir avec."
 
-#: crates/tuck/src/ops_ui.rs:392 crates/tuck/src/sidebar.rs:1118
+#: crates/tuck/src/ops_ui.rs:406 crates/tuck/src/sidebar.rs:1118
 msgid "Couldn't mount “{}”: {}"
 msgstr "Impossible de monter « {} » : {}"
 
-#: crates/tuck/src/ops_ui.rs:406
+#: crates/tuck/src/ops_ui.rs:420
 msgid "This launcher has no [Desktop Entry] section."
 msgstr "Ce lanceur n’a pas de section [Desktop Entry]."
 
-#: crates/tuck/src/ops_ui.rs:416
+#: crates/tuck/src/ops_ui.rs:430
 msgid "“{}” has nothing to start."
 msgstr "« {} » n’a rien à lancer."
 
-#: crates/tuck/src/ops_ui.rs:434
+#: crates/tuck/src/ops_ui.rs:448
 msgid "Couldn't start it: {}"
 msgstr "Impossible de le lancer : {}"
 
-#: crates/tuck/src/ops_ui.rs:442
+#: crates/tuck/src/ops_ui.rs:456
 msgid "Launch “{}”?"
 msgstr "Lancer « {} » ?"
 
-#: crates/tuck/src/ops_ui.rs:443
+#: crates/tuck/src/ops_ui.rs:457
 msgid ""
 "This launcher is not trusted yet. Only launch it if you know where it came "
 "from. It runs:\n"
@@ -4016,24 +4118,15 @@ msgstr ""
 "\n"
 "{}"
 
-#: crates/tuck/src/ops_ui.rs:447
+#: crates/tuck/src/ops_ui.rs:461
 msgid "_Trust and Launch"
 msgstr "_Approuver et lancer"
 
-#: crates/tuck/src/ops_ui.rs:460
+#: crates/tuck/src/ops_ui.rs:474
 msgid "Couldn't mark it trusted: {}"
 msgstr "Impossible de l’approuver : {}"
 
-#: crates/tuck/src/ops_ui.rs:47 crates/tuck-core/src/format.rs:29
-msgid "1 item"
-msgstr "1 élément"
-
-#: crates/tuck/src/ops_ui.rs:47 crates/tuck/src/properties.rs:34
-#: crates/tuck-core/src/format.rs:29
-msgid "{} items"
-msgstr "{} éléments"
-
-#: crates/tuck/src/ops_ui.rs:552
+#: crates/tuck/src/ops_ui.rs:566
 msgid ""
 "No terminal app was found. Install one (for example GNOME Console or "
 "Konsole)."
@@ -4041,105 +4134,73 @@ msgstr ""
 "Aucune application de terminal trouvée. Installez-en une (par exemple GNOME "
 "Console ou Konsole)."
 
-#: crates/tuck/src/ops_ui.rs:579 crates/tuck/src/ops_ui.rs:732
-msgid "Copied"
-msgstr "Copié"
-
-#: crates/tuck/src/ops_ui.rs:580
+#: crates/tuck/src/ops_ui.rs:594
 msgid "{} {}. Paste with Ctrl+V."
 msgstr "{} : {}. Collez avec Ctrl+V."
 
-#: crates/tuck/src/ops_ui.rs:604
+#: crates/tuck/src/ops_ui.rs:623 crates/tuck/src/ops_ui.rs:660
 msgid "There's nothing to paste. Copy or cut some files first."
 msgstr "Il n’y a rien à coller. Copiez ou coupez d’abord des fichiers."
 
-#: crates/tuck/src/ops_ui.rs:610
+#: crates/tuck/src/ops_ui.rs:634
 msgid "Some copied items aren't local files and can't be pasted yet."
 msgstr ""
 "Certains éléments copiés ne sont pas des fichiers locaux et ne peuvent pas "
 "encore être collés."
 
-#: crates/tuck/src/ops_ui.rs:631
+#: crates/tuck/src/ops_ui.rs:679
 msgid "Saving {} to “{}”"
 msgstr "Enregistrement de {} dans « {} »"
 
-#: crates/tuck/src/ops_ui.rs:654
+#: crates/tuck/src/ops_ui.rs:702
 msgid "Saved “{}”"
 msgstr "« {} » enregistré"
 
-#: crates/tuck/src/ops_ui.rs:659
+#: crates/tuck/src/ops_ui.rs:707
 msgid "{} (and {} more)"
 msgstr "{} (et {} autres)"
 
-#: crates/tuck/src/ops_ui.rs:668
+#: crates/tuck/src/ops_ui.rs:716
 msgid "Dropped Image"
 msgstr "Image déposée"
 
-#: crates/tuck/src/ops_ui.rs:668
+#: crates/tuck/src/ops_ui.rs:716
 msgid "Saved"
 msgstr "Enregistré"
 
-#: crates/tuck/src/ops_ui.rs:673
+#: crates/tuck/src/ops_ui.rs:721
 msgid "Pasted Image"
 msgstr "Image collée"
 
-#: crates/tuck/src/ops_ui.rs:673
+#: crates/tuck/src/ops_ui.rs:721
 msgid "Pasted"
 msgstr "Collé"
 
-#: crates/tuck/src/ops_ui.rs:692 crates/tuck-core/src/media.rs:1527
+#: crates/tuck/src/ops_ui.rs:740 crates/tuck-core/src/media.rs:1527
 msgid "{} “{}”"
 msgstr "{} « {} »"
 
-#: crates/tuck/src/ops_ui.rs:695
+#: crates/tuck/src/ops_ui.rs:743
 msgid "The image couldn't be saved: {}"
 msgstr "L’image n’a pas pu être enregistrée : {}"
 
-#: crates/tuck/src/ops_ui.rs:696
+#: crates/tuck/src/ops_ui.rs:744
 msgid "The image couldn't be saved."
 msgstr "L’image n’a pas pu être enregistrée."
 
-#: crates/tuck/src/ops_ui.rs:703
-msgid "Copying"
-msgstr "Copie"
-
-#: crates/tuck/src/ops_ui.rs:703
-msgid "Moving"
-msgstr "Déplacement"
-
-#: crates/tuck/src/ops_ui.rs:704 crates/tuck/src/ops_ui.rs:736
-msgid "{} {} to “{}”"
-msgstr "{} : {} vers « {} »"
-
-#: crates/tuck/src/ops_ui.rs:732
-msgid "Moved"
-msgstr "Déplacé"
-
-#: crates/tuck/src/ops_ui.rs:734
-msgid "{} was cancelled. {} finished; nothing was left half-done."
-msgstr "Opération annulée ({}). {} terminés ; rien n’est resté à moitié fait."
-
-#: crates/tuck/src/ops_ui.rs:738
-msgid "Some Items Couldn't Be Copied"
-msgstr "Certains éléments n’ont pas pu être copiés"
-
-#: crates/tuck/src/ops_ui.rs:738
-msgid "Some Items Couldn't Be Moved"
-msgstr "Certains éléments n’ont pas pu être déplacés"
-
-#: crates/tuck/src/ops_ui.rs:753
+#: crates/tuck/src/ops_ui.rs:805
 msgid "Moving {} to the Trash"
 msgstr "Mise à la corbeille de {}"
 
-#: crates/tuck/src/ops_ui.rs:779
+#: crates/tuck/src/ops_ui.rs:831
 msgid "Moved {} to the Trash"
 msgstr "{} mis à la corbeille"
 
-#: crates/tuck/src/ops_ui.rs:787
+#: crates/tuck/src/ops_ui.rs:839
 msgid "Some Items Couldn't Be Moved to the Trash"
 msgstr "Certains éléments n’ont pas pu être mis à la corbeille"
 
-#: crates/tuck/src/ops_ui.rs:792
+#: crates/tuck/src/ops_ui.rs:844
 msgid ""
 "{} can't be moved to the trash because the drive doesn't support it. Delete "
 "permanently instead? This can't be undone."
@@ -4147,89 +4208,58 @@ msgstr ""
 "{} ne peut pas être mis à la corbeille car le disque ne le permet pas. "
 "Supprimer définitivement à la place ? C’est irréversible."
 
-#: crates/tuck/src/ops_ui.rs:796
+#: crates/tuck/src/ops_ui.rs:848
 msgid "Delete Permanently?"
 msgstr "Supprimer définitivement ?"
 
-#: crates/tuck/src/ops_ui.rs:824
+#: crates/tuck/src/ops_ui.rs:876
 msgid "Deleting from the Trash"
 msgstr "Suppression de la corbeille"
 
-#: crates/tuck/src/ops_ui.rs:835 crates/tuck/src/ops_ui.rs:867
-#: crates/tuck/src/ops_ui.rs:950
-msgid "Some Items Couldn't Be Deleted"
-msgstr "Certains éléments n’ont pas pu être supprimés"
-
-#: crates/tuck/src/ops_ui.rs:855
-msgid "Deleting {}"
-msgstr "Suppression de {}"
-
-#: crates/tuck/src/ops_ui.rs:865
-msgid "Deleted {} permanently"
-msgstr "{} supprimé définitivement"
-
-#: crates/tuck/src/ops_ui.rs:880
+#: crates/tuck/src/ops_ui.rs:936
 msgid "Restoring from the Trash"
 msgstr "Restauration depuis la corbeille"
 
-#: crates/tuck/src/ops_ui.rs:891
+#: crates/tuck/src/ops_ui.rs:947
 msgid "“{}” is no longer in the trash."
 msgstr "« {} » n’est plus dans la corbeille."
 
-#: crates/tuck/src/ops_ui.rs:891
+#: crates/tuck/src/ops_ui.rs:947
 msgid "It may have been restored or deleted already."
 msgstr "Il a peut-être déjà été restauré ou supprimé."
 
-#: crates/tuck/src/ops_ui.rs:900
+#: crates/tuck/src/ops_ui.rs:956
 msgid "Restored “{}” to {}"
 msgstr "« {} » restauré dans {}"
 
-#: crates/tuck/src/ops_ui.rs:902
+#: crates/tuck/src/ops_ui.rs:958
 msgid "Restored {}"
 msgstr "{} restauré"
 
-#: crates/tuck/src/ops_ui.rs:904
+#: crates/tuck/src/ops_ui.rs:960
 msgid "Some Items Couldn't Be Restored"
 msgstr "Certains éléments n’ont pas pu être restaurés"
 
-#: crates/tuck/src/ops_ui.rs:915
+#: crates/tuck/src/ops_ui.rs:971
 msgid "The trash is already empty."
 msgstr "La corbeille est déjà vide."
 
-#: crates/tuck/src/ops_ui.rs:920
+#: crates/tuck/src/ops_ui.rs:976
 msgid "Empty the Trash?"
 msgstr "Vider la corbeille ?"
 
-#: crates/tuck/src/ops_ui.rs:921
+#: crates/tuck/src/ops_ui.rs:977
 msgid "All {} in the trash will be deleted permanently. This can't be undone."
 msgstr ""
 "Les {} de la corbeille seront supprimés définitivement. C’est irréversible."
 
-#: crates/tuck/src/ops_ui.rs:922
+#: crates/tuck/src/ops_ui.rs:978
 msgid "_Empty Trash"
 msgstr "_Vider la corbeille"
 
-#: crates/tuck/src/ops_ui.rs:931
+#: crates/tuck/src/ops_ui.rs:987
 msgid "Emptying the Trash"
 msgstr "Vidage de la corbeille"
-
-#: crates/tuck/src/ops_ui.rs:948
-msgid "The trash is empty"
-msgstr "La corbeille est vide"
-
-#: crates/tuck/src/ops_ui.rs:973 crates/tuck/src/ops_ui.rs:1046
-#: crates/tuck/src/ops_ui.rs:1069 crates/tuck-core/src/ops.rs:898
-#: crates/tuck-core/src/ops.rs:937
-msgid "An item named “{}” already exists here."
-msgstr "Un élément nommé « {} » existe déjà ici."
-
-#: crates/tuck/src/ops_ui.rs:982 crates/tuck/src/ops_ui.rs:998
-msgid "Couldn't Rename"
-msgstr "Renommage impossible"
-
-#: crates/tuck/src/ops_ui.rs:996
-msgid "Renamed {}"
-msgstr "{} renommé"
 
 #: crates/tuck/src/pages.rs:195
 msgid "Page {} of {}"
@@ -4262,11 +4292,11 @@ msgstr ""
 msgid "Book preview"
 msgstr "Aperçu du livre"
 
-#: crates/tuck/src/pane.rs:1033
+#: crates/tuck/src/pane.rs:1039
 msgid "No Results"
 msgstr "Aucun résultat"
 
-#: crates/tuck/src/pane.rs:1034
+#: crates/tuck/src/pane.rs:1040
 msgid ""
 "Try fewer words, check the spelling, or search everywhere instead of this "
 "folder."
@@ -4274,53 +4304,53 @@ msgstr ""
 "Essayez moins de mots, vérifiez l’orthographe, ou cherchez partout plutôt "
 "que dans ce dossier."
 
-#: crates/tuck/src/pane.rs:2322
+#: crates/tuck/src/pane.rs:2339
 msgid "Date Modified"
 msgstr "Date de modification"
 
-#: crates/tuck/src/pane.rs:2325 crates/tuck/src/searchbar.rs:54
+#: crates/tuck/src/pane.rs:2342 crates/tuck/src/searchbar.rs:54
 #: crates/tuck-core/src/details/installer.rs:343
 #: crates/tuck-core/src/details/installer.rs:367
 msgid "Kind"
 msgstr "Type"
 
-#: crates/tuck/src/pane.rs:2330
+#: crates/tuck/src/pane.rs:2347
 msgid "Date Created"
 msgstr "Date de création"
 
-#: crates/tuck/src/pane.rs:2333 crates/tuck/src/properties.rs:457
+#: crates/tuck/src/pane.rs:2350 crates/tuck/src/properties.rs:457
 msgid "Permissions"
 msgstr "Permissions"
 
-#: crates/tuck/src/pane.rs:2337
+#: crates/tuck/src/pane.rs:2354
 msgid "Owner"
 msgstr "Propriétaire"
 
-#: crates/tuck/src/pane.rs:2482 crates/tuck/src/pane.rs:2483
+#: crates/tuck/src/pane.rs:2499 crates/tuck/src/pane.rs:2500
 msgid "Git: {}"
 msgstr "Git : {}"
 
-#: crates/tuck/src/pane.rs:2725
+#: crates/tuck/src/pane.rs:2742
 msgid "Sort By"
 msgstr "Trier par"
 
-#: crates/tuck/src/pane.rs:2727
+#: crates/tuck/src/pane.rs:2744
 msgid "Descending"
 msgstr "Décroissant"
 
-#: crates/tuck/src/pane.rs:2728
+#: crates/tuck/src/pane.rs:2745
 msgid "Folders First"
 msgstr "Dossiers en premier"
 
-#: crates/tuck/src/pane.rs:2731
+#: crates/tuck/src/pane.rs:2748
 msgid "Show in Groups"
 msgstr "Afficher par groupes"
 
-#: crates/tuck/src/pane.rs:2732
+#: crates/tuck/src/pane.rs:2749
 msgid "Show Hidden Files"
 msgstr "Afficher les fichiers cachés"
 
-#: crates/tuck/src/pane.rs:2733
+#: crates/tuck/src/pane.rs:2750
 msgid "Show Previews"
 msgstr "Afficher les aperçus"
 
@@ -4328,64 +4358,64 @@ msgstr "Afficher les aperçus"
 msgid "Sort and Group"
 msgstr "Trier et grouper"
 
-#: crates/tuck/src/pane.rs:2786
+#: crates/tuck/src/pane.rs:2803
 msgid "You Don't Have Permission to Open This Folder"
 msgstr "Vous n’avez pas la permission d’ouvrir ce dossier"
 
-#: crates/tuck/src/pane.rs:2787
+#: crates/tuck/src/pane.rs:2804
 msgid ""
 "Ask the folder's owner for access, or check its permissions in Properties."
 msgstr ""
 "Demandez l’accès au propriétaire du dossier, ou vérifiez ses permissions "
 "dans les Propriétés."
 
-#: crates/tuck/src/pane.rs:2790
+#: crates/tuck/src/pane.rs:2807
 msgid "This Folder No Longer Exists"
 msgstr "Ce dossier n’existe plus"
 
-#: crates/tuck/src/pane.rs:2791
+#: crates/tuck/src/pane.rs:2808
 msgid ""
 "It may have been moved, renamed or deleted. Go back or choose another folder."
 msgstr ""
 "Il a peut-être été déplacé, renommé ou supprimé. Revenez en arrière ou "
 "choisissez un autre dossier."
 
-#: crates/tuck/src/pane.rs:2794
+#: crates/tuck/src/pane.rs:2811
 msgid "This Isn't a Folder"
 msgstr "Ce n’est pas un dossier"
 
-#: crates/tuck/src/pane.rs:2795
+#: crates/tuck/src/pane.rs:2812
 msgid "Open it from its parent folder instead."
 msgstr "Ouvrez-le plutôt depuis son dossier parent."
 
-#: crates/tuck/src/pane.rs:2798
+#: crates/tuck/src/pane.rs:2815
 msgid "This Location Isn't Connected"
 msgstr "Cet emplacement n’est pas connecté"
 
-#: crates/tuck/src/pane.rs:2799
+#: crates/tuck/src/pane.rs:2816
 msgid "Mount the drive or reconnect to the server, then try again."
 msgstr "Montez le disque ou reconnectez-vous au serveur, puis réessayez."
 
-#: crates/tuck/src/pane.rs:2802
+#: crates/tuck/src/pane.rs:2819
 msgid "This Location Isn't Supported"
 msgstr "Cet emplacement n’est pas pris en charge"
 
-#: crates/tuck/src/pane.rs:2803
+#: crates/tuck/src/pane.rs:2820
 msgid "Install the GVfs backends package for network and special locations."
 msgstr ""
 "Installez le paquet des moteurs GVfs pour les emplacements réseau et "
 "spéciaux."
 
-#: crates/tuck/src/pane.rs:2806
+#: crates/tuck/src/pane.rs:2823
 msgid "Can't Reach the Server"
 msgstr "Serveur injoignable"
 
-#: crates/tuck/src/pane.rs:2807
+#: crates/tuck/src/pane.rs:2824
 msgid "Check your network connection and the server address, then try again."
 msgstr ""
 "Vérifiez votre connexion réseau et l’adresse du serveur, puis réessayez."
 
-#: crates/tuck/src/pane.rs:2809
+#: crates/tuck/src/pane.rs:2826
 msgid "Can't Open This Folder"
 msgstr "Impossible d’ouvrir ce dossier"
 
@@ -4397,43 +4427,51 @@ msgstr "Filtrer par nom"
 msgid "Close Filter"
 msgstr "Fermer le filtre"
 
-#: crates/tuck/src/pane.rs:896
+#: crates/tuck/src/pane.rs:687
+msgid "Not Opened as the Administrator"
+msgstr "Non ouvert en tant qu’administrateur"
+
+#: crates/tuck/src/pane.rs:688
+msgid "The password wasn't given, or it was refused. Reload to be asked again."
+msgstr "Le mot de passe n’a pas été saisi ou a été refusé. Actualisez pour qu’il soit redemandé."
+
+#: crates/tuck/src/pane.rs:902
 msgid "No Matches"
 msgstr "Aucune correspondance"
 
-#: crates/tuck/src/pane.rs:897
+#: crates/tuck/src/pane.rs:903
 msgid "No items in this folder match the filter."
 msgstr "Aucun élément de ce dossier ne correspond au filtre."
 
-#: crates/tuck/src/pane.rs:899
+#: crates/tuck/src/pane.rs:905
 msgid "Only Hidden Items"
 msgstr "Éléments cachés uniquement"
 
-#: crates/tuck/src/pane.rs:902
+#: crates/tuck/src/pane.rs:908
 msgid "Press Ctrl+H to show hidden files."
 msgstr "Appuyez sur Ctrl+H pour afficher les fichiers cachés."
 
-#: crates/tuck/src/pane.rs:907
+#: crates/tuck/src/pane.rs:913
 msgid "No Known Connections"
 msgstr "Aucune connexion connue"
 
-#: crates/tuck/src/pane.rs:908
+#: crates/tuck/src/pane.rs:914
 msgid "Enter an address to connect to a network location."
 msgstr "Saisir une adresse pour se connecter à un emplacement réseau."
 
-#: crates/tuck/src/pane.rs:910
+#: crates/tuck/src/pane.rs:916
 msgid "Folder Is Empty"
 msgstr "Le dossier est vide"
 
-#: crates/tuck/src/pane.rs:944 crates/tuck/src/pane.rs:962
+#: crates/tuck/src/pane.rs:950 crates/tuck/src/pane.rs:968
 msgid " · {} selected"
 msgstr " · {} sélectionnés"
 
-#: crates/tuck/src/pane.rs:950
+#: crates/tuck/src/pane.rs:956
 msgid "Loading…"
 msgstr "Chargement…"
 
-#: crates/tuck/src/pane.rs:957
+#: crates/tuck/src/pane.rs:963
 msgid " · {} hidden"
 msgstr " · {} cachés"
 
@@ -5444,113 +5482,105 @@ msgstr "Emplacements"
 msgid "Terminal"
 msgstr "Terminal"
 
-#: crates/tuck/src/window.rs:1030
+#: crates/tuck/src/window.rs:1057
 msgid " (showing best {})"
 msgstr " (les {} meilleurs sont affichés)"
 
-#: crates/tuck/src/window.rs:1031 crates/tuck/src/window.rs:1033
+#: crates/tuck/src/window.rs:1058 crates/tuck/src/window.rs:1060
 msgid "1 result"
 msgid_plural "{} results"
 msgstr[0] "1 résultat"
 msgstr[1] "{} résultats"
 
-#: crates/tuck/src/window.rs:1031
+#: crates/tuck/src/window.rs:1058
 msgid " · {} ms"
 msgstr " · {} ms"
 
-#: crates/tuck/src/window.rs:1033
+#: crates/tuck/src/window.rs:1060
 msgid " · searched live in {} s"
 msgstr " · recherche directe en {} s"
 
-#: crates/tuck/src/window.rs:1034
+#: crates/tuck/src/window.rs:1061
 msgid "Searching… {} found"
 msgstr "Recherche… {} trouvés"
 
-#: crates/tuck/src/window.rs:1043
+#: crates/tuck/src/window.rs:1070
 msgid "· Index: {} items"
 msgstr "· Index : {} éléments"
 
-#: crates/tuck/src/window.rs:1045
+#: crates/tuck/src/window.rs:1072
 msgid "· searched directly (not in the index)"
 msgstr "· recherche directe (hors de l’index)"
 
-#: crates/tuck/src/window.rs:1046
+#: crates/tuck/src/window.rs:1073
 msgid "· index is being built"
 msgstr "· l’index est en construction"
 
-#: crates/tuck/src/window.rs:133
-msgid "Back (Alt+Left)"
-msgstr "Précédent (Alt+Gauche)"
-
-#: crates/tuck/src/window.rs:1334
+#: crates/tuck/src/window.rs:1362
 msgid "Click items to select them"
 msgstr "Cliquez sur les éléments pour les sélectionner"
 
-#: crates/tuck/src/window.rs:1335
+#: crates/tuck/src/window.rs:1363
 msgid "1 item selected"
 msgstr "1 élément sélectionné"
 
-#: crates/tuck/src/window.rs:134
-msgid "Forward (Alt+Right)"
-msgstr "Suivant (Alt+Droite)"
-
-#: crates/tuck/src/window.rs:135
-msgid "Enclosing Folder (Alt+Up)"
-msgstr "Dossier parent (Alt+Haut)"
-
-#: crates/tuck/src/window.rs:1361
+#: crates/tuck/src/window.rs:1389
 msgid "Grid View"
 msgstr "Vue en grille"
 
-#: crates/tuck/src/window.rs:1362
+#: crates/tuck/src/window.rs:1390
 msgid "Compact View"
 msgstr "Vue compacte"
 
-#: crates/tuck/src/window.rs:1364
+#: crates/tuck/src/window.rs:1392
 msgid "Column View"
 msgstr "Vue en colonnes"
 
-#: crates/tuck/src/window.rs:143
+#: crates/tuck/src/window.rs:140
+msgid "Back (Alt+Left)"
+msgstr "Précédent (Alt+Gauche)"
+
+#: crates/tuck/src/window.rs:141
+msgid "Forward (Alt+Right)"
+msgstr "Suivant (Alt+Droite)"
+
+#: crates/tuck/src/window.rs:142
+msgid "Enclosing Folder (Alt+Up)"
+msgstr "Dossier parent (Alt+Haut)"
+
+#: crates/tuck/src/window.rs:150
 msgid "Show Sidebar (F9)"
 msgstr "Afficher le panneau latéral (F9)"
 
-#: crates/tuck/src/window.rs:145
+#: crates/tuck/src/window.rs:152
 msgid "Show Sidebar"
 msgstr "Afficher le panneau latéral"
 
-#: crates/tuck/src/window.rs:1499
+#: crates/tuck/src/window.rs:1527
 msgid "Select an item to preview it with Quick Look."
 msgstr "Sélectionnez un élément pour l’afficher avec Coup d’œil."
 
-#: crates/tuck/src/window.rs:155 crates/tuck/src/window.rs:1363
+#: crates/tuck/src/window.rs:162 crates/tuck/src/window.rs:1391
 msgid "List View"
 msgstr "Vue en liste"
 
-#: crates/tuck/src/window.rs:156
+#: crates/tuck/src/window.rs:163
 msgid "View Options"
 msgstr "Options d’affichage"
 
-#: crates/tuck/src/window.rs:163
+#: crates/tuck/src/window.rs:170
 msgid "Split View (F3)"
 msgstr "Vue scindée (F3)"
 
-#: crates/tuck/src/window.rs:166
+#: crates/tuck/src/window.rs:173
 msgid "Split View"
 msgstr "Vue scindée"
 
-#: crates/tuck/src/window.rs:169
-msgid "Information Panel (F11)"
-msgstr "Panneau d’informations (F11)"
-
-#: crates/tuck/src/window.rs:171
-msgid "Information Panel"
-msgstr "Panneau d’informations"
-
-#: crates/tuck/src/window.rs:1710
+#: crates/tuck/src/window.rs:1738
 msgid "Stop File Operations?"
 msgstr "Arrêter les opérations sur les fichiers ?"
 
-#: crates/tuck/src/window.rs:1711
+#: crates/tuck/src/window.rs:1739
 msgid ""
 "Some operations are still running. Closing the window cancels them; anything "
 "half-finished is cleaned up."
@@ -5558,194 +5588,208 @@ msgstr ""
 "Certaines opérations sont encore en cours. Fermer la fenêtre les annule ; ce "
 "qui est à moitié fait est nettoyé."
 
-#: crates/tuck/src/window.rs:1712
+#: crates/tuck/src/window.rs:1740
 msgid "_Stop and Close"
 msgstr "_Arrêter et fermer"
 
 #: crates/tuck/src/window.rs:176
-msgid "Main Menu (F10)"
-msgstr "Menu principal (F10)"
+msgid "Information Panel (F11)"
+msgstr "Panneau d’informations (F11)"
 
-#: crates/tuck/src/window.rs:179
-msgid "Main Menu"
-msgstr "Menu principal"
+#: crates/tuck/src/window.rs:178
+msgid "Information Panel"
+msgstr "Panneau d’informations"
 
-#: crates/tuck/src/window.rs:1792
+#: crates/tuck/src/window.rs:1820
 msgid "Flamingo Files"
 msgstr "Flamingo Files"
 
-#: crates/tuck/src/window.rs:1797
+#: crates/tuck/src/window.rs:1825
 msgid "The file manager of the Flamingo desktop."
 msgstr "Le gestionnaire de fichiers du bureau Flamingo."
 
-#: crates/tuck/src/window.rs:1800
+#: crates/tuck/src/window.rs:1828
 msgid "Based on"
 msgstr "Basé sur"
 
-#: crates/tuck/src/window.rs:1800
+#: crates/tuck/src/window.rs:1828
 msgid "Tuck by anuzdhk https://github.com/anuzdhk/tuck-filemanager"
 msgstr "Tuck par anuzdhk https://github.com/anuzdhk/tuck-filemanager"
 
-#: crates/tuck/src/window.rs:1801
+#: crates/tuck/src/window.rs:1829
 msgid "Includes"
 msgstr "Inclut"
 
-#: crates/tuck/src/window.rs:1801
+#: crates/tuck/src/window.rs:1829
 msgid "Teku by anuzdhk (GPL-3.0-or-later)"
 msgstr "Teku par anuzdhk (GPL-3.0-or-later)"
 
-#: crates/tuck/src/window.rs:1821 crates/tuck/src/window.rs:1823
+#: crates/tuck/src/window.rs:183
+msgid "Main Menu (F10)"
+msgstr "Menu principal (F10)"
+
+#: crates/tuck/src/window.rs:1849 crates/tuck/src/window.rs:1851
 msgid "Server address"
 msgstr "Adresse du serveur"
 
-#: crates/tuck/src/window.rs:1827
+#: crates/tuck/src/window.rs:1855
 msgid "Server Addresses"
 msgstr "Adresses de serveurs"
 
-#: crates/tuck/src/window.rs:1828
+#: crates/tuck/src/window.rs:1856
 msgid ""
 "Server addresses are made up of a protocol prefix and an address. Examples:"
 msgstr ""
 "Les adresses de serveurs sont constituées d’un préfixe de protocole et d’une "
 "adresse. Exemples :"
 
-#: crates/tuck/src/window.rs:1832
+#: crates/tuck/src/window.rs:186
+msgid "Main Menu"
+msgstr "Menu principal"
+
+#: crates/tuck/src/window.rs:1860
 msgid "Available Protocols"
 msgstr "Protocoles disponibles"
 
-#: crates/tuck/src/window.rs:1833
+#: crates/tuck/src/window.rs:1861
 msgid "Prefix"
 msgstr "Préfixe"
 
-#: crates/tuck/src/window.rs:1838
+#: crates/tuck/src/window.rs:1866
 msgid "File Transfer Protocol"
 msgstr "Protocole de transfert de fichiers (FTP)"
 
-#: crates/tuck/src/window.rs:1838
+#: crates/tuck/src/window.rs:1866
 msgid "ftp:// or ftps://"
 msgstr "ftp:// ou ftps://"
 
-#: crates/tuck/src/window.rs:1839
+#: crates/tuck/src/window.rs:1867
 msgid "Network File System"
 msgstr "Système de fichiers réseau (NFS)"
 
-#: crates/tuck/src/window.rs:1840
+#: crates/tuck/src/window.rs:1868
 msgid "Samba"
 msgstr "Samba"
 
-#: crates/tuck/src/window.rs:1841
+#: crates/tuck/src/window.rs:1869
 msgid "SSH File Transfer Protocol"
 msgstr "Protocole de transfert de fichiers SSH (SFTP)"
 
-#: crates/tuck/src/window.rs:1841
+#: crates/tuck/src/window.rs:1869
 msgid "sftp:// or ssh://"
 msgstr "sftp:// ou ssh://"
 
-#: crates/tuck/src/window.rs:1842
+#: crates/tuck/src/window.rs:1870
 msgid "dav:// or davs://"
 msgstr "dav:// ou davs://"
 
-#: crates/tuck/src/window.rs:1854 crates/tuck/src/window.rs:1859
+#: crates/tuck/src/window.rs:1882 crates/tuck/src/window.rs:1887
 msgid "Server Address Information"
 msgstr "Informations sur l’adresse du serveur"
 
-#: crates/tuck/src/window.rs:1897
+#: crates/tuck/src/window.rs:1925
 msgid "Icon Size"
 msgstr "Taille d’icône"
 
-#: crates/tuck/src/window.rs:1904
+#: crates/tuck/src/window.rs:1932
 msgid "Last _Modified"
 msgstr "Dernière _modification"
 
-#: crates/tuck/src/window.rs:1905
+#: crates/tuck/src/window.rs:1933
 msgid "_First Modified"
 msgstr "_Première modification"
 
-#: crates/tuck/src/window.rs:1911
+#: crates/tuck/src/window.rs:1939
 msgid "Sort"
 msgstr "Trier"
 
-#: crates/tuck/src/window.rs:1921
+#: crates/tuck/src/window.rs:1949
 msgid "Zoom Out"
 msgstr "Zoom arrière"
 
-#: crates/tuck/src/window.rs:1921
+#: crates/tuck/src/window.rs:1949
 msgid "Zoom In"
 msgstr "Zoom avant"
 
-#: crates/tuck/src/window.rs:1932
+#: crates/tuck/src/window.rs:1960
 msgid "New Window"
 msgstr "Nouvelle fenêtre"
 
-#: crates/tuck/src/window.rs:1933
+#: crates/tuck/src/window.rs:1961
 msgid "New Tab"
 msgstr "Nouvel onglet"
 
-#: crates/tuck/src/window.rs:1934
+#: crates/tuck/src/window.rs:1962
 msgid "Reopen Closed Tab"
 msgstr "Rouvrir l’onglet fermé"
 
-#: crates/tuck/src/window.rs:1937
+#: crates/tuck/src/window.rs:1965
 msgid "Selection Mode"
 msgstr "Mode sélection"
 
-#: crates/tuck/src/window.rs:1938
+#: crates/tuck/src/window.rs:1966
 msgid "Filter Items…"
 msgstr "Filtrer les éléments…"
 
-#: crates/tuck/src/window.rs:1940
+#: crates/tuck/src/window.rs:1968
 msgid "Invert Selection"
 msgstr "Inverser la sélection"
 
-#: crates/tuck/src/window.rs:1946
+#: crates/tuck/src/window.rs:1974
 msgid "Add to Bookmarks"
 msgstr "Ajouter aux signets"
 
-#: crates/tuck/src/window.rs:1947
+#: crates/tuck/src/window.rs:1975
 msgid "Connect to Server…"
 msgstr "Se connecter à un serveur…"
 
-#: crates/tuck/src/window.rs:1948
+#: crates/tuck/src/window.rs:1976
 msgid "Cleaner…"
 msgstr "Nettoyeur…"
 
-#: crates/tuck/src/window.rs:1951
+#: crates/tuck/src/window.rs:1979
 msgid "Folders Panel"
 msgstr "Panneau des dossiers"
 
-#: crates/tuck/src/window.rs:1952
+#: crates/tuck/src/window.rs:1980
 msgid "Terminal Panel"
 msgstr "Panneau du terminal"
 
-#: crates/tuck/src/window.rs:1957
+#: crates/tuck/src/window.rs:1985
 msgid "About Flamingo Files"
 msgstr "À propos de Flamingo Files"
 
-#: crates/tuck/src/window.rs:206
+#: crates/tuck/src/window.rs:213
 msgid "New Tab (Ctrl+T)"
 msgstr "Nouvel onglet (Ctrl+T)"
 
-#: crates/tuck/src/window.rs:229 crates/tuck/src/window.rs:311
+#: crates/tuck/src/window.rs:236 crates/tuck/src/window.rs:320
 msgid "Drag to resize, double-click to reset"
 msgstr "Glisser pour redimensionner, double-clic pour réinitialiser"
 
-#: crates/tuck/src/window.rs:259
+#: crates/tuck/src/window.rs:266
 msgid "Search (Ctrl+F)"
 msgstr "Rechercher (Ctrl+F)"
 
-#: crates/tuck/src/window.rs:280 crates/tuck/src/window.rs:1939
+#: crates/tuck/src/window.rs:287 crates/tuck/src/window.rs:1967
 msgid "Select All"
 msgstr "Tout sélectionner"
 
-#: crates/tuck/src/window.rs:283
+#: crates/tuck/src/window.rs:290
 msgid "Move To…"
 msgstr "Déplacer vers…"
 
-#: crates/tuck/src/window.rs:284
+#: crates/tuck/src/window.rs:291
 msgid "Copy To…"
 msgstr "Copier vers…"
 
-#: crates/tuck/src/window.rs:852
+#: crates/tuck/src/window.rs:305
+msgid "Opened as the administrator. Changes here can affect the whole system."
+msgstr ""
+"Ouvert en tant qu’administrateur. Les modifications faites ici peuvent "
+"toucher tout le système."
+
+#: crates/tuck/src/window.rs:879
 msgid "Unable to access location: {}"
 msgstr "Impossible d’accéder à l’emplacement : {}"
 

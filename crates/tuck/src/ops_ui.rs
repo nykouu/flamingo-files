@@ -133,6 +133,16 @@ impl Window {
                 w.op_terminal(&dir);
             }
         });
+        add("open-admin", |w| {
+            if let Some(p) = w.active_pane() {
+                w.op_open_admin(p.working_file());
+            }
+        });
+        add("open-admin-here", |w| {
+            if let Some(i) = w.selection().into_iter().find(|i| i.is_dir()) {
+                w.op_open_admin(i.target());
+            }
+        });
         add("properties", |w| {
             let sel = w.selection();
             if sel.is_empty() {
@@ -272,6 +282,10 @@ impl Window {
         }
         let window = self.gtk_window();
         for item in files {
+            if !choose_app && crate::admin_ui::is_admin(&item.target()) {
+                self.admin_open(&item);
+                continue;
+            }
             if !choose_app && let Some(p) = item.path() {
                 use tuck_core::install::{self, FileType, appimage};
                 // An AppImage that's already installed runs; others install.
@@ -581,6 +595,11 @@ impl Window {
     }
 
     fn op_paste(&self, into: Option<gio::File>) {
+        let admin = into.clone().filter(crate::admin_ui::is_admin).or_else(|| if into.is_none() { self.admin_dir() } else { None });
+        if let Some(dest) = admin {
+            self.paste_through_gio(dest);
+            return;
+        }
         let dest = match into.and_then(|f| f.path()) {
             Some(d) => d,
             None => match self.current_dir() {
@@ -605,6 +624,11 @@ impl Window {
                 }
                 return;
             };
+            // (copied out of an administrator's folder)
+            if files.iter().any(crate::admin_ui::is_admin) {
+                w.paste_files(files, cut, gio::File::for_path(&dest), cb.clone());
+                return;
+            }
             let paths: Vec<PathBuf> = files.iter().filter_map(|f| f.path()).collect();
             if paths.len() != files.len() {
                 w.toast(t("Some copied items aren't local files and can't be pasted yet."));
@@ -621,6 +645,30 @@ impl Window {
                     crate::pane::set_cut(Vec::new());
                 }
             });
+        });
+    }
+
+    /// Paste into an administrator's folder (crate::admin_ui)
+    fn paste_through_gio(&self, dest: gio::File) {
+        let cb = self.gtk_window().clipboard();
+        let weak = self.downgrade();
+        glib::MainContext::default().spawn_local(async move {
+            let parsed = read_clipboard_files(&cb).await;
+            let Some(w) = Window::from_weak(&weak) else { return };
+            match parsed {
+                Some((files, cut)) if !files.is_empty() => w.paste_files(files, cut, dest, cb),
+                _ => w.toast(t("There's nothing to paste. Copy or cut some files first.")),
+            }
+        });
+    }
+
+    fn paste_files(&self, files: Vec<gio::File>, cut: bool, dest: gio::File, cb: gdk::Clipboard) {
+        self.admin_transfer(if cut { Mode::Move } else { Mode::Copy }, files, dest, move || {
+            if cut {
+                // Cut items have moved; don't paste them twice.
+                cb.set_content(None::<&gdk::ContentProvider>).ok();
+                crate::pane::set_cut(Vec::new());
+            }
         });
     }
 
@@ -748,6 +796,10 @@ impl Window {
             self.op_delete();
             return;
         }
+        if let Some(sel) = self.admin_selection() {
+            self.admin_delete(sel);
+            return;
+        }
         let Some(paths) = self.selected_paths() else { return };
         let weak = self.downgrade();
         let title = tr!("Moving {} to the Trash", count(paths.len()));
@@ -837,6 +889,10 @@ impl Window {
                     },
                 );
             });
+            return;
+        }
+        if let Some(sel) = self.admin_selection() {
+            self.admin_delete(sel);
             return;
         }
         let Some(paths) = self.selected_paths() else { return };
@@ -957,6 +1013,10 @@ impl Window {
     // ------------------------------------------------------------- rename
 
     fn op_rename(&self) {
+        if let Some(sel) = self.admin_selection() {
+            self.admin_rename(sel);
+            return;
+        }
         let Some(paths) = self.selected_paths() else { return };
         let sel = self.selection();
         let weak = self.downgrade();
@@ -1004,6 +1064,12 @@ impl Window {
     // ------------------------------------------------------------- create
 
     fn op_duplicate(&self) {
+        if let Some(sel) = self.admin_selection() {
+            if let Some(dir) = sel[0].file().parent() {
+                self.admin_transfer(Mode::Copy, sel.iter().map(|i| i.file()).collect(), dir, || {});
+            }
+            return;
+        }
         let Some(paths) = self.selected_paths() else { return };
         // Each item is duplicated beside itself.
         let Some(dir) = paths[0].parent().map(Path::to_path_buf) else { return };
@@ -1014,6 +1080,10 @@ impl Window {
     }
 
     fn op_link(&self) {
+        if let (Some(sel), Some(dir)) = (self.admin_selection(), self.admin_dir()) {
+            self.admin_link(sel.iter().map(|i| i.file()).collect(), dir);
+            return;
+        }
         let Some(paths) = self.selected_paths() else { return };
         let Some(dir) = self.current_dir() else { return };
         let mut made = Vec::new();
@@ -1033,6 +1103,10 @@ impl Window {
     }
 
     fn op_new_folder(&self) {
+        if let Some(dir) = self.admin_dir() {
+            self.admin_create(dir, true, t("New Folder").into(), None);
+            return;
+        }
         let Some(dir) = self.current_dir() else { return };
         if !self.active_pane().is_some_and(|p| p.is_writable()) {
             self.toast(t("You don't have permission to create items in this folder."));
@@ -1056,11 +1130,15 @@ impl Window {
     }
 
     fn op_new_file(&self, template: &str) {
-        let Some(dir) = self.current_dir() else { return };
         let tpl = (!template.is_empty())
             .then(|| UserDirs::load().get(UserDir::Templates).map(|t| t.join(template)))
             .flatten();
         let base = if template.is_empty() { t("New File").to_string() } else { template.to_string() };
+        if let Some(dir) = self.admin_dir() {
+            self.admin_create(dir, false, base, tpl);
+            return;
+        }
+        let Some(dir) = self.current_dir() else { return };
         let weak = self.downgrade();
         glib::MainContext::default().spawn_local(async move {
             let Some(w) = Window::from_weak(&weak) else { return };
@@ -1226,6 +1304,9 @@ impl Window {
     // --------------------------------------------------------------- drop
 
     pub(crate) fn handle_drop(&self, files: Vec<gio::File>, target: gio::File, action: gdk::DragAction) {
+        if self.admin_drop(&files, &target, action) {
+            return;
+        }
         let Some(dest) = target.path() else {
             self.toast(t("Items can't be dropped here."));
             return;

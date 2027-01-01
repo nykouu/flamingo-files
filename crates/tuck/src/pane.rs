@@ -681,6 +681,12 @@ impl Pane {
                 Err(e) if !e.matches(gio::IOErrorEnum::AlreadyMounted) => {
                     pane.0.loading.set(false);
                     pane.show_error(&e);
+                    if crate::admin_ui::is_admin(&f2) {
+                        // (cancelled, or a wrong password: F5 asks again)
+                        *pane.0.mount_tried.borrow_mut() = None;
+                        pane.0.status.set_title(t("Not Opened as the Administrator"));
+                        pane.0.status.set_description(Some(t("The password wasn't given, or it was refused. Reload to be asked again.")));
+                    }
                     pane.show_view();
                 }
                 _ => pane.reload_location(f2),
@@ -1585,6 +1591,16 @@ impl Pane {
         self.path()
     }
 
+    /// The same folder, wherever it is (`working_path` is a local one's)
+    pub fn working_file(&self) -> gio::File {
+        if self.settings().mode == ViewMode::Columns
+            && let Some(dir) = self.cols().and_then(|c| c.active_dir())
+        {
+            return dir;
+        }
+        self.location()
+    }
+
     fn position_in_view(&self, item: &FileItem) -> Option<u32> {
         let sel = self.current_sel();
         (0..sel.n_items()).find(|&i| sel.item(i).and_then(|o| unwrap_item(&o)).as_ref() == Some(item))
@@ -1717,6 +1733,7 @@ impl Pane {
                     has_dir: sel.iter().any(|i| i.is_dir()),
                     has_file: sel.iter().any(|i| !i.is_dir()),
                     in_trash: self.in_trash(),
+                    can_admin: sel.len() == 1 && sel[0].is_dir() && crate::admin_ui::as_admin(&sel[0].target()).is_some(),
                     services: if self.in_trash() { Vec::new() } else { crate::services_ui::applicable(&sel) },
                     // The first file's apps; the chosen one opens every file.
                     apps: sel.iter().find(|i| !i.is_dir()).map(|i| crate::menus::apps_for(&i.content_type())).unwrap_or_default(),
@@ -1729,7 +1746,7 @@ impl Pane {
             }
             None => {
                 self.current_sel().unselect_all();
-                crate::menus::background_menu(self.in_trash(), self.is_writable())
+                crate::menus::background_menu(self.in_trash(), self.is_writable(), crate::admin_ui::as_admin(&self.working_file()).is_some())
             }
         };
         if let Some(old) = self.0.menu.borrow_mut().take() {

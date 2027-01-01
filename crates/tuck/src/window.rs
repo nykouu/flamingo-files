@@ -37,7 +37,12 @@ impl Tab {
     }
 
     fn state(&self) -> TabState {
-        let path = |p: &Pane| p.path().unwrap_or_else(|| p.location().uri().as_str().into());
+        // (an administrator's folder comes back as the plain folder: opening
+        // the app should not ask for a password)
+        let path = |p: &Pane| {
+            let loc = p.location();
+            if crate::admin_ui::is_admin(&loc) { crate::admin_ui::disk_path(&loc) } else { p.path().unwrap_or_else(|| loc.uri().as_str().into()) }
+        };
         TabState {
             left: path(&self.left),
             right: self.right.borrow().as_ref().map(path),
@@ -84,6 +89,8 @@ pub struct Inner {
     sidebar_title: adw::WindowTitle,
     /// Nautilus's network address bar, at the bottom of Network
     network_bar: gtk::Box,
+    /// Shown over an administrator's folder (crate::admin_ui)
+    admin_banner: adw::Banner,
     network_entry: gtk::Entry,
     network_connect: gtk::Button,
 }
@@ -295,6 +302,8 @@ impl Window {
         content_tv.add_bottom_bar(&picker_bar);
         let (network_bar, network_entry, network_connect) = network_address_bar();
         content_tv.add_bottom_bar(&network_bar);
+        let admin_banner = adw::Banner::new(t("Opened as the administrator. Changes here can affect the whole system."));
+        content_tv.add_top_bar(&admin_banner);
         // A narrow window's bottom bar (Nautilus's): back and forward, and
         // the view's buttons, moved here from the header (`narrow` below)
         let narrow_bar = gtk::ActionBar::builder().visible(false).css_classes(["narrow-bar"]).build();
@@ -452,6 +461,7 @@ impl Window {
             picker_float,
             sidebar_title,
             network_bar,
+            admin_banner,
             network_entry,
             network_connect,
         }));
@@ -754,6 +764,23 @@ impl Window {
                 if g.parent() == Some(here.as_path()) && std::fs::symlink_metadata(g).is_err() {
                     pane.forget_file(&gtk::gio::File::for_path(g));
                 }
+            }
+        }
+    }
+
+    /// Every pane showing one of `dirs` lists it again (after a job in an
+    /// administrator's folder, which is not watched: crate::admin_ui)
+    pub fn reload_showing(dirs: &[gio::File]) {
+        let panes: Vec<Pane> = WINDOWS.with(|list| {
+            list.borrow()
+                .iter()
+                .flat_map(|w| w.0.tabs.borrow().iter().flat_map(|t| [Some(t.left.clone()), t.right.borrow().clone()]).collect::<Vec<_>>())
+                .flatten()
+                .collect()
+        });
+        for p in panes {
+            if dirs.iter().any(|d| d.equal(&p.location())) {
+                p.reload();
             }
         }
     }
@@ -1304,6 +1331,7 @@ impl Window {
         self.0.breadcrumb.set_location(&loc);
         self.0.sidebar.set_location(&loc);
         self.0.network_bar.set_visible(loc.uri_scheme().as_deref() == Some("network"));
+        self.0.admin_banner.set_revealed(crate::admin_ui::is_admin(&loc));
         // (Nautilus: the folder's name alone)
         self.0.window.set_title(Some(&folder_title(&loc)));
         self.0.back.set_sensitive(pane.can_go_back());

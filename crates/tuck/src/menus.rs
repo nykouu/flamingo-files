@@ -22,6 +22,8 @@ pub struct Selection {
     pub has_dir: bool,
     pub has_file: bool,
     pub in_trash: bool,
+    /// One folder of this computer's, that GVfs can open as the administrator
+    pub can_admin: bool,
     /// Dolphin service-menu actions that apply.
     pub services: Vec<crate::services_ui::Entry>,
     /// Apps for Open With: (desktop id, name), default first.
@@ -121,6 +123,9 @@ pub fn item_menu(sel: &Selection) -> gio::Menu {
     more.append(Some(t("Copy _Path")), Some("win.copy-path"));
     if sel.count == 1 && sel.has_dir {
         more.append(Some(t("Open in T_erminal")), Some("win.open-terminal-here"));
+        if sel.can_admin {
+            more.append(Some(t("Open as _Admin")), Some("win.open-admin-here"));
+        }
         // (Nautilus: a folder can be bookmarked from its menu)
         more.append(Some(t("Add to _Bookmarks")), Some("win.add-to-places"));
     }
@@ -158,7 +163,7 @@ pub fn item_menu(sel: &Selection) -> gio::Menu {
 }
 
 /// Menu for right-clicking empty space in a folder.
-pub fn background_menu(in_trash: bool, writable: bool) -> gio::Menu {
+pub fn background_menu(in_trash: bool, writable: bool, can_admin: bool) -> gio::Menu {
     let menu = gio::Menu::new();
     if in_trash {
         let s = gio::Menu::new();
@@ -184,6 +189,9 @@ pub fn background_menu(in_trash: bool, writable: bool) -> gio::Menu {
     let view = gio::Menu::new();
     view.append(Some(t("Add to _Bookmarks")), Some("win.add-to-places"));
     view.append(Some(t("Open in T_erminal")), Some("win.open-terminal"));
+    if can_admin {
+        view.append(Some(t("Open as _Admin")), Some("win.open-admin"));
+    }
     view.append(Some(t("Show _Hidden Files")), Some("win.show-hidden"));
     menu.append_section(None, &view);
     let props = gio::Menu::new();

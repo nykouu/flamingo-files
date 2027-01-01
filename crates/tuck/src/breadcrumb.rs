@@ -102,7 +102,7 @@ impl Breadcrumb {
             .icon_name("view-more-symbolic")
             .tooltip_text(t("Current Folder Menu"))
             .css_classes(["flat"])
-            .menu_model(&crate::menus::background_menu(false, true))
+            .menu_model(&crate::menus::background_menu(false, true, false))
             .build();
         menu.update_property(&[gtk::accessible::Property::Label(t("Current Folder Menu"))]);
         let bar = gtk::Box::builder().hexpand(true).css_classes(["path-bar", "linked"]).build();
@@ -257,6 +257,7 @@ impl Breadcrumb {
                 (_, Some("trash")) => "user-trash-symbolic",
                 (_, Some("recent")) => "document-open-recent-symbolic",
                 (_, Some("network")) => "tuck-server-symbolic",
+                (_, Some("admin")) => "system-lock-screen-symbolic",
                 _ => "folder-remote-symbolic",
             });
             let content = gtk::Box::builder().spacing(if icon.is_some() { 6 } else { 2 }).build();
@@ -320,8 +321,9 @@ impl Breadcrumb {
         }
         // (the folder menu: a Trash or read-only folder has fewer entries)
         let in_trash = scheme.as_deref() == Some("trash");
-        let writable = file.path().is_some_and(|p| std::fs::metadata(&p).is_ok_and(|m| !m.permissions().readonly()));
-        self.0.menu.set_menu_model(Some(&crate::menus::background_menu(in_trash, writable)));
+        let writable = crate::admin_ui::is_admin(file) || file.path().is_some_and(|p| std::fs::metadata(&p).is_ok_and(|m| !m.permissions().readonly()));
+        let can_admin = crate::admin_ui::as_admin(file).is_some();
+        self.0.menu.set_menu_model(Some(&crate::menus::background_menu(in_trash, writable, can_admin)));
         // Keep the current folder visible on long paths.
         let adj = self.0.scroller.hadjustment();
         glib::idle_add_local_once(move || {
@@ -580,6 +582,7 @@ fn remote_segments(file: &gio::File) -> Vec<(String, gio::File)> {
                 Some("trash") => t("Trash").to_string(),
                 Some("recent") => t("Recent").to_string(),
                 Some("network") => t("Network").to_string(),
+                Some("admin") => t("Administrator").to_string(),
                 _ => uri.trim_end_matches('/').to_string(),
             }
         } else {
